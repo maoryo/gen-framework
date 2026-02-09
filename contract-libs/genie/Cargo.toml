@@ -1,0 +1,30 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "genie"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+ahash = { workspace = true }
+borsh = { workspace = true }
+ecalls = { workspace = true }
+gen-contract-metadata = { workspace = true }
+gen-errors = { workspace = true }
+gen-macros = { workspace = true }
+gen-permissions = { workspace = true }
+gen-types = { workspace = true }
+gen-types-macros = { workspace = true }
+hashbrown = { workspace = true }
+indexmap = { workspace = true }
+libg = { workspace = true }
+portable-atomic = { workspace = true }
+thiserror = { workspace = true }
+vm-primitives = { path = "../vm-primitives", default-features = false }
+
+[lints]
+workspace = true

@@ -1,0 +1,488 @@
+{
+  "contract_name": "remote_contract_deploy",
+  "encoding": "Borsh",
+  "module_name": "helper",
+  "component_type_index": 1,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "get_helper_deployed_ft",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "named": "GvmContract"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_helper_ft_holder",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "named": "GvmComponentId"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_root_ft_holder",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "named": "GvmComponentId"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "ft_info",
+          "type": {
+            "named": "DeployedFtInfo"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "DeployedFtInfo",
+      "docs": [
+        "Metadata passed to helper during installation"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "ft_contract",
+              "type": {
+                "named": "GvmContract"
+              },
+              "docs": [
+                "The contract reference for the FT deployed by root"
+              ]
+            },
+            {
+              "name": "ft_code_id",
+              "type": {
+                "named": "GvmContractCodeId"
+              },
+              "docs": [
+                "The code ID used to deploy (for helper to deploy its own)"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Latest",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specific",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Unspecified",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specified",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "enum": {
+                                      "variants": [
+                                        {
+                                          "name": "Unspecified",
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "Specified",
+                                          "fields": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "enum": {
+                      "variants": [
+                        {
+                          "name": "Unspecified",
+                          "docs": []
+                        },
+                        {
+                          "name": "Specified",
+                          "fields": {
+                            "tuple": [
+                              {
+                                "tuple": [
+                                  {
+                                    "primitive": "u32"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmContractCodeId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContractCodeId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "pusher_entity",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "push_index",
+                  "type": {
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "Helper",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "helper_deployed_ft",
+        "type": {
+          "option": {
+            "named": "GvmContract"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "helper_ft_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "root_ft_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      }
+    ]
+  }
+}

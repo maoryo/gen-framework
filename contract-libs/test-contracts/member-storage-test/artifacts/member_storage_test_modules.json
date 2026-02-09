@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "member-storage-test",
+  "contract_name": "member_storage_test",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "member_storage_test_0_root.o",
+      "abi_path": "member_storage_test_0_root.abi.json"
+    }
+  ]
+}

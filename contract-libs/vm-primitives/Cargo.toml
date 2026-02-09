@@ -1,0 +1,79 @@
+[package]
+name = "vm-primitives"
+version = "0.1.0"
+
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+
+[lib]
+path = "src/lib.rs"
+
+# critical-section is used transitively by portable-atomic's critical-section feature
+[package.metadata.cargo-udeps.ignore]
+normal = ["critical-section"]
+
+[features]
+atomics = ["dep:impl-rlp", "dep:rlp"]
+default = ["atomics"]
+dev = []
+std = [
+    "borsh/std",
+    "defmt/encoding-raw",
+    "dep:schemars",
+    "gen-contract-metadata/std",
+    "gen-serialization/std",
+    "indexmap/std",
+    "serde/std",
+    "sha2/std",
+    "strum/std",
+]
+test-utils = ["dep:rand"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# no_std hash collections support
+ahash = { workspace = true }
+hashbrown = { workspace = true }
+indexmap = { workspace = true }
+portable-atomic = { workspace = true }
+
+bech32 = { workspace = true }
+bon = { workspace = true }
+borsh = { workspace = true }
+bytemuck = { workspace = true }
+defmt = { workspace = true, optional = true }
+digest = { workspace = true }
+fixed-hash = { workspace = true }
+gen-contract-metadata = { workspace = true }
+gen-contract-metadata-macros = { workspace = true }
+gen-digest = { path = "../gen-digest", default-features = false }
+gen-serialization = { workspace = true, features = ["serde"] }
+hex = { workspace = true }
+impl-rlp = { workspace = true, optional = true }
+impl-serde = { workspace = true }
+rlp = { workspace = true, optional = true }
+serde = { workspace = true, features = ["alloc", "derive"] }
+sha2 = { workspace = true }
+static_assertions = { workspace = true }
+strum = { workspace = true }
+strum_macros = { workspace = true }
+thiserror = { workspace = true }
+uint = { workspace = true }
+zerocopy = { workspace = true }
+zerocopy-derive = { workspace = true }
+
+# Optional dependencies for test-utils feature
+rand = { workspace = true, optional = true }
+# Optional dependency for jsonschema feature
+schemars = { workspace = true, optional = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
+serde_json = { workspace = true }

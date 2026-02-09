@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "permission-tests",
+  "contract_name": "permission_tests",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "permission_tests_0_root.o",
+      "abi_path": "permission_tests_0_root.abi.json"
+    },
+    {
+      "name": "helper",
+      "component_type_index": 1,
+      "object_path": "permission_tests_1_helper.o",
+      "abi_path": "permission_tests_1_helper.abi.json"
+    }
+  ]
+}

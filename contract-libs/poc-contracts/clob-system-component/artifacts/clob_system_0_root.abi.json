@@ -1,0 +1,182 @@
+{
+  "contract_name": "clob_system",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "fungible_token_contract",
+          "type": {
+            "named": "GvmContract"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_config",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ClobSystemConfig"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "ClobSystemComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ClobSystemConfig"
+          }
+        }
+      ],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "ClobSystemComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Book",
+              "docs": []
+            },
+            {
+              "name": "Account",
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ClobSystemConfig",
+      "docs": [
+        "Configuration data returned to components during installation"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "fungible_token_contract",
+              "type": {
+                "named": "GvmContract"
+              },
+              "docs": [
+                "The fungible token contract ID for installing locked assets holder in accounts"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "enum": {
+                      "variants": [
+                        {
+                          "name": "Unspecified",
+                          "docs": []
+                        },
+                        {
+                          "name": "Specified",
+                          "fields": {
+                            "tuple": [
+                              {
+                                "tuple": [
+                                  {
+                                    "primitive": "u32"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "ClobSystemRoot",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "fungible_token_contract",
+        "type": {
+          "named": "GvmContract"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

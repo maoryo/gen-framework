@@ -1,0 +1,791 @@
+{
+  "contract_name": "contract_refs",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "alpha_token",
+          "type": {
+            "named": "token_mock::Alpha"
+          }
+        },
+        {
+          "name": "beta_token",
+          "type": {
+            "named": "token_mock::Beta"
+          }
+        },
+        {
+          "name": "trusted_impl",
+          "type": {
+            "named": "token_mock::Implementation"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_alpha_token",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_beta_token",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_config",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "PoolConfig"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_root_id",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_trusted_impl",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "swap",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "from",
+          "type": {
+            "named": "token_mock::Alpha"
+          }
+        },
+        {
+          "name": "to",
+          "type": {
+            "named": "token_mock::Beta"
+          }
+        },
+        {
+          "name": "_amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "validate_alpha",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "alpha",
+          "type": {
+            "named": "token_mock::Alpha"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_alpha_holder",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "holder",
+          "type": {
+            "named": "token_mock::alpha::Holder"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_alpha_holder_via_client",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "holder",
+          "type": {
+            "named": "token_mock::alpha::Holder"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "validate_alpha_root",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "token_mock::alpha::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_alpha_via_client",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "alpha",
+          "type": {
+            "named": "token_mock::Alpha"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "validate_beta",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "beta",
+          "type": {
+            "named": "token_mock::Beta"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_holder_as_alpha_via_client",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "holder",
+          "type": {
+            "named": "token_mock::alpha::Holder"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "validate_impl_holder",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "holder",
+          "type": {
+            "named": "token_mock::implementation::Holder"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_impl_root",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "token_mock::implementation::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_implementation",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "implementation",
+          "type": {
+            "named": "token_mock::Implementation"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "validate_self_root",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "self_refs::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "AmountInSubunits",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::AmountInSubunits",
+          "layout": {
+            "tuple": [
+              {
+                "primitive": "u128"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Latest",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specific",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Unspecified",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specified",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "enum": {
+                                      "variants": [
+                                        {
+                                          "name": "Unspecified",
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "Specified",
+                                          "fields": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "PoolConfig",
+      "docs": [
+        "Pool configuration stored in the contract.",
+        "",
+        "Store the validated wrapper types directly to maintain type safety",
+        "throughout your contract. The types `Alpha`, `Beta`, and `Implementation`",
+        "implement `BorshSerialize`/`BorshDeserialize`, so they can be stored in",
+        "contract state and will be re-validated on load."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "alpha_token",
+              "type": {
+                "named": "token_mock::Alpha"
+              },
+              "docs": [
+                "Reference to an Alpha token component (validated instance)."
+              ]
+            },
+            {
+              "name": "beta_token",
+              "type": {
+                "named": "token_mock::Beta"
+              },
+              "docs": [
+                "Reference to a Beta token component (validated instance)."
+              ]
+            },
+            {
+              "name": "trusted_impl",
+              "type": {
+                "named": "token_mock::Implementation"
+              },
+              "docs": [
+                "Reference to a trusted token-mock implementation (validated by code ID)."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "self_refs::Root",
+      "docs": [
+        "Self-reference to root component"
+      ],
+      "def": {
+        "contract_ref": {
+          "self_ref": {
+            "component_name": "root",
+            "component_type_index": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::Alpha",
+      "docs": [
+        "Contract reference to token-mock::alpha"
+      ],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "alpha",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::Beta",
+      "docs": [
+        "Contract reference to token-mock::beta"
+      ],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "beta",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::2"
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::Implementation",
+      "docs": [
+        "Contract reference to token-mock::implementation"
+      ],
+      "def": {
+        "contract_ref": {
+          "implementation": {
+            "component_code_name": "token-mock",
+            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::alpha::Holder",
+      "docs": [
+        "Contract reference to token-mock::alpha::holder"
+      ],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "alpha::holder",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::alpha::Root",
+      "docs": [
+        "Contract reference to token-mock::alpha::root"
+      ],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "alpha::root",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::implementation::Holder",
+      "docs": [
+        "Contract reference to token-mock::implementation::holder"
+      ],
+      "def": {
+        "contract_ref": {
+          "implementation": {
+            "component_code_name": "token-mock",
+            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "token_mock::implementation::Root",
+      "docs": [
+        "Contract reference to token-mock::implementation::root"
+      ],
+      "def": {
+        "contract_ref": {
+          "implementation": {
+            "component_code_name": "token-mock",
+            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 0
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "ContractRefsRoot",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "config",
+        "type": {
+          "named": "PoolConfig"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

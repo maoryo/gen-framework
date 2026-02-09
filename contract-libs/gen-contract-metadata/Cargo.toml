@@ -1,0 +1,40 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "gen-contract-metadata"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+bon = { workspace = true }
+borsh = { workspace = true, features = ["derive"] }
+digest = { workspace = true }
+gen-digest = { workspace = true }
+hex = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true, features = ["alloc", "derive"] }
+sha2 = { workspace = true }
+strum = { workspace = true }
+strum_macros = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+std = [
+    "bon/std",
+    "borsh/std",
+    "schemars",
+    "serde/std",
+    "strum/std",
+    "thiserror/std",
+]
+
+[dev-dependencies]
+rstest = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

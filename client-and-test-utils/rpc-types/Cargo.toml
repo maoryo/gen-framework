@@ -1,0 +1,21 @@
+[package]
+edition = { workspace = true }
+license = { workspace = true }
+name = "rpc-types"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = "0.1.0"
+
+[dependencies]
+borsh = { workspace = true }
+gen-contract-metadata = { workspace = true, features = ["std"] }
+schemars = { workspace = true }
+serde = { workspace = true }
+vm-primitives = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

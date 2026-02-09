@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "remote-contract-deploy",
+  "contract_name": "remote_contract_deploy",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "remote_contract_deploy_0_root.o",
+      "abi_path": "remote_contract_deploy_0_root.abi.json"
+    },
+    {
+      "name": "helper",
+      "component_type_index": 1,
+      "object_path": "remote_contract_deploy_1_helper.o",
+      "abi_path": "remote_contract_deploy_1_helper.abi.json"
+    }
+  ]
+}

@@ -1,0 +1,350 @@
+{
+  "contract_name": "member_storage_test",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "async_target",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "label",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_current_state",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "MemberSnapshot"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_snapshot",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "index",
+          "type": {
+            "primitive": "u8"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "MemberSnapshot"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_snapshot_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u8"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "spawn_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "named": "CallbackResult<u32>"
+          }
+        },
+        {
+          "name": "original_label",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "spawn_target",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "label",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "test_member_storage_across_yields",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "test_simple_modify",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "MemberSnapshot"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "MemberSnapshot",
+      "docs": [
+        "A lightweight snapshot of member values at a point in time.",
+        "Uses only primitives to minimize allocations."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "text_marker",
+              "type": {
+                "primitive": "u32"
+              },
+              "docs": []
+            },
+            {
+              "name": "counter",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "optional_value",
+              "type": {
+                "option": {
+                  "primitive": "u32"
+                }
+              },
+              "docs": []
+            },
+            {
+              "name": "buffer_len",
+              "type": {
+                "primitive": "u8"
+              },
+              "docs": []
+            },
+            {
+              "name": "nested_data_counter",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "checkpoint_id",
+              "type": {
+                "primitive": "u8"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "NestedData",
+      "docs": [
+        "Nested struct to test complex type serialization.",
+        "Uses fixed-size types to minimize allocations."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "inner_counter",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "inner_flags",
+              "type": {
+                "array": {
+                  "inner": {
+                    "primitive": "bool"
+                  },
+                  "length": 3
+                }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "MemberStorageError",
+      "docs": [
+        "Errors for the member storage test contract"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "ValueMismatch",
+              "docs": []
+            },
+            {
+              "name": "IntentionalFailure",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "events": [],
+  "storage": {
+    "struct_name": "MemberStorageRoot",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "text_marker",
+        "type": {
+          "primitive": "u32"
+        },
+        "docs": []
+      },
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      },
+      {
+        "name": "optional_value",
+        "type": {
+          "option": {
+            "primitive": "u32"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "byte_buffer",
+        "type": {
+          "array": {
+            "inner": {
+              "primitive": "u8"
+            },
+            "length": 4
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "buffer_len",
+        "type": {
+          "primitive": "u8"
+        },
+        "docs": []
+      },
+      {
+        "name": "nested_data",
+        "type": {
+          "named": "NestedData"
+        },
+        "docs": []
+      },
+      {
+        "name": "checkpoint_count",
+        "type": {
+          "primitive": "u8"
+        },
+        "docs": []
+      },
+      {
+        "name": "snapshots",
+        "type": {
+          "array": {
+            "inner": {
+              "named": "MemberSnapshot"
+            },
+            "length": 8
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "snapshot_count",
+        "type": {
+          "primitive": "u8"
+        },
+        "docs": []
+      },
+      {
+        "name": "boxed_value",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "contract_name": "two_components",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "hello_world",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "TwoComponentsComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "return_hello_world",
+      "access_modifier": "private",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false,
+      "min_gas": "500",
+      "max_gas": "100000000"
+    }
+  ],
+  "types": [
+    {
+      "name": "TwoComponentsComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "RemoteComponent",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": []
+}

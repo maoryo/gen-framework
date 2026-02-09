@@ -1,0 +1,27 @@
+{
+  "contract_name": "too_many_args",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "big_call",
+      "access_modifier": "public",
+      "params": [
+        { "name": "a", "type": { "primitive": "u64" } },
+        { "name": "b", "type": { "primitive": "u64" } },
+        { "name": "c", "type": { "primitive": "u64" } },
+        { "name": "d", "type": { "primitive": "u64" } },
+        { "name": "e", "type": { "primitive": "u64" } },
+        { "name": "f", "type": { "primitive": "u64" } },
+        { "name": "g", "type": { "primitive": "u64" } },
+        { "name": "h", "type": { "primitive": "u64" } }
+      ],
+      "returns": [],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

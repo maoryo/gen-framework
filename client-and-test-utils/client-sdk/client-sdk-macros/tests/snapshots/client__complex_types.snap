@@ -1,0 +1,71 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod complex_types {
+    ///Generated from ABI file `tests/fixtures/complex_types.abi.json`.
+    ///Typed client for the `complex_types`::`` module.
+    pub struct ComplexTypes<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> ComplexTypes<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///View function `get_optional`.
+        pub async fn get_optional(&self) -> ::client_sdk::errors::Result<Option<u64>> {
+            self.contract.view::<(), Option<u64>>("get_optional", ()).await
+        }
+        ///View function `get_list`.
+        pub async fn get_list(&self) -> ::client_sdk::errors::Result<Vec<String>> {
+            self.contract.view::<(), Vec<String>>("get_list", ()).await
+        }
+        ///Call function `set_with_option`.
+        pub async fn set_with_option(
+            &self,
+            value: Option<u64>,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+        > {
+            self.contract.call("set_with_option", (value,)).await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for ComplexTypes<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

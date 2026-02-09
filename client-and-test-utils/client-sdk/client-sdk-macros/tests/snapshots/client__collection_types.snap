@@ -1,0 +1,115 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod collection_types {
+    ///Generated from ABI file `tests/fixtures/collection_types.abi.json`.
+    ///Typed client for the `collection_types`::`` module.
+    pub struct CollectionTypes<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> CollectionTypes<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///View function `get_map`.
+        pub async fn get_map(
+            &self,
+        ) -> ::client_sdk::errors::Result<::client_sdk::types::IndexMap<String, u64>> {
+            self.contract
+                .view::<(), ::client_sdk::types::IndexMap<String, u64>>("get_map", ())
+                .await
+        }
+        ///View function `get_set`.
+        pub async fn get_set(
+            &self,
+        ) -> ::client_sdk::errors::Result<::client_sdk::types::IndexSet<String>> {
+            self.contract
+                .view::<(), ::client_sdk::types::IndexSet<String>>("get_set", ())
+                .await
+        }
+        ///View function `get_vector`.
+        pub async fn get_vector(&self) -> ::client_sdk::errors::Result<Vec<u64>> {
+            self.contract.view::<(), Vec<u64>>("get_vector", ()).await
+        }
+        ///Call function `set_map`.
+        pub async fn set_map(
+            &self,
+            map: ::client_sdk::types::IndexMap<String, u64>,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+        > {
+            self.contract.call("set_map", (map,)).await
+        }
+        ///Call function `set_set`.
+        pub async fn set_set(
+            &self,
+            set: ::client_sdk::types::IndexSet<String>,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+        > {
+            self.contract.call("set_set", (set,)).await
+        }
+        ///Call function `set_vector`.
+        pub async fn set_vector(
+            &self,
+            vec: Vec<u64>,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+        > {
+            self.contract.call("set_vector", (vec,)).await
+        }
+        ///View function `get_nested`.
+        pub async fn get_nested(
+            &self,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::types::IndexMap<String, Vec<u64>>,
+        > {
+            self.contract
+                .view::<
+                    (),
+                    ::client_sdk::types::IndexMap<String, Vec<u64>>,
+                >("get_nested", ())
+                .await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T>
+    for CollectionTypes<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

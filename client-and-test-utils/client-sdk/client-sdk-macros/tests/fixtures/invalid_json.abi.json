@@ -1,0 +1,16 @@
+{
+  "contract_name": "invalid",
+  "module_name": "",
+  "component_type_index": 0,
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get",
+      "kind": "view",
+      "params": [],
+      "returns": [
+        "u64"
+      ],
+      "is_async": false
+    }
+  ]

@@ -1,0 +1,102 @@
+{
+  "contract_name": "two_components",
+  "encoding": "Borsh",
+  "module_name": "remote_component",
+  "component_type_index": 1,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "get_config_name",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_config_value",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        },
+        {
+          "name": "config_value",
+          "type": {
+            "primitive": "u32"
+          }
+        },
+        {
+          "name": "config_name",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "remote_two_components_call",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": true,
+      "min_gas": "1000",
+      "max_gas": "100000000"
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "RemoteComponent",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "config_value",
+        "type": {
+          "primitive": "u32"
+        },
+        "docs": []
+      },
+      {
+        "name": "config_name",
+        "type": {
+          "primitive": "string"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

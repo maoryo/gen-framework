@@ -1,0 +1,23 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "two-components"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+borsh = { workspace = true }
+genie = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib"]

@@ -1,0 +1,61 @@
+[package]
+description = "Runtime SDK for interacting with Gen contracts over Borsh-encoded RPC endpoints."
+name = "client-sdk"
+version = "0.1.0"
+
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+http = []
+test-utils = []
+
+[dependencies]
+async-trait = { workspace = true }
+bon = { workspace = true }
+borsh = { workspace = true }
+bytes = { workspace = true }
+client-sdk-macros = { workspace = true }
+dynamic-codecs = { workspace = true }
+ecalls = { workspace = true }
+gen-contract-metadata = { workspace = true, features = ["std"] }
+gen-events = { workspace = true }
+gen-riscv-artifact = { workspace = true }
+gen-rpc-client = { workspace = true }
+gen-rpc-wire = { workspace = true }
+gen-types = { workspace = true }
+hex = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = [
+    "fs",
+    "macros",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
+vm-primitives = { workspace = true }
+
+[dev-dependencies]
+bytes = { workspace = true }
+chrono = { workspace = true }
+gen-errors = { workspace = true }
+gen-system-types = { workspace = true }
+jsonrpsee = { workspace = true, features = ["server"] }
+rpc-types = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

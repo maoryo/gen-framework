@@ -1,0 +1,20 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "gen-system-types"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+gen-contract-metadata = { workspace = true, features = ["std"] }
+gen-types = { workspace = true }
+strum = { workspace = true, features = ["std"] }
+strum_macros = { workspace = true }
+vm-primitives = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,764 @@
+{
+  "contract_name": "operation_context",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "create_entity_and_install_worker",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return_0",
+          "type": {
+            "named": "EntityId"
+          }
+        },
+        {
+          "name": "return_1",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_context",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return_0",
+          "type": {
+            "named": "CallerIdentity"
+          }
+        },
+        {
+          "name": "return_1",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_context_after_async_call",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ContextInfo"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "get_context_after_sync_call",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ContextInfo"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "get_context_in_external_call",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ContextInfo"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "get_worker_context_via_sync",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "ContextInfo"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "install_worker_on_same_entity",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "OperationContextComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "CallerIdentity",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::CallerIdentity",
+          "layout": {
+            "enum": {
+              "variants": [
+                {
+                  "name": "Signer",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "tuple": [
+                                  {
+                                    "tuple": [
+                                      {
+                                        "array": {
+                                          "inner": {
+                                            "primitive": "u8"
+                                          },
+                                          "length": 32
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "Component",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "component_entity_id",
+                              "type": {
+                                "tuple": [
+                                  {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "array": {
+                                              "inner": {
+                                                "primitive": "u8"
+                                              },
+                                              "length": 32
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "header",
+                              "type": {
+                                "struct": {
+                                  "fields": [
+                                    {
+                                      "name": "version",
+                                      "type": {
+                                        "enum": {
+                                          "variants": [
+                                            {
+                                              "name": "Latest",
+                                              "docs": []
+                                            },
+                                            {
+                                              "name": "Specific",
+                                              "fields": {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              },
+                                              "docs": []
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "docs": []
+                                    },
+                                    {
+                                      "name": "index",
+                                      "type": {
+                                        "enum": {
+                                          "variants": [
+                                            {
+                                              "name": "Unspecified",
+                                              "docs": []
+                                            },
+                                            {
+                                              "name": "Specified",
+                                              "fields": {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "primitive": "u32"
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "docs": []
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "docs": []
+                                    },
+                                    {
+                                      "name": "contract",
+                                      "type": {
+                                        "struct": {
+                                          "fields": [
+                                            {
+                                              "name": "deployer",
+                                              "type": {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "tuple": [
+                                                          {
+                                                            "array": {
+                                                              "inner": {
+                                                                "primitive": "u8"
+                                                              },
+                                                              "length": 32
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "docs": []
+                                            },
+                                            {
+                                              "name": "component_index",
+                                              "type": {
+                                                "enum": {
+                                                  "variants": [
+                                                    {
+                                                      "name": "Unspecified",
+                                                      "docs": []
+                                                    },
+                                                    {
+                                                      "name": "Specified",
+                                                      "fields": {
+                                                        "tuple": [
+                                                          {
+                                                            "tuple": [
+                                                              {
+                                                                "primitive": "u32"
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      "docs": []
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "docs": []
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "docs": []
+                                    },
+                                    {
+                                      "name": "component_code_id",
+                                      "type": {
+                                        "struct": {
+                                          "fields": [
+                                            {
+                                              "name": "contract_code_id",
+                                              "type": {
+                                                "struct": {
+                                                  "fields": [
+                                                    {
+                                                      "name": "pusher_entity",
+                                                      "type": {
+                                                        "tuple": [
+                                                          {
+                                                            "tuple": [
+                                                              {
+                                                                "tuple": [
+                                                                  {
+                                                                    "array": {
+                                                                      "inner": {
+                                                                        "primitive": "u8"
+                                                                      },
+                                                                      "length": 32
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      "docs": []
+                                                    },
+                                                    {
+                                                      "name": "push_index",
+                                                      "type": {
+                                                        "tuple": [
+                                                          {
+                                                            "primitive": "u32"
+                                                          }
+                                                        ]
+                                                      },
+                                                      "docs": []
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "docs": []
+                                            },
+                                            {
+                                              "name": "component_type_index",
+                                              "type": {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              },
+                                              "docs": []
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "docs": []
+                                    }
+                                  ]
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ContextInfo",
+      "docs": [
+        "Context information struct for validating execution context across different flows."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "owner",
+              "type": {
+                "option": {
+                  "named": "CallerIdentity"
+                }
+              },
+              "docs": []
+            },
+            {
+              "name": "from",
+              "type": {
+                "named": "CallerIdentity"
+              },
+              "docs": []
+            },
+            {
+              "name": "to",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EntityId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::EntityId",
+          "layout": {
+            "tuple": [
+              {
+                "tuple": [
+                  {
+                    "tuple": [
+                      {
+                        "array": {
+                          "inner": {
+                            "primitive": "u8"
+                          },
+                          "length": 32
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Latest",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specific",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Unspecified",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specified",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "enum": {
+                                      "variants": [
+                                        {
+                                          "name": "Unspecified",
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "Specified",
+                                          "fields": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "OperationContextComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "CallerComponent",
+              "docs": []
+            },
+            {
+              "name": "Worker",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": []
+}

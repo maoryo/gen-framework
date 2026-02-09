@@ -1,0 +1,25 @@
+[package]
+authors = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+name = "ecalls"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = "0.1.0"
+
+[dependencies]
+borsh = { workspace = true }
+digest = { workspace = true }
+gen-contract-metadata = { path = "../gen-contract-metadata", default-features = false }
+gen-digest = { path = "../gen-digest", default-features = false }
+gen-errors = { path = "../gen-errors", default-features = false }
+gen-types-macros = { path = "../../client-and-test-utils/gen-types-macros", default-features = false }
+serde = { workspace = true, features = ["alloc", "derive"] }
+strum = { workspace = true, features = ["derive"] }
+strum_macros = { workspace = true }
+thiserror = { workspace = true }
+vm-primitives = { path = "../vm-primitives", default-features = false }
+
+[lints]
+workspace = true

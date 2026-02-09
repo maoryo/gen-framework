@@ -1,0 +1,113 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod user_types {
+    ///Generated from ABI file `tests/fixtures/user_types.abi.json`.
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        ::borsh::BorshSerialize,
+        ::borsh::BorshDeserialize
+    )]
+    pub struct Item {
+        pub id: u64,
+        pub quantity: u32,
+    }
+    /// A game player
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        ::borsh::BorshSerialize,
+        ::borsh::BorshDeserialize
+    )]
+    pub struct Player {
+        /// Player name
+        pub name: String,
+        pub score: u64,
+        pub inventory: Vec<Item>,
+    }
+    /// Player status enum
+    #[derive(
+        Debug,
+        Clone,
+        PartialEq,
+        Eq,
+        ::borsh::BorshSerialize,
+        ::borsh::BorshDeserialize
+    )]
+    pub enum Status {
+        Active,
+        Inactive,
+        /// Ban reason
+        Banned(String),
+    }
+    ///Typed client for the `user_types`::`` module.
+    pub struct UserTypes<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> UserTypes<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///Call function `create_player`.
+        pub async fn create_player(
+            &self,
+            name: String,
+            initial_items: Vec<Item>,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, Player>,
+        > {
+            self.contract.call("create_player", (name, initial_items)).await
+        }
+        ///View function `get_status`.
+        pub async fn get_status(
+            &self,
+            player: Player,
+        ) -> ::client_sdk::errors::Result<Status> {
+            self.contract.view::<(Player,), Status>("get_status", (player,)).await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for UserTypes<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

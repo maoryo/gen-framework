@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "install-remote-component",
+  "contract_name": "install_remote_component",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "install_remote_component_0_root.o",
+      "abi_path": "install_remote_component_0_root.abi.json"
+    }
+  ]
+}

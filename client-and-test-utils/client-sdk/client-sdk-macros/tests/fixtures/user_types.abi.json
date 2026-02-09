@@ -1,0 +1,73 @@
+{
+  "contract_name": "user_types",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "create_player",
+      "access_modifier": "public",
+      "params": [
+        {"name": "name", "type": {"primitive": "string"}},
+        {"name": "initial_items", "type": {"vector": {"named": "Item"}}}
+      ],
+      "returns": [
+        {"name": "return_0", "type": {"named": "Player"}}
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_status",
+      "access_modifier": "view",
+      "params": [
+        {"name": "player", "type": {"named": "Player"}}
+      ],
+      "returns": [
+        {"name": "return_0", "type": {"named": "Status"}}
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "Item",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {"name": "id", "type": {"primitive": "u64"}, "docs": []},
+            {"name": "quantity", "type": {"primitive": "u32"}, "docs": []}
+          ]
+        }
+      }
+    },
+    {
+      "name": "Player",
+      "docs": [" A game player"],
+      "def": {
+        "struct": {
+          "fields": [
+            {"name": "name", "type": {"primitive": "string"}, "docs": [" Player name"]},
+            {"name": "score", "type": {"primitive": "u64"}, "docs": []},
+            {"name": "inventory", "type": {"vector": {"named": "Item"}}, "docs": []}
+          ]
+        }
+      }
+    },
+    {
+      "name": "Status",
+      "docs": [" Player status enum"],
+      "def": {
+        "enum": {
+          "variants": [
+            {"name": "Active", "docs": []},
+            {"name": "Inactive", "docs": []},
+            {"name": "Banned", "fields": {"tuple": [{"primitive": "string"}]}, "docs": [" Ban reason"]}
+          ]
+        }
+      }
+    }
+  ]
+}

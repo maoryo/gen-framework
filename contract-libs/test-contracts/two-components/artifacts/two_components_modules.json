@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "two-components",
+  "contract_name": "two_components",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "two_components_0_root.o",
+      "abi_path": "two_components_0_root.abi.json"
+    },
+    {
+      "name": "remote_component",
+      "component_type_index": 1,
+      "object_path": "two_components_1_remote_component.o",
+      "abi_path": "two_components_1_remote_component.abi.json"
+    }
+  ]
+}

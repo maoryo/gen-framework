@@ -1,0 +1,28 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "gen-macro-runtime"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[package.metadata.cargo-udeps.ignore]
+normal = ["serde_json"]
+
+[lib]
+proc-macro = true
+
+[dependencies]
+gen-contract-metadata = { workspace = true, features = ["std"] }
+gen-permissions = { workspace = true }
+object = { workspace = true }
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+serde_json = { workspace = true }
+syn = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true

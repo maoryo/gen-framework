@@ -1,0 +1,22 @@
+{
+  "contract_name": "multi_return",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get_all",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {"name": "return_0", "type": {"primitive": "u64"}},
+        {"name": "return_1", "type": {"primitive": "bool"}},
+        {"name": "return_2", "type": {"primitive": "string"}}
+      ],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

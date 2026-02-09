@@ -1,0 +1,111 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod counter {
+    /// Number of roles/modules in this protocol.
+    pub const ROLE_COUNT: usize = 1usize;
+    pub mod system {
+        ///Generated from ABI file `tests/fixtures/counter.abi.json`.
+        ///Typed client for the `counter`::`` module.
+        pub struct Counter<T: ::client_sdk::Transport> {
+            contract: ::client_sdk::Contract<T>,
+        }
+        impl<T: ::client_sdk::Transport> Counter<T> {
+            /// Create a new typed contract client.
+            pub fn new(
+                component_id: ::client_sdk::types::GvmComponentId,
+                client: ::client_sdk::Client<T>,
+            ) -> Self {
+                Self {
+                    contract: ::client_sdk::Contract::new(component_id, client),
+                }
+            }
+            /// Create a new typed contract client.
+            ///
+            /// This is an alias for `new` for API compatibility.
+            pub fn new_with_client(
+                component_id: ::client_sdk::types::GvmComponentId,
+                client: ::client_sdk::Client<T>,
+            ) -> Self {
+                Self::new(component_id, client)
+            }
+            /// Access the underlying generic contract handle.
+            pub fn contract(&self) -> &::client_sdk::Contract<T> {
+                &self.contract
+            }
+            /// Returns the component id this client targets.
+            pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+                self.contract.component_id()
+            }
+            /// Returns this client's `GvmContract` identifier.
+            ///
+            /// This delegates to `self.contract.gvm_contract()`.
+            pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+                self.contract.gvm_contract()
+            }
+            /// Returns a reference to the underlying transport.
+            pub fn transport(&self) -> &T {
+                self.contract.transport()
+            }
+            ///View function `get`.
+            pub async fn get(&self) -> ::client_sdk::errors::Result<u64> {
+                self.contract.view::<(), u64>("get", ()).await
+            }
+            ///Call function `set`.
+            pub async fn set(
+                &self,
+                value: u64,
+            ) -> ::client_sdk::errors::Result<
+                ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            > {
+                self.contract.call("set", (value,)).await
+            }
+        }
+        impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for Counter<T> {
+            fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+                Self { contract }
+            }
+        }
+    }
+    /// Artifacts manifest path (relative to this crate root).
+    pub const MANIFEST_PATH: &str = "tests/fixtures/protocol_counter_modules.json";
+    /// Artifacts manifest path resolved relative to this crate root.
+    ///
+    /// This is equivalent to `PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(MANIFEST_PATH)`,
+    /// but available as a pure `&'static str` for convenience.
+    pub const MANIFEST_PATH_ABS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/protocol_counter_modules.json"
+    );
+    /// Push all protocol module artifacts via the entity-manager.
+    ///
+    /// This is a thin convenience wrapper around [`client_sdk::push_from_manifest_with_reader`]
+    /// using this protocol's `MANIFEST_PATH_ABS`.
+    ///
+    /// # Arguments
+    ///
+    /// - `entity_id`: The pusher's entity ID.
+    /// - `client`: The client-sdk client.
+    /// - `read_file`: An async function to read file contents.
+    pub async fn push_contract<T, ReadFile, ReadFut>(
+        entity_id: ::client_sdk::types::EntityId,
+        client: &::client_sdk::Client<T>,
+        read_file: ReadFile,
+    ) -> ::client_sdk::push::PushResult<::client_sdk::types::GvmContractCodeId>
+    where
+        T: ::client_sdk::Transport,
+        ReadFile: Fn(::std::path::PathBuf) -> ReadFut,
+        ReadFut: ::std::future::Future<Output = ::std::io::Result<::std::vec::Vec<u8>>>,
+    {
+        let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(
+            entity_id,
+            client.clone(),
+        );
+        ::client_sdk::push_from_manifest_with_reader(
+                &entity_manager,
+                ::std::path::Path::new(MANIFEST_PATH_ABS),
+                read_file,
+            )
+            .await
+    }
+}

@@ -1,0 +1,15 @@
+error[E0658]: non-inline modules in proc macro input are unstable
+ --> tests/ui/missing_literal.rs:5:1
+  |
+5 | mod missing_literal_mod;
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: see issue #54727 <https://github.com/rust-lang/rust/issues/54727> for more information
+
+error: unexpected end of input, expected string literal
+ --> tests/ui/missing_literal.rs:4:1
+  |
+4 | #[generate_component_client]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `generate_component_client` (in Nightly builds, run with -Z macro-backtrace for more info)

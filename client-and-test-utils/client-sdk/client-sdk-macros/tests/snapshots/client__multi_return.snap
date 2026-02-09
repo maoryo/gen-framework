@@ -1,0 +1,60 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod multi_return {
+    ///Generated from ABI file `tests/fixtures/multi_return.abi.json`.
+    ///Typed client for the `multi_return`::`` module.
+    pub struct MultiReturn<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> MultiReturn<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///View function `get_all`.
+        pub async fn get_all(
+            &self,
+        ) -> ::client_sdk::errors::Result<(u64, bool, String)> {
+            self.contract.view::<(), (u64, bool, String)>("get_all", ()).await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for MultiReturn<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

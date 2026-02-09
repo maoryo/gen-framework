@@ -1,0 +1,10 @@
+{
+  "contract_name": "empty_methods",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [],
+  "types": []
+}

@@ -1,0 +1,49 @@
+{
+  "contract_name": "imported_types",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get_component_id",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"imported": {"path": "genie::GvmComponentId", "layout": {"primitive": "u64"}}}}],
+      "is_async": false
+    },
+    {
+      "name": "get_caller",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"imported": {"path": "genie::CallerIdentity", "layout": {"primitive": "u64"}}}}],
+      "is_async": false
+    },
+    {
+      "name": "transfer_to",
+      "access_modifier": "public",
+      "params": [
+        {"name": "recipient", "type": {"imported": {"path": "genie::EntityId", "layout": {"primitive": "u64"}}}},
+        {"name": "amount", "type": {"imported": {"path": "genie::AmountInSubunits", "layout": {"primitive": "u128"}}}}
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "get_components",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"vector": {"imported": {"path": "genie::GvmComponentId", "layout": {"primitive": "u64"}}}}}],
+      "is_async": false
+    },
+    {
+      "name": "find_component",
+      "access_modifier": "view",
+      "params": [{"name": "id", "type": {"imported": {"path": "genie::GvmComponentId", "layout": {"primitive": "u64"}}}}],
+      "returns": [{"name": "return_0", "type": {"option": {"imported": {"path": "genie::GvmComponentHeader", "layout": {"primitive": "u64"}}}}}],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

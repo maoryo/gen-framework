@@ -1,0 +1,715 @@
+{
+  "contract_name": "spawn_callback_fungible",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_ft_error_info",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return_0",
+          "type": {
+            "option": {
+              "primitive": "string"
+            }
+          }
+        },
+        {
+          "name": "return_1",
+          "type": {
+            "option": {
+              "primitive": "string"
+            }
+          }
+        },
+        {
+          "name": "return_2",
+          "type": {
+            "option": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_holder_id",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install_holder",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "ft_root",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "on_ft_error_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "err",
+          "type": {
+            "named": "GvmError"
+          }
+        },
+        {
+          "name": "_amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        },
+        {
+          "name": "_recipient",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "_wait_for_confirmation",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "on_ft_success_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "_result",
+          "type": {
+            "tuple": []
+          }
+        },
+        {
+          "name": "_amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        },
+        {
+          "name": "_recipient",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "_wait_for_confirmation",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "test_spawn_from_sync",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "test_transfer_insufficient_funds",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "AmountInSubunits",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::AmountInSubunits",
+          "layout": {
+            "tuple": [
+              {
+                "primitive": "u128"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Latest",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specific",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Unspecified",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specified",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "enum": {
+                                      "variants": [
+                                        {
+                                          "name": "Unspecified",
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "Specified",
+                                          "fields": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmError",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmError",
+          "layout": {
+            "enum": {
+              "variants": [
+                {
+                  "name": "KernelError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "ExecutionError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "EcallError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "DeserializationError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "OutOfGas",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "SpawnCallbackFungibleError",
+      "docs": [
+        "Errors specific to the spawn-callback-fungible test contract."
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "TransferFailedInsufficientFunds",
+              "fields": {
+                "named": [
+                  {
+                    "name": "available",
+                    "type": {
+                      "named": "AmountInSubunits"
+                    },
+                    "docs": []
+                  },
+                  {
+                    "name": "required",
+                    "type": {
+                      "named": "AmountInSubunits"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "TransferFailedUnexpected",
+              "fields": {
+                "named": [
+                  {
+                    "name": "message",
+                    "type": {
+                      "primitive": "string"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "events": []
+}

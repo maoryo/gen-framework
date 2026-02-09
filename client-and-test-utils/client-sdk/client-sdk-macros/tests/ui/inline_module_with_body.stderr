@@ -1,0 +1,5 @@
+error: #[generate_component_client] modules must have an empty body: `mod name {}`
+ --> tests/ui/inline_module_with_body.rs:4:5
+  |
+4 | mod counter {
+  |     ^^^^^^^

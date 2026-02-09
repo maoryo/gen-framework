@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "root-deployment",
+  "contract_name": "root_deployment",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "root_deployment_0_root.o",
+      "abi_path": "root_deployment_0_root.abi.json"
+    }
+  ]
+}

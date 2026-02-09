@@ -1,0 +1,1684 @@
+use crate::address::{Bech32AddressError, decode_bech32m, encode_bech32m};
+use crate::errors::IncrementError;
+use crate::signer::{EntityIdSigner, Signer};
+use crate::{ComponentId, EntityComponentId, EntityId, VmComponentIndex, VmId};
+#[cfg(not(feature = "std"))]
+use alloc::format;
+#[cfg(not(feature = "std"))]
+use alloc::{string::String, vec::Vec};
+use borsh::{BorshDeserialize, BorshSerialize};
+use core::{fmt, str::FromStr};
+use digest::Digest;
+use gen_contract_metadata_macros::DescribeAbi;
+use gen_digest::HashDigest;
+use gen_serialization::GenSafeSerialize;
+use sha2::Sha256;
+use strum::IntoDiscriminant;
+use strum_macros::EnumDiscriminants;
+use thiserror::Error;
+use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
+
+/// HRP for bech32m encoding of GVM component IDs (Display format).
+///
+/// Encoded as four comma-separated bech32m parts:
+/// `{entity_id+header_index},{ContractCodeId},{GvmContract},{component_type_index}`.
+/// Each part uses this HRP (`grd@`). Use [`GvmComponentId::from_str`] to parse that format.
+const GVM_COMPONENT_ID_HRP: &str = "grd@";
+
+/// Error when parsing `GvmComponentId` from a string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum GvmComponentIdParseError {
+    /// Invalid format: expected four bech32m (HRP grd@) parts separated by comma.
+    #[error(
+        "Invalid GvmComponentId format: expected four bech32m (HRP grd@) parts separated by comma"
+    )]
+    InvalidFormat,
+}
+
+/// Truncation marker for oversized event data.
+///
+/// Used when event data exceeds size limits and must be truncated.
+pub const TRUNCATED_DATA: &[u8] = b"truncated";
+
+/// A user-defined event emitted by a GVM contract.
+///
+/// This struct represents an event emitted by user contract code during execution.
+/// It contains a name for identification and serialized data that can be decoded
+/// by consumers who know the event schema.
+#[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize, DescribeAbi)]
+pub struct UserEvent {
+    /// The name of the event, used for filtering and identification.
+    name: String,
+    /// The serialized event data. Consumers should know the schema to decode this.
+    serialized_data: Vec<u8>,
+}
+
+impl UserEvent {
+    /// Creates a new user event.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name of the event
+    /// * `serialized_data` - The serialized event data
+    pub fn new(name: String, serialized_data: Vec<u8>) -> Self {
+        Self {
+            name,
+            serialized_data,
+        }
+    }
+
+    /// Returns the name of the event.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the serialized event data.
+    pub fn serialized_data(&self) -> &[u8] {
+        &self.serialized_data
+    }
+
+    /// Returns the total size of the event in bytes.
+    ///
+    /// This includes the name and serialized data.
+    pub fn total_size_in_bytes(&self) -> usize {
+        self.name.len().saturating_add(self.serialized_data.len())
+    }
+
+    /// Returns a truncated version of this event for when the event exceeds size limits.
+    ///
+    /// The truncated event preserves the original name but replaces
+    /// the serialized data with a marker indicating truncation occurred.
+    ///
+    /// Consumes self to avoid cloning the name string.
+    pub fn truncated(self) -> Self {
+        Self {
+            name: self.name,
+            serialized_data: TRUNCATED_DATA.to_vec(),
+        }
+    }
+}
+/// Version of a GVM system implementation.
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    EnumDiscriminants,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(u8)]
+#[borsh(use_discriminant = true)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum GvmContractVersion {
+    /// Use the latest deployed contract implementation.
+    Latest = 0,
+    /// Use a specific contract implementation version.
+    Specific(u32) = 1,
+}
+
+impl HashDigest for GvmContractVersion {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update((self.discriminant() as u8).to_le_bytes());
+        if let GvmContractVersion::Specific(version) = self {
+            state.update(version.to_le_bytes());
+        }
+    }
+}
+
+/// Index of a component within a GVM system.
+///
+/// This enum distinguishes between unspecified (entity manager) and explicitly
+/// specified component indices, while allowing both to route correctly.
+#[derive(
+    Default,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    EnumDiscriminants,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(u8)]
+#[borsh(use_discriminant = true)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum GvmComponentIndex {
+    #[default]
+    Unspecified = 0,
+    /// Explicit component index. Use [`From<VmComponentIndex>`] to construct; it normalizes 0 to [`Unspecified`](Self::Unspecified) so Display/FromStr round-trip is unique.
+    Specified(VmComponentIndex) = 1,
+}
+
+/// Reserved component index for the GVM entity manager (scoped to GVM).
+/// Must not collide with other GVM component indices.
+pub const GVM_ENTITY_MANAGER_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(0);
+
+impl GvmComponentIndex {
+    /// Reserved index for the GVM entity manager component.
+    pub const ENTITY_MANAGER: Self = Self::Unspecified;
+
+    /// First index available for user-defined components.
+    pub const FIRST_USER_COMPONENT_INDEX: Self = Self::Specified(VmComponentIndex::new(1));
+
+    /// Returns `true` if this index refers to the entity manager component.
+    pub fn is_entity_manager(&self) -> bool {
+        matches!(self, Self::Unspecified)
+            || matches!(self, Self::Specified(idx) if idx == &GVM_ENTITY_MANAGER_COMPONENT_INDEX)
+    }
+
+    /// Returns a new index incremented by one.
+    pub fn increment_by_one(self) -> Result<Self, IncrementError<Self>> {
+        let vm_index: VmComponentIndex = self.into();
+        match vm_index.increment_by_one() {
+            Ok(incremented) => Ok(Self::Specified(incremented)),
+            Err(_) => Err(IncrementError { value: self }),
+        }
+    }
+}
+
+impl From<GvmComponentIndex> for VmComponentIndex {
+    fn from(index: GvmComponentIndex) -> Self {
+        match index {
+            GvmComponentIndex::Unspecified => GVM_ENTITY_MANAGER_COMPONENT_INDEX,
+            GvmComponentIndex::Specified(component_index) => component_index,
+        }
+    }
+}
+
+impl From<VmComponentIndex> for GvmComponentIndex {
+    /// Normalizes index 0 to [`Unspecified`](GvmComponentIndex::Unspecified) so that part 1 encoding (numeric index only) has a unique round-trip: both would encode as 0 and parse as `Unspecified`.
+    fn from(index: VmComponentIndex) -> Self {
+        if index == GVM_ENTITY_MANAGER_COMPONENT_INDEX {
+            GvmComponentIndex::Unspecified
+        } else {
+            GvmComponentIndex::Specified(index)
+        }
+    }
+}
+
+impl From<GvmComponentIndex> for u32 {
+    fn from(index: GvmComponentIndex) -> Self {
+        let vm_index: VmComponentIndex = index.into();
+        vm_index.into()
+    }
+}
+
+impl HashDigest for GvmComponentIndex {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update((self.discriminant() as u8).to_le_bytes());
+        match self {
+            GvmComponentIndex::Unspecified => {}
+            GvmComponentIndex::Specified(component_index) => component_index.hash_digest(state),
+        }
+    }
+}
+
+impl GenSafeSerialize for GvmComponentIndex {}
+
+impl fmt::Display for GvmComponentIndex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GvmComponentIndex::Unspecified => write!(f, "Unspecified"),
+            GvmComponentIndex::Specified(index) => write!(f, "Specified({index})"),
+        }
+    }
+}
+
+/// Index of a role within a GVM system.
+#[derive(
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(transparent)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct ComponentTypeIndex(u32);
+
+impl HashDigest for ComponentTypeIndex {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update(self.0.to_le_bytes());
+    }
+}
+
+impl ComponentTypeIndex {
+    /// Reserved index for the root role.
+    pub const ROOT: Self = Self(0);
+
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    /// Returns the underlying role index as `u32`.
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+
+    /// Returns `true` if this index refers to the root role.
+    pub fn is_root(&self) -> bool {
+        self.0 == Self::ROOT.0
+    }
+}
+
+/// Payload length in bytes for bech32m encoding of [`ComponentTypeIndex`] (single u32, little endian).
+const COMPONENT_TYPE_INDEX_PAYLOAD_LEN: usize = size_of::<u32>();
+
+/// Error when parsing [`ComponentTypeIndex`] from a bech32m string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum ComponentTypeIndexParseError {
+    /// Invalid format: expected bech32m (HRP grd@) encoding 4 bytes.
+    #[error("Invalid ComponentTypeIndex format: expected bech32m (HRP grd@) encoding 4 bytes")]
+    InvalidFormat,
+}
+
+impl ComponentTypeIndex {
+    /// Serialized form used for Display/wire: single u32 in little endian.
+    fn to_serialized_bytes(self) -> [u8; COMPONENT_TYPE_INDEX_PAYLOAD_LEN] {
+        self.as_u32().to_le_bytes()
+    }
+}
+
+impl FromStr for ComponentTypeIndex {
+    type Err = ComponentTypeIndexParseError;
+
+    /// Parses from Display format (single bech32m string, HRP grd@). Payload must be 4 bytes (u32 LE).
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bytes = decode_bech32m(GVM_COMPONENT_ID_HRP, s)
+            .map_err(|_| ComponentTypeIndexParseError::InvalidFormat)?;
+        if bytes.len() != COMPONENT_TYPE_INDEX_PAYLOAD_LEN {
+            return Err(ComponentTypeIndexParseError::InvalidFormat);
+        }
+        let mut arr = [0u8; COMPONENT_TYPE_INDEX_PAYLOAD_LEN];
+        arr.copy_from_slice(&bytes);
+        Ok(ComponentTypeIndex::new(u32::from_le_bytes(arr)))
+    }
+}
+
+impl TryFrom<&ComponentTypeIndex> for String {
+    type Error = Bech32AddressError;
+
+    fn try_from(idx: &ComponentTypeIndex) -> Result<Self, Self::Error> {
+        encode_bech32m(GVM_COMPONENT_ID_HRP, &idx.to_serialized_bytes())
+    }
+}
+
+impl fmt::Display for ComponentTypeIndex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = String::try_from(self).map_err(|_| fmt::Error)?;
+        f.write_str(&s)
+    }
+}
+
+/// Length in bytes of the serialized `GvmContract` representation (288 bits = 32 bytes for entity id + 4 bytes for component index).
+pub const GVM_ROOT_BYTES_LEN: usize = size_of::<EntityId>() + size_of::<VmComponentIndex>();
+
+/// Error when parsing a bech32m string (HRP [`GVM_COMPONENT_ID_HRP`]) into a root payload of [`GVM_ROOT_BYTES_LEN`] bytes.
+///
+/// Used as the `Err` type for [`GvmContract::from_str`] and [`GvmContractCodeId::from_str`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum DecodeGvmRootPayloadError {
+    /// String is not valid bech32m (HRP grd@) or decoding failed.
+    #[error("Invalid bech32m or wrong payload length")]
+    InvalidFormat,
+    /// Decoded payload length does not equal [`GVM_ROOT_BYTES_LEN`].
+    #[error("Expected {expected} bytes, got {actual}")]
+    WrongLength { expected: usize, actual: usize },
+}
+
+/// Decodes a bech32m string (HRP [`GVM_COMPONENT_ID_HRP`]) into exactly [`GVM_ROOT_BYTES_LEN`] bytes.
+fn decode_bech32m_root_payload(
+    s: &str,
+) -> Result<[u8; GVM_ROOT_BYTES_LEN], DecodeGvmRootPayloadError> {
+    let bytes = decode_bech32m(GVM_COMPONENT_ID_HRP, s)
+        .map_err(|_| DecodeGvmRootPayloadError::InvalidFormat)?;
+    if bytes.len() != GVM_ROOT_BYTES_LEN {
+        return Err(DecodeGvmRootPayloadError::WrongLength {
+            expected: GVM_ROOT_BYTES_LEN,
+            actual: bytes.len(),
+        });
+    }
+    let mut arr = [0u8; GVM_ROOT_BYTES_LEN];
+    arr.copy_from_slice(&bytes);
+    Ok(arr)
+}
+
+/// Errors that can occur while converting serialized component identifier bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum GvmContractBytesError {
+    /// The string is not valid bech32m (HRP grd@) or the decoded payload is not a valid GvmContract.
+    #[error(
+        "Invalid GvmContract format: expected bech32m (HRP grd@) encoding {GVM_ROOT_BYTES_LEN} bytes"
+    )]
+    InvalidFormat,
+    /// The byte slice length does not match the expected size.
+    #[error("GvmContract serialization must be {GVM_ROOT_BYTES_LEN} bytes, got {actual}")]
+    InvalidLength { actual: usize },
+}
+
+/// Identifies a specific GVM root (deployer + component index).
+///
+/// Serializes to/from a hex string for JSON-RPC wire format compatibility.
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    Default,
+    DescribeAbi,
+)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmContract {
+    deployer: EntityId,
+    component_index: GvmComponentIndex,
+}
+
+gen_serialization::impl_hex_serde!(GvmContract, GVM_ROOT_BYTES_LEN, fallible);
+
+#[cfg(feature = "std")]
+gen_serialization::impl_hex_json_schema!(GvmContract, GVM_ROOT_BYTES_LEN);
+
+impl HashDigest for GvmContract {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.deployer.hash_digest(state);
+        self.component_index.hash_digest(state);
+    }
+}
+
+impl GvmContract {
+    pub fn new(deployer: EntityId, component_index: GvmComponentIndex) -> Self {
+        Self {
+            deployer,
+            component_index,
+        }
+    }
+
+    pub fn new_from_entity_component_id(
+        deployer: EntityId,
+        entity_component_id: EntityComponentId,
+    ) -> Self {
+        Self {
+            deployer,
+            component_index: GvmComponentIndex::Specified(entity_component_id.index()),
+        }
+    }
+
+    pub fn deployer(&self) -> EntityId {
+        self.deployer
+    }
+
+    pub fn component_index(&self) -> GvmComponentIndex {
+        self.component_index
+    }
+
+    pub fn entity_component_id(&self) -> EntityComponentId {
+        EntityComponentId::new(self.component_index.into(), VmId::Gvm)
+    }
+
+    /// this is used to convert a gvm system to a gvm component id
+    pub fn to_gvm_component_id(&self, component_code_id: GvmComponentCodeId) -> GvmComponentId {
+        let component_entity = self.deployer();
+        let index = self.component_index();
+        // Use root role variant of the component_code_id
+        let component_code_id = component_code_id.root_component_code_id();
+        let header =
+            GvmComponentHeader::new(GvmContractVersion::Latest, index, *self, component_code_id);
+        GvmComponentId {
+            component_entity_id: component_entity,
+            header,
+        }
+    }
+
+    const ENTITY_ID_BYTES_LEN: usize = size_of::<EntityId>();
+    const COMPONENT_INDEX_BYTES_LEN: usize = size_of::<VmComponentIndex>();
+
+    /// Serializes this gvm system into a fixed-length byte array used by RPC interfaces.
+    ///
+    /// # Returns
+    ///
+    /// A fixed-length byte array representing the gvm system
+    ///
+    /// # Notes
+    /// - TODO: CORE-357 - https://linear.app/genlabs/issue/CORE-357/make-componentid-self-serialize-into-a-human-readable-id
+    ///   Remove this method and implement a Serialize impl trait
+    pub fn to_serialized_bytes(&self) -> [u8; GVM_ROOT_BYTES_LEN] {
+        let mut bytes = [0u8; GVM_ROOT_BYTES_LEN];
+        bytes[..Self::ENTITY_ID_BYTES_LEN].copy_from_slice(self.deployer.as_array());
+        let index: u32 = self.component_index.into();
+        bytes[Self::ENTITY_ID_BYTES_LEN..].copy_from_slice(&index.to_le_bytes());
+        bytes
+    }
+
+    pub fn try_from_serialized_bytes(bytes: &[u8]) -> Result<Self, GvmContractBytesError> {
+        if bytes.len() != GVM_ROOT_BYTES_LEN {
+            return Err(GvmContractBytesError::InvalidLength {
+                actual: bytes.len(),
+            });
+        }
+        let mut deployer_bytes = [0u8; Self::ENTITY_ID_BYTES_LEN];
+        deployer_bytes.copy_from_slice(&bytes[..Self::ENTITY_ID_BYTES_LEN]);
+        let deployer = EntityId::from_bytes(deployer_bytes);
+
+        let mut index_bytes = [0u8; Self::COMPONENT_INDEX_BYTES_LEN];
+        index_bytes.copy_from_slice(&bytes[Self::ENTITY_ID_BYTES_LEN..]);
+        let index_value = u32::from_le_bytes(index_bytes);
+        let index = VmComponentIndex::new(index_value);
+        Ok(GvmContract::new(deployer, index.into()))
+    }
+}
+
+impl FromStr for GvmContract {
+    type Err = DecodeGvmRootPayloadError;
+
+    /// Parses from Display format (single bech32m string, HRP grd@). Payload must be GVM_ROOT_BYTES_LEN bytes.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let arr = decode_bech32m_root_payload(s)?;
+        Self::try_from_serialized_bytes(&arr).map_err(|_| DecodeGvmRootPayloadError::InvalidFormat)
+    }
+}
+
+impl TryFrom<&GvmContract> for String {
+    type Error = Bech32AddressError;
+
+    fn try_from(g: &GvmContract) -> Result<Self, Self::Error> {
+        encode_bech32m(GVM_COMPONENT_ID_HRP, &g.to_serialized_bytes())
+    }
+}
+
+impl fmt::Display for GvmContract {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = String::try_from(self).map_err(|_| fmt::Error)?;
+        f.write_str(&s)
+    }
+}
+
+/// Index for a push operation that uploads code to the blockchain.
+#[derive(
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
+)]
+#[cfg_attr(feature = "atomics", derive(serde::Serialize, serde::Deserialize))]
+#[repr(transparent)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmPushIndex(u32);
+
+impl GvmPushIndex {
+    /// First push index (used when no pushes have been made yet).
+    pub const FIRST: Self = Self(1);
+
+    pub fn increment_by_one(self) -> Result<Self, IncrementError<Self>> {
+        match self.0.checked_add(1) {
+            Some(new_value) => Ok(GvmPushIndex(new_value)),
+            None => Err(IncrementError { value: self }),
+        }
+    }
+
+    /// Creates a new `GvmPushIndex` from the given value.
+    ///
+    /// # Parameters
+    ///
+    /// * `value` - The raw u32 index value representing the push sequence number.
+    ///
+    /// # Returns
+    ///
+    /// A `GvmPushIndex` containing the specified value.
+    pub const fn new(value: u32) -> Self {
+        GvmPushIndex(value)
+    }
+}
+
+impl From<GvmPushIndex> for u32 {
+    fn from(index: GvmPushIndex) -> Self {
+        index.0
+    }
+}
+
+impl HashDigest for GvmPushIndex {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update(self.0.to_le_bytes());
+    }
+}
+
+impl GenSafeSerialize for GvmPushIndex {}
+
+impl fmt::Display for GvmPushIndex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// Uniquely identifies a pushed bundle of code artifacts.
+#[derive(
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmContractCodeId {
+    pub pusher_entity: EntityId,
+    pub push_index: GvmPushIndex,
+}
+
+impl GvmContractCodeId {
+    pub const fn new(pusher_entity: EntityId, push_index: GvmPushIndex) -> Self {
+        Self {
+            pusher_entity,
+            push_index,
+        }
+    }
+
+    /// Serialized form used for Display/wire: pusher_entity (32 bytes) + push_index (4 bytes LE).
+    fn to_serialized_bytes(self) -> [u8; GVM_ROOT_BYTES_LEN] {
+        let mut bytes = [0u8; GVM_ROOT_BYTES_LEN];
+        bytes[0..32].copy_from_slice(self.pusher_entity.as_array());
+        let v: u32 = self.push_index.into();
+        bytes[32..GVM_ROOT_BYTES_LEN].copy_from_slice(&v.to_le_bytes());
+        bytes
+    }
+
+    /// Deserializes from the same layout as `to_serialized_bytes`.
+    fn from_serialized_bytes(bytes: &[u8; GVM_ROOT_BYTES_LEN]) -> Self {
+        let mut eb = [0u8; 32];
+        eb.copy_from_slice(&bytes[0..32]);
+        let pusher_entity = EntityId::from_bytes(eb);
+        let push_index = GvmPushIndex::new(u32::from_le_bytes([
+            bytes[32], bytes[33], bytes[34], bytes[35],
+        ]));
+        GvmContractCodeId::new(pusher_entity, push_index)
+    }
+}
+
+impl HashDigest for GvmContractCodeId {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.pusher_entity.hash_digest(state);
+        self.push_index.hash_digest(state);
+    }
+}
+
+impl TryFrom<&GvmContractCodeId> for String {
+    type Error = Bech32AddressError;
+
+    fn try_from(g: &GvmContractCodeId) -> Result<Self, Self::Error> {
+        encode_bech32m(GVM_COMPONENT_ID_HRP, &g.to_serialized_bytes())
+    }
+}
+
+impl fmt::Display for GvmContractCodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = String::try_from(self).map_err(|_| fmt::Error)?;
+        f.write_str(&s)
+    }
+}
+
+impl FromStr for GvmContractCodeId {
+    type Err = DecodeGvmRootPayloadError;
+
+    /// Parses from Display format (single bech32m string, HRP grd@). Payload must be GVM_ROOT_BYTES_LEN bytes.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let arr = decode_bech32m_root_payload(s)?;
+        Ok(GvmContractCodeId::from_serialized_bytes(&arr))
+    }
+}
+
+gen_serialization::impl_hex_serde!(GvmContractCodeId, GVM_ROOT_BYTES_LEN, infallible);
+
+#[cfg(feature = "std")]
+gen_serialization::impl_hex_json_schema!(GvmContractCodeId, GVM_ROOT_BYTES_LEN);
+
+/// Uniquely represents a single code artifact.
+///
+/// A code artifact is identified by the push that uploaded it and the role index
+/// within that push. This is used to identify executable code in the GVM.
+#[derive(
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmComponentCodeId {
+    contract_code_id: GvmContractCodeId,
+    component_type_index: ComponentTypeIndex,
+}
+
+impl GvmComponentCodeId {
+    pub const fn new(
+        pusher_entity: EntityId,
+        push_index: GvmPushIndex,
+        component_type_index: ComponentTypeIndex,
+    ) -> Self {
+        Self {
+            contract_code_id: GvmContractCodeId::new(pusher_entity, push_index),
+            component_type_index,
+        }
+    }
+
+    pub const fn new_root(contract_code_id: GvmContractCodeId) -> Self {
+        Self {
+            contract_code_id,
+            component_type_index: ComponentTypeIndex::ROOT,
+        }
+    }
+
+    pub fn contract_code_id(&self) -> GvmContractCodeId {
+        self.contract_code_id
+    }
+
+    pub fn pusher_entity(&self) -> EntityId {
+        self.contract_code_id.pusher_entity
+    }
+
+    pub fn push_index(&self) -> GvmPushIndex {
+        self.contract_code_id.push_index
+    }
+
+    pub fn component_type_index(&self) -> ComponentTypeIndex {
+        self.component_type_index
+    }
+
+    /// Returns a root GvmComponentCodeId (with ComponentTypeIndex 0) from this GvmComponentCodeId's contract_code_id
+    pub const fn root_component_code_id(&self) -> Self {
+        Self {
+            contract_code_id: self.contract_code_id,
+            component_type_index: ComponentTypeIndex::ROOT,
+        }
+    }
+
+    /// Returns a new GvmComponentCodeId with the specified role index, preserving the contract_code_id
+    pub const fn code_id_for_role(&self, component_type_index: ComponentTypeIndex) -> Self {
+        Self {
+            contract_code_id: self.contract_code_id,
+            component_type_index,
+        }
+    }
+}
+
+impl HashDigest for GvmComponentCodeId {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.contract_code_id.hash_digest(state);
+        self.component_type_index.hash_digest(state);
+    }
+}
+
+impl GenSafeSerialize for GvmComponentCodeId {}
+
+impl fmt::Display for GvmComponentCodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}@{}", self.contract_code_id, self.component_type_index)
+    }
+}
+
+/// Shared header for GVM component metadata.
+///
+/// This header is used both on the host and in the VM as the canonical
+/// representation of GVM component identity.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    bon::Builder,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmComponentHeader {
+    version: GvmContractVersion,
+    index: GvmComponentIndex,
+    contract: GvmContract,
+    component_code_id: GvmComponentCodeId,
+}
+
+impl GvmComponentHeader {
+    pub(crate) fn new(
+        version: GvmContractVersion,
+        index: GvmComponentIndex,
+        root: GvmContract,
+        component_code_id: GvmComponentCodeId,
+    ) -> Self {
+        Self {
+            version,
+            index,
+            contract: root,
+            component_code_id,
+        }
+    }
+
+    pub fn component_code_id(&self) -> &GvmComponentCodeId {
+        &self.component_code_id
+    }
+
+    pub fn contract(&self) -> &GvmContract {
+        &self.contract
+    }
+
+    pub fn version(&self) -> &GvmContractVersion {
+        &self.version
+    }
+
+    pub fn index(&self) -> &GvmComponentIndex {
+        &self.index
+    }
+
+    /// Returns a new header with the component_code_id replaced.
+    pub fn with_code_id(&self, component_code_id: GvmComponentCodeId) -> Self {
+        Self {
+            version: self.version,
+            index: self.index,
+            contract: self.contract,
+            component_code_id,
+        }
+    }
+}
+
+impl HashDigest for GvmComponentHeader {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.version.hash_digest(state);
+        self.index.hash_digest(state);
+        self.contract.hash_digest(state);
+        self.component_code_id.hash_digest(state);
+    }
+}
+
+/// Identifies a specific applicative GVM component instance (component entity + header).
+/// Contains the storage key plus applicative information for validations and orientation in the GVM.
+///
+/// **Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single
+/// bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct GvmComponentId {
+    component_entity_id: EntityId,
+    header: GvmComponentHeader,
+}
+
+impl GvmComponentId {
+    pub fn new(component_entity_id: EntityId, header: GvmComponentHeader) -> Self {
+        Self {
+            component_entity_id,
+            header,
+        }
+    }
+
+    pub fn component_entity_id(&self) -> &EntityId {
+        &self.component_entity_id
+    }
+
+    pub fn header(&self) -> &GvmComponentHeader {
+        &self.header
+    }
+
+    pub fn root_component_id(&self) -> Self {
+        let version = self.header.version();
+        let index = self.header.contract().component_index();
+        let component_entity = self.header.contract().deployer();
+        let contract = self.header.contract();
+        let root_component_code_id = self.header.component_code_id().root_component_code_id();
+        Self {
+            component_entity_id: component_entity,
+            header: GvmComponentHeader::new(*version, index, *contract, root_component_code_id),
+        }
+    }
+
+    pub fn entity_manager_component_id(&self) -> Self {
+        Self::entity_manager_for(*self.component_entity_id())
+    }
+
+    /// Creates a `GvmComponentId` for the Entity Manager (component index 0) of the given entity.
+    pub fn entity_manager_for(entity_id: EntityId) -> Self {
+        Self {
+            component_entity_id: entity_id,
+            header: GvmComponentHeader::new(
+                GvmContractVersion::Latest,
+                GvmComponentIndex::ENTITY_MANAGER,
+                GvmContract::default(),
+                GvmComponentCodeId::default(),
+            ),
+        }
+    }
+
+    /// Converts this component ID to its `GvmContract` representation.
+    pub fn to_gvm_contract(&self) -> GvmContract {
+        // take the entity and the component index from the component id
+        let component_entity = *self.component_entity_id();
+        let component_index = self.header().index();
+        GvmContract::new(component_entity, *component_index)
+    }
+
+    /// Returns a new GvmComponentId with the component_code_id in the header replaced.
+    pub fn with_code_id(&self, component_code_id: GvmComponentCodeId) -> Self {
+        Self {
+            component_entity_id: self.component_entity_id,
+            header: self.header.with_code_id(component_code_id),
+        }
+    }
+
+    /// First part of Display format: bech32m (HRP grd@) of entity_id (32 bytes) + header index (4 bytes LE).
+    fn entity_and_header_index_part(&self) -> Result<String, Bech32AddressError> {
+        let mut part1_bytes = [0u8; GVM_ROOT_BYTES_LEN];
+        part1_bytes[0..32].copy_from_slice(self.component_entity_id.as_array());
+        let index_value: u32 = (*self.header.index()).into();
+        part1_bytes[32..GVM_ROOT_BYTES_LEN].copy_from_slice(&index_value.to_le_bytes());
+        encode_bech32m(GVM_COMPONENT_ID_HRP, &part1_bytes)
+    }
+}
+
+impl HashDigest for GvmComponentId {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.component_entity_id().hash_digest(state);
+        self.header().hash_digest(state);
+    }
+}
+
+impl fmt::Debug for GvmComponentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let system_code_hash = {
+            let mut hasher = Sha256::new();
+            self.header.contract().hash_digest(&mut hasher);
+            self.header.component_code_id().hash_digest(&mut hasher);
+            let hash_bytes = hasher.finalize();
+            u32::from_le_bytes([hash_bytes[0], hash_bytes[1], hash_bytes[2], hash_bytes[3]])
+        };
+        let index = match self.header.index() {
+            GvmComponentIndex::Unspecified => 0u32,
+            GvmComponentIndex::Specified(idx) => (*idx).into(),
+        };
+        write!(
+            f,
+            "{}[Gvm/{}:{}]",
+            self.component_entity_id, index, system_code_hash
+        )
+    }
+}
+
+impl TryFrom<&GvmComponentId> for String {
+    type Error = Bech32AddressError;
+
+    fn try_from(g: &GvmComponentId) -> Result<Self, Self::Error> {
+        let p1 = g.entity_and_header_index_part()?;
+        let p2 = String::try_from(&g.header.component_code_id().contract_code_id())?;
+        let p3 = String::try_from(g.header.contract())?;
+        let p4 = String::try_from(&g.header.component_code_id().component_type_index())?;
+        Ok(format!("{p1},{p2},{p3},{p4}"))
+    }
+}
+
+/// Renders as four comma-separated bech32m parts (HRP `grd@`)
+impl fmt::Display for GvmComponentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = String::try_from(self).map_err(|_| fmt::Error)?;
+        f.write_str(&s)
+    }
+}
+
+/// Parses the first part of [`GvmComponentId`] Display format: bech32m (HRP grd@) of entity_id (32 bytes) + header index (4 bytes LE).
+fn parse_entity_and_header_index_part(
+    s: &str,
+) -> Result<(EntityId, GvmComponentIndex), GvmComponentIdParseError> {
+    let part1 = decode_bech32m(GVM_COMPONENT_ID_HRP, s)
+        .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
+    if part1.len() != GVM_ROOT_BYTES_LEN {
+        return Err(GvmComponentIdParseError::InvalidFormat);
+    }
+    let mut entity_bytes = [0u8; 32];
+    entity_bytes.copy_from_slice(&part1[0..32]);
+    let component_entity_id = EntityId::from_bytes(entity_bytes);
+    let index_value = u32::from_le_bytes([part1[32], part1[33], part1[34], part1[35]]);
+    let header_index = if index_value == 0 {
+        GvmComponentIndex::Unspecified
+    } else {
+        GvmComponentIndex::Specified(VmComponentIndex::new(index_value))
+    };
+    Ok((component_entity_id, header_index))
+}
+
+impl FromStr for GvmComponentId {
+    type Err = GvmComponentIdParseError;
+
+    /// Parses from Display format: four bech32m (HRP grd@) parts separated by comma.
+    ///
+    /// **Note:** The Display format does not encode [`GvmContractVersion`]. Parsed values
+    /// always have `GvmContractVersion::Latest`; version information is ignored when
+    /// parsing.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let parts: Vec<&str> = s.split(',').collect();
+        if parts.len() != 4 {
+            return Err(GvmComponentIdParseError::InvalidFormat);
+        }
+
+        let (component_entity_id, header_index) = parse_entity_and_header_index_part(parts[0])?;
+
+        // Part 2: ContractCodeId
+        let contract_code_id = GvmContractCodeId::from_str(parts[1])
+            .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
+
+        // Part 3: GvmContract
+        let contract =
+            GvmContract::from_str(parts[2]).map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
+
+        // Part 4: component_type_index (bech32m, 4 bytes LE)
+        let component_type_index = ComponentTypeIndex::from_str(parts[3])
+            .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
+
+        let component_code_id = GvmComponentCodeId::new(
+            contract_code_id.pusher_entity,
+            contract_code_id.push_index,
+            component_type_index,
+        );
+        let header = GvmComponentHeader::new(
+            GvmContractVersion::Latest,
+            header_index,
+            contract,
+            component_code_id,
+        );
+        Ok(GvmComponentId::new(component_entity_id, header))
+    }
+}
+
+impl From<GvmComponentId> for ComponentId {
+    fn from(gvm_component_id: GvmComponentId) -> Self {
+        let entity = *gvm_component_id.component_entity_id();
+        let vm_component_index: VmComponentIndex = (*gvm_component_id.header().index()).into();
+        let entity_component_id = EntityComponentId::new(vm_component_index, VmId::Gvm);
+        ComponentId::new(entity, entity_component_id)
+    }
+}
+
+/// The owner of a component in GVM context.
+#[derive(
+    Clone,
+    Debug,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    EnumDiscriminants,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(u8)]
+#[borsh(use_discriminant = true)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum GvmOrigin<S: Signer> {
+    Signer(S) = 0,
+    Component(GvmComponentId) = 1,
+}
+
+impl From<EntityId> for GvmOrigin<EntityIdSigner> {
+    fn from(entity_id: EntityId) -> Self {
+        GvmOrigin::Signer(EntityIdSigner::from(entity_id))
+    }
+}
+
+impl<S: Signer> From<GvmComponentId> for GvmOrigin<S> {
+    fn from(component_id: GvmComponentId) -> Self {
+        GvmOrigin::Component(component_id)
+    }
+}
+
+impl<S: Signer> GvmOrigin<S> {
+    pub fn is_external(&self) -> bool {
+        matches!(self, GvmOrigin::Signer(_))
+    }
+
+    pub fn entity_id(&self) -> &EntityId
+    where
+        S: Signer<Identity = EntityId>,
+    {
+        match self {
+            GvmOrigin::Signer(signer) => signer.identity(),
+            GvmOrigin::Component(component_id) => component_id.component_entity_id(),
+        }
+    }
+
+    pub fn component_id(&self) -> Option<&GvmComponentId> {
+        match self {
+            GvmOrigin::Signer(_) => None,
+            GvmOrigin::Component(component_id) => Some(component_id),
+        }
+    }
+
+    /// Derives an EntityId for an entity owned by this origin.
+    ///
+    /// The derivation is deterministic and depends on the owner type:
+    /// - For `Signer`: `EntityId = hash(signer_pubkey)` - deterministic, one entity per signer
+    /// - For `Component`: `EntityId = hash(component_id + sequence_number + operation_index)` - unique per sequence and operation index
+    ///
+    /// This allows:
+    /// - Each signer to have a single deterministic entity address
+    /// - Components to create infinite entities (each with a unique sequence number and operation index)
+    ///
+    /// # Arguments
+    ///
+    /// * `sequence_number` - For component-owned entities, this provides uniqueness.
+    /// * `operation_index` - For component-owned entities, this provides uniqueness.
+    ///   For signer-owned entities, this parameters are ignored (signers derive exactly one
+    ///   deterministic entity ID regardless of the values passed).
+    pub fn derive_entity_id(&self, sequence_number: u128, operation_index: u32) -> EntityId {
+        let mut hasher = Sha256::new();
+        match (self, sequence_number, operation_index) {
+            (GvmOrigin::Signer(signer), _ignored_sequence_number, _ignored_operation_index) => {
+                // Signer-owned: deterministic, one entity per signer
+                // sequence_number is intentionally ignored - signers have exactly one entity
+                // Prefix with 1 to distinguish from component derivation
+                hasher.update([1u8]);
+                signer.hash_digest(&mut hasher);
+            }
+            (GvmOrigin::Component(component_id), sequence_number, operation_index) => {
+                // Component-owned: unique per sequence number
+                // Prefix with 2 to distinguish from signer derivation
+                hasher.update([2u8]);
+                component_id.hash_digest(&mut hasher);
+                hasher.update(sequence_number.to_le_bytes());
+                hasher.update(operation_index.to_le_bytes());
+            }
+        }
+        EntityId::from_slice(&hasher.finalize())
+    }
+}
+
+impl<S: Signer> HashDigest for GvmOrigin<S> {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update((self.discriminant() as u8).to_le_bytes());
+        match self {
+            GvmOrigin::Signer(signer) => signer.hash_digest(state),
+            GvmOrigin::Component(component_id) => component_id.hash_digest(state),
+        }
+    }
+}
+
+pub type DefaultGvmOrigin = GvmOrigin<EntityIdSigner>;
+
+/// Response payload returned by the entity manager `get_entity_info` entry point.
+#[derive(Debug, Clone, BorshSerialize, BorshDeserialize)]
+pub struct GvmGetEntityInfo {
+    pub components: Vec<GvmComponentId>,
+    pub owner: DefaultGvmOrigin,
+}
+
+/// Status of a component installation.
+///
+/// Tracks whether a component is still being installed or is ready for use.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    BorshSerialize,
+    BorshDeserialize,
+    PartialEq,
+    Eq,
+    Default,
+    strum_macros::EnumDiscriminants,
+)]
+#[repr(u8)]
+#[borsh(use_discriminant = true)]
+pub enum ComponentInstallationStatus {
+    /// Component is currently being installed (not yet ready for calls)
+    #[default]
+    Installing = 0,
+    /// Component installation is complete and ready for use
+    Ready = 1,
+    /// Future: Component is being uninstalled
+    Uninstalling = 2,
+}
+
+impl HashDigest for ComponentInstallationStatus {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update((self.discriminant() as u8).to_le_bytes());
+    }
+}
+
+/// Information about an installed component.
+///
+/// Contains the essential metadata needed to identify and verify a component:
+/// - `root`: The GvmContract this component belongs to. For root components (role 0),
+///   this equals the component's own identity. For role components, this is the parent root.
+/// - `component_code_id`: The unique identifier for the code running in this component.
+/// - `owner`: The origin that owns/controls this component.
+/// - `status`: The installation status of the component.
+#[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize, bon::Builder)]
+pub struct InstalledComponentInfo {
+    pub gvm_contract: GvmContract,
+    pub component_code_id: GvmComponentCodeId,
+    pub owner: DefaultGvmOrigin,
+    pub status: ComponentInstallationStatus,
+}
+
+impl InstalledComponentInfo {
+    /// Creates a `GvmComponentId` for this installed component at the given entity and index.
+    pub fn component_id(
+        &self,
+        entity_id: EntityId,
+        component_index: VmComponentIndex,
+    ) -> GvmComponentId {
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(component_index))
+            .contract(self.gvm_contract)
+            .component_code_id(self.component_code_id)
+            .build();
+        GvmComponentId::new(entity_id, header)
+    }
+}
+
+impl HashDigest for InstalledComponentInfo {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.gvm_contract.hash_digest(state);
+        self.component_code_id.hash_digest(state);
+        self.owner.hash_digest(state);
+        self.status.hash_digest(state);
+    }
+}
+
+impl GenSafeSerialize for InstalledComponentInfo {}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(not(feature = "std"))]
+    extern crate alloc;
+
+    use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::format;
+    use borsh::{from_slice, to_vec};
+
+    #[test]
+    fn gvm_component_index_serialization_roundtrip() {
+        // Unspecified variant
+        let original_unspecified = GvmComponentIndex::Unspecified;
+        let serialized =
+            to_vec(&original_unspecified).expect("Failed to serialize Unspecified variant");
+        let deserialized: GvmComponentIndex =
+            from_slice(&serialized).expect("Failed to deserialize Unspecified variant");
+        assert_eq!(original_unspecified, deserialized);
+
+        // Specified variant
+        let component_index = VmComponentIndex::new(42);
+        let original_specified = GvmComponentIndex::Specified(component_index);
+        let serialized =
+            to_vec(&original_specified).expect("Failed to serialize Specified variant");
+        let deserialized: GvmComponentIndex =
+            from_slice(&serialized).expect("Failed to deserialize Specified variant");
+        assert_eq!(original_specified, deserialized);
+    }
+
+    #[test]
+    fn gvm_contract_display_roundtrip() {
+        let deployer = EntityId::from_u64(0x1234567890abcdef);
+        let index = GvmComponentIndex::Specified(VmComponentIndex::new(42));
+        let original = GvmContract::new(deployer, index);
+
+        let s = format!("{original}");
+        let parsed: GvmContract = s.parse().expect("Display roundtrip should parse");
+        assert_eq!(parsed, original);
+    }
+
+    #[test]
+    fn gvm_origin_signer() {
+        let entity = EntityId::from_u64(123);
+        let origin = GvmOrigin::from(entity);
+        assert!(origin.is_external());
+        assert_eq!(origin.entity_id(), &entity);
+        assert_eq!(origin.component_id(), None);
+    }
+
+    #[test]
+    fn gvm_origin_component() {
+        let entity = EntityId::from_u64(456);
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+        let component_id = GvmComponentId::new(entity, header);
+        let origin = DefaultGvmOrigin::Component(component_id);
+
+        assert!(!origin.is_external());
+        assert_eq!(origin.entity_id(), &entity);
+        assert_eq!(origin.component_id(), Some(&component_id));
+    }
+
+    #[test]
+    fn gvm_origin_hash_digest() {
+        let entity = EntityId::from_u64(123);
+        let signer_origin = GvmOrigin::from(entity);
+
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+        let component_id = GvmComponentId::new(entity, header);
+        let component_origin = DefaultGvmOrigin::Component(component_id);
+
+        // Test that different variants produce different hashes
+        let mut hasher1 = Sha256::new();
+        let mut hasher2 = Sha256::new();
+
+        signer_origin.hash_digest(&mut hasher1);
+        component_origin.hash_digest(&mut hasher2);
+
+        let hash1 = hasher1.finalize();
+        let hash2 = hasher2.finalize();
+
+        assert_ne!(hash1, hash2);
+
+        // Test that same variants produce same hashes
+        let mut hasher3 = Sha256::new();
+        signer_origin.hash_digest(&mut hasher3);
+        let hash3 = hasher3.finalize();
+
+        let mut hasher4 = Sha256::new();
+        signer_origin.hash_digest(&mut hasher4);
+        let hash4 = hasher4.finalize();
+
+        assert_eq!(hash3, hash4);
+    }
+
+    #[test]
+    fn derive_entity_id_signer_ignores_sequence_number() {
+        let signer_entity = EntityId::from_u64(123);
+        let signer_origin = GvmOrigin::from(signer_entity);
+
+        // Signer derivation ignores sequence_number - always produces the same EntityId
+        let entity_0 = signer_origin.derive_entity_id(0, 0);
+        let entity_1 = signer_origin.derive_entity_id(1, 0);
+        let entity_999 = signer_origin.derive_entity_id(999, 0);
+
+        assert_eq!(entity_0, entity_1);
+        assert_eq!(entity_1, entity_999);
+    }
+
+    #[test]
+    fn derive_entity_id_component_uses_sequence_number() {
+        let entity = EntityId::from_u64(456);
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+        let component_id = GvmComponentId::new(entity, header);
+        let component_origin = DefaultGvmOrigin::Component(component_id);
+
+        // Component derivation uses sequence_number - different numbers produce different EntityIds
+        let entity_0 = component_origin.derive_entity_id(0, 0);
+        let entity_1 = component_origin.derive_entity_id(1, 0);
+        let entity_2 = component_origin.derive_entity_id(2, 0);
+
+        assert_ne!(entity_0, entity_1);
+        assert_ne!(entity_1, entity_2);
+        assert_ne!(entity_0, entity_2);
+    }
+
+    #[test]
+    fn derive_entity_id_component_is_deterministic() {
+        let entity = EntityId::from_u64(456);
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+        let component_id = GvmComponentId::new(entity, header);
+        let component_origin = DefaultGvmOrigin::Component(component_id);
+
+        // Same origin + same sequence number = same EntityId (deterministic)
+        let first_call = component_origin.derive_entity_id(42, 0);
+        let second_call = component_origin.derive_entity_id(42, 0);
+
+        assert_eq!(first_call, second_call);
+    }
+
+    #[test]
+    fn derive_entity_id_signer_vs_component_differ() {
+        let entity = EntityId::from_u64(123);
+        let signer_origin = GvmOrigin::from(entity);
+
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+        let component_id = GvmComponentId::new(entity, header);
+        let component_origin = DefaultGvmOrigin::Component(component_id);
+
+        // Signer and component origins produce different EntityIds (prefix distinguishes them)
+        let signer_derived = signer_origin.derive_entity_id(0, 0);
+        let component_derived = component_origin.derive_entity_id(0, 0);
+
+        assert_ne!(signer_derived, component_derived);
+    }
+
+    #[test]
+    fn gvm_component_id_implements_ord() {
+        // Create two component IDs with different entity IDs
+        let entity_a = EntityId::from_u64(100);
+        let entity_b = EntityId::from_u64(200);
+
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity_a,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+
+        let component_id_a = GvmComponentId::new(entity_a, header);
+        let component_id_b = GvmComponentId::new(entity_b, header);
+
+        // Test PartialOrd operators
+        assert!(component_id_a < component_id_b);
+        assert!(component_id_a <= component_id_b);
+        assert!(component_id_b > component_id_a);
+        assert!(component_id_b >= component_id_a);
+
+        // Test Ord::cmp
+        use core::cmp::Ordering;
+        assert_eq!(component_id_a.cmp(&component_id_b), Ordering::Less);
+        assert_eq!(component_id_b.cmp(&component_id_a), Ordering::Greater);
+        assert_eq!(component_id_a.cmp(&component_id_a), Ordering::Equal);
+    }
+
+    #[test]
+    fn gvm_component_id_ordering_is_consistent() {
+        // Create component IDs and verify ordering is consistent and transitive
+        let entity_a = EntityId::from_u64(1);
+        let entity_b = EntityId::from_u64(2);
+        let entity_c = EntityId::from_u64(3);
+
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
+        let system = GvmContract::new(
+            entity_a,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(system)
+            .component_code_id(root_component_code_id)
+            .build();
+
+        let component_id_a = GvmComponentId::new(entity_a, header);
+        let component_id_b = GvmComponentId::new(entity_b, header);
+        let component_id_c = GvmComponentId::new(entity_c, header);
+
+        // Transitivity: if a < b and b < c, then a < c
+        // Use small values (1, 2, 3) that maintain LE byte ordering
+        assert!(component_id_a < component_id_b);
+        assert!(component_id_b < component_id_c);
+        assert!(component_id_a < component_id_c);
+
+        // Equal values compare equal
+        let component_id_a_copy = GvmComponentId::new(entity_a, header);
+        assert_eq!(
+            component_id_a.cmp(&component_id_a_copy),
+            core::cmp::Ordering::Equal
+        );
+    }
+
+    #[test]
+    fn gvm_component_id_display_roundtrip() {
+        use core::str::FromStr;
+
+        let entity = EntityId::from_u64(0xdeadbeefcafebabe);
+        let contract_code_id =
+            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
+        let component_code_id = GvmComponentCodeId::new(
+            contract_code_id.pusher_entity,
+            contract_code_id.push_index,
+            ComponentTypeIndex::new(0),
+        );
+        let contract = GvmContract::new(
+            entity,
+            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(GvmContractVersion::Latest)
+            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .contract(contract)
+            .component_code_id(component_code_id)
+            .build();
+        let original = GvmComponentId::new(entity, header);
+
+        let s = format!("{original}");
+        let parsed = GvmComponentId::from_str(&s).expect("Display roundtrip should parse");
+        assert_eq!(parsed, original);
+    }
+
+    #[test]
+    fn gvm_component_id_from_str_rejects_invalid_format() {
+        use core::str::FromStr;
+
+        // Wrong number of parts
+        assert!(GvmComponentId::from_str("grd@1abc").is_err());
+        assert!(GvmComponentId::from_str("grd@1a,grd@1b").is_err());
+
+        // Empty string
+        assert!(GvmComponentId::from_str("").is_err());
+    }
+
+    #[test]
+    fn gvm_contract_code_id_from_str_valid() {
+        use core::str::FromStr;
+
+        let expected = GvmContractCodeId::new(
+            EntityId::from_u64(0x1234567890abcdef),
+            GvmPushIndex::new(42),
+        );
+        let valid_str = format!("{expected}");
+        let result = GvmContractCodeId::from_str(&valid_str).expect("should parse Display output");
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn gvm_contract_code_id_from_str_invalid() {
+        use core::str::FromStr;
+
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef42";
+        assert_eq!(
+            GvmContractCodeId::from_str(invalid_str),
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
+
+        let invalid_str =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:42:extra";
+        assert_eq!(
+            GvmContractCodeId::from_str(invalid_str),
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
+
+        // Non-numeric push index
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:abc";
+        let result = GvmContractCodeId::from_str(invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        // Empty push index
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:";
+        let result = GvmContractCodeId::from_str(invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        // Push index with leading whitespace (parse::<u32> does not trim whitespace)
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef: 42";
+        let result = GvmContractCodeId::from_str(invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        // Push index with trailing whitespace (parse::<u32> does not trim whitespace)
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:42 ";
+        let result = GvmContractCodeId::from_str(invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        // Negative number (u32::parse doesn't accept negatives)
+        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:-1";
+        let result = GvmContractCodeId::from_str(invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        // u32 overflow (value larger than u32::MAX)
+        let invalid_str = format!(
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:{}",
+            u64::from(u32::MAX) + 1
+        );
+        let result = GvmContractCodeId::from_str(&invalid_str);
+        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+
+        assert_eq!(
+            GvmContractCodeId::from_str(""),
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
+    }
+
+    #[test]
+    fn gvm_contract_code_id_from_str_roundtrip() {
+        use core::str::FromStr;
+
+        let entity_id = EntityId::from_u64(12345);
+        let push_index = GvmPushIndex::new(42);
+        let original = GvmContractCodeId::new(entity_id, push_index);
+
+        // Convert to string and back
+        let as_string: String = format!("{original}");
+        let parsed =
+            GvmContractCodeId::from_str(&as_string).expect("should parse own Display output");
+
+        assert_eq!(original, parsed);
+    }
+}

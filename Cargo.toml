@@ -1,0 +1,430 @@
+[workspace]
+members = [
+    "client-and-test-utils/client-sdk/client-sdk",
+    "client-and-test-utils/client-sdk/client-sdk-macros",
+    "client-and-test-utils/client-sdk/dynamic-codecs",
+    "client-and-test-utils/ecall-macros-lib",
+    "client-and-test-utils/gen-contract-common",
+    "client-and-test-utils/gen-contract-metadata-macros",
+    "client-and-test-utils/gen-contract-metadata-macros-impl",
+    "client-and-test-utils/gen-events",
+    "client-and-test-utils/gen-macro-runtime",
+    "client-and-test-utils/gen-macros",
+    "client-and-test-utils/gen-riscv-artifact",
+    "client-and-test-utils/gen-rpc-client",
+    "client-and-test-utils/gen-rpc-wire",
+    "client-and-test-utils/gen-test-tools",
+    "client-and-test-utils/gen-types-macros",
+    "client-and-test-utils/open-rpc-schema-generator/open-rpc-macros",
+    "client-and-test-utils/rpc-types",
+    "contract-libs/ecalls",
+    "contract-libs/gen-contract-metadata",
+    "contract-libs/gen-digest",
+    "contract-libs/gen-permissions",
+    "contract-libs/gen-serialization",
+    "contract-libs/gen-system-types",
+    "contract-libs/vm-primitives",
+    "compatibility",
+    "contract-libs/gen-errors",
+    "contract-libs/genesis-framework/fungible-token",
+    "contract-libs/genie",
+    "contract-libs/genie/src/gen-types",
+    "contract-libs/libg",
+    "contract-libs/poc-contracts/balance-manager",
+    "contract-libs/poc-contracts/clob-system-component",
+    "contract-libs/poc-contracts/safe-swap",
+    "client-and-test-utils/open-rpc-schema-generator/open-rpc",
+    "contract-libs/test-contracts/collection-storage",
+    "contract-libs/test-contracts/contract-refs",
+    "contract-libs/test-contracts/create-entity",
+    "contract-libs/test-contracts/delegated-access-test",
+    "contract-libs/test-contracts/escrow",
+    "contract-libs/test-contracts/install-remote-component",
+    "contract-libs/test-contracts/member-storage-test",
+    "contract-libs/test-contracts/operation-context",
+    "contract-libs/test-contracts/permission-tests",
+    "contract-libs/test-contracts/remote-contract-deploy",
+    "contract-libs/test-contracts/root-deployment",
+    "contract-libs/test-contracts/spawn-callback",
+    "contract-libs/test-contracts/spawn-callback-fungible",
+    "contract-libs/test-contracts/storage-operations",
+    "contract-libs/test-contracts/token-mock",
+    "contract-libs/test-contracts/two-components",
+    "contract-libs/test-contracts/typed-events",
+]
+resolver = "2"
+
+[workspace.dependencies]
+critical-section = "=1.2.0"
+
+[workspace.dependencies.ahash]
+default-features = false
+features = [
+    "atomic-polyfill",
+    "no-rng",
+]
+version = "=0.8.12"
+
+[workspace.dependencies.async-trait]
+version = "=0.1.89"
+
+[workspace.dependencies.base64]
+version = "=0.22.1"
+
+[workspace.dependencies.bech32]
+default-features = false
+features = ["alloc"]
+version = "=0.11.1"
+
+[workspace.dependencies.bon]
+default-features = false
+features = ["alloc"]
+version = "=3.8.1"
+
+[workspace.dependencies.borsh]
+default-features = false
+features = ["derive"]
+version = "=1.5.7"
+
+[workspace.dependencies.bytemuck]
+version = "=1.24.0"
+
+[workspace.dependencies.bytes]
+default-features = false
+features = ["serde"]
+version = "=1.11.0"
+
+[workspace.dependencies.chrono]
+version = "=0.4.43"
+
+[workspace.dependencies.clap]
+features = ["derive"]
+version = "=4.5.53"
+
+[workspace.dependencies.client-sdk]
+path = "client-and-test-utils/client-sdk/client-sdk"
+
+[workspace.dependencies.client-sdk-macros]
+path = "client-and-test-utils/client-sdk/client-sdk-macros"
+
+[workspace.dependencies.compatibility]
+path = "compatibility"
+
+[workspace.dependencies.ctor_bare]
+version = "=0.2.1"
+
+[workspace.dependencies.darling]
+version = "=0.20.10"
+
+[workspace.dependencies.defmt]
+branch = "main"
+default-features = false
+features = [
+    "alloc",
+    "encoding-raw",
+]
+git = "https://github.com/gen-bc/defmt"
+
+[workspace.dependencies.digest]
+default-features = false
+version = "=0.10.7"
+
+[workspace.dependencies.dynamic-codecs]
+path = "client-and-test-utils/client-sdk/dynamic-codecs"
+
+[workspace.dependencies.ecall-macros-lib]
+path = "client-and-test-utils/ecall-macros-lib"
+
+[workspace.dependencies.ecalls]
+path = "contract-libs/ecalls"
+
+[workspace.dependencies.embedded-alloc]
+version = "=0.5.1"
+
+[workspace.dependencies.fixed-hash]
+default-features = false
+version = "=0.8.0"
+
+[workspace.dependencies.fungible-token]
+path = "contract-libs/genesis-framework/fungible-token"
+
+[workspace.dependencies.futures-task]
+default-features = false
+version = "=0.3.31"
+
+[workspace.dependencies.gen-contract-common]
+path = "client-and-test-utils/gen-contract-common"
+
+[workspace.dependencies.gen-contract-metadata]
+default-features = false
+path = "contract-libs/gen-contract-metadata"
+
+[workspace.dependencies.gen-contract-metadata-macros]
+path = "client-and-test-utils/gen-contract-metadata-macros"
+
+[workspace.dependencies.gen-contract-metadata-macros-impl]
+path = "client-and-test-utils/gen-contract-metadata-macros-impl"
+
+[workspace.dependencies.gen-digest]
+path = "contract-libs/gen-digest"
+
+[workspace.dependencies.gen-errors]
+path = "contract-libs/gen-errors"
+
+[workspace.dependencies.gen-events]
+path = "client-and-test-utils/gen-events"
+
+[workspace.dependencies.gen-macro-runtime]
+path = "client-and-test-utils/gen-macro-runtime"
+
+[workspace.dependencies.gen-macros]
+path = "client-and-test-utils/gen-macros"
+
+[workspace.dependencies.gen-permissions]
+path = "contract-libs/gen-permissions"
+
+[workspace.dependencies.gen-riscv-artifact]
+path = "client-and-test-utils/gen-riscv-artifact"
+
+[workspace.dependencies.gen-rpc-client]
+path = "client-and-test-utils/gen-rpc-client"
+
+[workspace.dependencies.gen-rpc-wire]
+path = "client-and-test-utils/gen-rpc-wire"
+
+[workspace.dependencies.gen-serialization]
+default-features = false
+path = "contract-libs/gen-serialization"
+
+[workspace.dependencies.gen-system-types]
+path = "contract-libs/gen-system-types"
+
+[workspace.dependencies.gen-types]
+default-features = false
+path = "contract-libs/genie/src/gen-types"
+
+[workspace.dependencies.gen-types-macros]
+path = "client-and-test-utils/gen-types-macros"
+
+[workspace.dependencies.genie]
+path = "contract-libs/genie"
+
+[workspace.dependencies.googletest]
+version = "=0.14.2"
+
+[workspace.dependencies.hashbrown]
+default-features = false
+features = [
+    "ahash",
+    "allocator-api2",
+]
+version = "=0.14.5"
+
+[workspace.dependencies.heck]
+version = "=0.4.1"
+
+[workspace.dependencies.hex]
+default-features = false
+features = ["alloc"]
+version = "=0.4.3"
+
+[workspace.dependencies.impl-rlp]
+default-features = false
+version = "=0.4.0"
+
+[workspace.dependencies.impl-serde]
+default-features = false
+version = "=0.5.0"
+
+[workspace.dependencies.indexmap]
+default-features = false
+version = "=2.12.1"
+
+[workspace.dependencies.insta]
+version = "=1.45.1"
+
+[workspace.dependencies.jsonrpsee]
+version = "=0.24.10"
+
+[workspace.dependencies.libc]
+version = "=0.2.178"
+
+[workspace.dependencies.libg]
+path = "contract-libs/libg"
+
+[workspace.dependencies.object]
+version = "=0.37.3"
+
+[workspace.dependencies.open-rpc]
+path = "client-and-test-utils/open-rpc-schema-generator/open-rpc"
+
+[workspace.dependencies.open-rpc-macros]
+path = "client-and-test-utils/open-rpc-schema-generator/open-rpc-macros"
+
+[workspace.dependencies.pin-utils]
+version = "=0.1.0"
+
+[workspace.dependencies.portable-atomic]
+default-features = false
+features = ["critical-section"]
+version = "=1.13.0"
+
+[workspace.dependencies.prettyplease]
+version = "=0.2.37"
+
+[workspace.dependencies.proc-macro-crate]
+version = "=3.4.0"
+
+[workspace.dependencies.proc-macro2]
+version = "=1.0.104"
+
+[workspace.dependencies.quote]
+version = "=1.0.42"
+
+[workspace.dependencies.rand]
+version = "=0.9.2"
+
+[workspace.dependencies.rlp]
+default-features = false
+version = "=0.6.1"
+
+[workspace.dependencies.rpc-types]
+path = "client-and-test-utils/rpc-types"
+
+[workspace.dependencies.rstest]
+version = "=0.26.1"
+
+[workspace.dependencies.schemars]
+features = ["either"]
+version = "=0.8.22"
+
+[workspace.dependencies.serde]
+default-features = false
+features = ["derive"]
+version = "=1.0.228"
+
+[workspace.dependencies.serde_json]
+version = "=1.0.148"
+
+[workspace.dependencies.sha2]
+default-features = false
+version = "=0.10.9"
+
+[workspace.dependencies.static_assertions]
+version = "=1.1.0"
+
+[workspace.dependencies.strum]
+default-features = false
+version = "=0.27.2"
+
+[workspace.dependencies.strum_macros]
+default-features = false
+version = "=0.27.2"
+
+[workspace.dependencies.syn]
+features = [
+    "extra-traits",
+    "full",
+]
+version = "=2.0.112"
+
+[workspace.dependencies.testcontainers]
+version = "=0.23.3"
+
+[workspace.dependencies.thiserror]
+default-features = false
+version = "=2.0.17"
+
+[workspace.dependencies.tokio]
+version = "=1.48.0"
+
+[workspace.dependencies.tokio-retry2]
+version = "=0.5.8"
+
+[workspace.dependencies.toml]
+version = "=0.9.5"
+
+[workspace.dependencies.trybuild]
+version = "=1.0.114"
+
+[workspace.dependencies.two-components]
+path = "contract-libs/test-contracts/two-components"
+
+[workspace.dependencies.twox-hash]
+default-features = false
+version = "=2.1.2"
+
+[workspace.dependencies.uint]
+default-features = false
+version = "=0.10.0"
+
+[workspace.dependencies.vm-primitives]
+features = ["std"]
+path = "contract-libs/vm-primitives"
+
+[workspace.dependencies.zerocopy]
+version = "=0.8.31"
+
+[workspace.dependencies.zerocopy-derive]
+version = "=0.8.31"
+
+[workspace.lints.clippy]
+allow_attributes = "deny"
+big_endian_bytes = "deny"
+clone_on_ref_ptr = "deny"
+doc_link_code = "deny"
+doc_link_with_quotes = "deny"
+host_endian_bytes = "deny"
+panic_in_result_fn = "deny"
+undocumented_unsafe_blocks = "deny"
+uninlined_format_args = "deny"
+unwrap_in_result = "deny"
+unwrap_used = "deny"
+wildcard_dependencies = "deny"
+wildcard_imports = "deny"
+wildcard_in_or_patterns = "deny"
+
+[workspace.lints.rust]
+absolute_paths_not_starting_with_crate = "deny"
+ambiguous_negative_literals = "deny"
+closure_returning_async_block = "deny"
+deprecated_safe_2024 = "deny"
+elided_lifetimes_in_paths = "deny"
+explicit_outlives_requirements = "deny"
+if_let_rescope = "deny"
+impl_trait_overcaptures = "deny"
+impl_trait_redundant_captures = "deny"
+keyword_idents = "deny"
+let_underscore_drop = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+missing_unsafe_on_extern = "deny"
+non_ascii_idents = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+tail_expr_drop_order = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
+unnameable_types = "deny"
+unreachable_pub = "deny"
+unsafe_attr_outside_unsafe = "deny"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unstable_features = "deny"
+unused_extern_crates = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+unused_qualifications = "deny"
+variant_size_differences = "deny"
+
+[workspace.package]
+authors = ["Gen Labs <email - TBD>"]
+edition = "2024"
+homepage = "<TBD>"
+license = "<TBD>"
+publish = false
+repository = "<TBD>"
+rust-version = "1.91.1"

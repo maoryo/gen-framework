@@ -1,0 +1,37 @@
+[package]
+description = "Testing utilities for Gen integration tests"
+edition = { workspace = true }
+license = { workspace = true }
+name = "gen-test-tools"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = "0.1.0"
+
+# Policy: workspace path deps should be under gen-framework/ only (see README).
+[dependencies]
+async-trait = { workspace = true }
+bon = { workspace = true }
+borsh = { workspace = true }
+bytes = { workspace = true }
+# Exception: lives in metacomputer/client-sdk/; goal is to move into gen-framework or use a facade.
+client-sdk = { workspace = true, features = ["http"] }
+gen-digest = { workspace = true }
+gen-rpc-client = { workspace = true }
+libc = { workspace = true }
+rstest = { workspace = true }
+sha2 = { workspace = true }
+testcontainers = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["process", "sync", "time"] }
+tokio-retry2 = { workspace = true }
+
+[dev-dependencies]
+vm-primitives = { workspace = true, features = ["test-utils"] }
+
+[lints]
+workspace = true
+
+[features]
+# We need to make a dedicated framework for running the modes.
+integration-tests = []

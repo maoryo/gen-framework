@@ -1,0 +1,34 @@
+[package]
+name = "gen-events"
+version = "0.1.0"
+
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+
+[lints]
+workspace = true
+
+[dependencies]
+bon = { workspace = true }
+borsh = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+defmt = { workspace = true }
+digest = { workspace = true }
+ecalls = { workspace = true }
+gen-digest = { workspace = true }
+gen-errors = { workspace = true }
+strum = { workspace = true }
+strum_macros = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+vm-primitives = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
+sha2 = { workspace = true }

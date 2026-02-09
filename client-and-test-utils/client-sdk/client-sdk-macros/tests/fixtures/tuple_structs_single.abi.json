@@ -1,0 +1,39 @@
+{
+  "contract_name": "tuple_structs_single",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "store",
+      "access_modifier": "public",
+      "params": [
+        { "name": "value", "type": { "named": "Single" } }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "get",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        { "name": "return_0", "type": { "named": "Single" } }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "Single",
+      "docs": [" single element tuple"],
+      "def": {
+        "tuple": [
+          { "primitive": "u64" }
+        ]
+      }
+    }
+  ]
+}

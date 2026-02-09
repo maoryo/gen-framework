@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "collection-storage",
+  "contract_name": "collection_storage",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "collection_storage_0_root.o",
+      "abi_path": "collection_storage_0_root.abi.json"
+    }
+  ]
+}

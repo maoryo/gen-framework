@@ -1,0 +1,568 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "useGitignore": true,
+  "minWordLength": 4,
+  "ignoreRegExpList": [
+    "0x[0-9a-fA-F]+"
+  ],
+  "files": [
+    "**/*.rs"
+  ],
+  "ignorePaths": [
+    "target/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "misc/perf/*",
+    "metacomputer/docker_seccomp_config.json",
+    "CODEOWNERS",
+    "cspell.json",
+    "external-rust-crates.txt",
+    "**/*.abi",
+    "metacomputer/network/gen-rpc-common/src/validations_tests.rs",
+    "metacomputer/cli/client/src/test_utils.rs"
+  ],
+  "dictionaries": [
+    "en-us",
+    "en-gb",
+    "rust",
+    "cpp",
+    "cpp-legacy",
+    "cpp-refined",
+    "softwareTerms",
+    "docker",
+    "shell",
+    "python",
+    "typescript",
+    "k8s",
+    "terraform",
+    "external-rust-crates",
+    "en-common-misspellings",
+    "lorem-ipsum",
+    "markdown",
+    "people-names",
+    "gvm-dictionary",
+    "macros-dictionary"
+  ],
+  // list of words to be ignored.  unlike `words` below, these won't be
+  // suggested as corrections for misspelled words.
+  "ignoreWords": [
+    "zcompdump",
+    "tamasfe",
+    // even-better-toml
+    "nocapture",
+    "qself",
+    "objcopy",
+    "addrs",
+    "asyncness",
+    "btreemap",
+    "btreeset",
+    "CLUNC",
+    "CONNC",
+    "daemonization",
+    "dlmopen",
+    "eddsa",
+    "footgun",
+    "footguns",
+    "gbmp",
+    "gimli",
+    "googletest",
+    "grpcurl",
+    "gvmlib",
+    "hardfork",
+    "hrpstring",
+    "ilog",
+    "immediates",
+    "jemalloc",
+    "jumptable",
+    "keypair",
+    "keyref",
+    "keyword_idents",
+    "libtest",
+    "lmids",
+    "lmid",
+    "mapref",
+    "mockchain",
+    "Mockchain",
+    "Nagle's",
+    "nextest",
+    "NOCAPTURE",
+    "NOREPLACE",
+    "non_ascii_idents",
+    "overcaptures",
+    "peekable",
+    "ptmalloc",
+    "readelf",
+    "remapper",
+    "rescope",
+    "rocksdb",
+    "rustdocs",
+    "selfdestructed",
+    "Splitable",
+    "Tmemory",
+    "unsafeish",
+    "RUSTFLAGS",
+    "withf",
+    "genpkey",
+    "outform",
+    "DVNV"
+  ],
+  // these are words that are always correct and can be thought of as our
+  // workspace dictionary.
+  "words": [
+    "alives",
+    "anyable",
+    "anyerr",
+    "appendable",
+    "appender",
+    "backpressure",
+    "basefee",
+    "basepoint",
+    "bitvec",
+    "bitwidth",
+    "callees",
+    "clob_system",
+    "clobs",
+    "clobsystem",
+    "clonable",
+    "cloneable",
+    "clusternet",
+    "consensussubsystem",
+    "ctxerr",
+    "databaseservice",
+    "derefs",
+    "destructures",
+    "downcastable",
+    "downcasted",
+    "EXTCALL",
+    "gbft",
+    "gendb",
+    "genlabs",
+    "genlib",
+    "gentest",
+    "hashbrown",
+    "hashstore",
+    "hexdigit",
+    "hotstuff",
+    "HUGEPAGE",
+    "HUGETLB",
+    "idents",
+    "impls",
+    "initializable",
+    "jetstream",
+    "lamport",
+    "libg",
+    "merkle",
+    "merkleize",
+    "merkletree",
+    "metacomputer",
+    "mfire",
+    "millicores",
+    "monoio",
+    "myruntime",
+    "networkingress",
+    "nonoverlapping",
+    "nonterminal",
+    "openrpc",
+    "overwritable",
+    "PARALLELIZABLE",
+    "PBFT",
+    "pinnable",
+    "prehashed",
+    "prepopulate",
+    "prevrandao",
+    "protos",
+    "rdma",
+    "retryable",
+    "rlib",
+    "rngs",
+    "rsplitn",
+    "seedable",
+    "subschema",
+    "subsec",
+    "testclient",
+    "transpiler",
+    "transpiles",
+    "transpiling",
+    "turbofish",
+    "txpool",
+    "unflushed",
+    "uninit",
+    "uninlined",
+    "unlinted",
+    "unmaps",
+    "unparseable",
+    "unsync",
+    "vcu",
+    "vcus",
+    "vpu",
+    "vpus",
+    "vru",
+    "vrus",
+    "xshell",
+    "xtask",
+    "Γειά",
+    "κόσμε"
+  ],
+  "caseSensitive": false,
+  "languageSettings": [
+    {
+      "languageId": "dockerfile",
+      "includeRegExpList": [
+        // only comments are spell checked in Docker files
+        "^#.*$"
+      ]
+    }
+  ],
+  "dictionaryDefinitions": [
+    {
+      "name": "external-rust-crates",
+      "path": "external-rust-crates.txt",
+      "addWords": true
+    },
+    {
+      "name": "gvm-dictionary",
+      "path": "metacomputer/execution/gvm/gvm-dictionary.txt",
+      "addWords": true
+    },
+    {
+      "name": "macros-dictionary",
+      "path": "metacomputer/common/genlib-macros/macros-dictionary.txt",
+      "addWords": true
+    }
+  ],
+  "overrides": [
+    {
+      "filename": "metacomputer/execution/gen-gci/src/gci_activation.rs",
+      "ignoreWords": [
+        "subsec"
+      ]
+    },
+    {
+      "filename": "metacomputer/network/gen-validator-management-api/src/grpc_utils/proto_helpers.rs",
+      "ignoreWords": [
+        "timestamp_subsec_nanos"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/mockchain/src/tokio_timer_high_res.rs",
+      "ignoreWords": [
+        "nsec",
+        "subsec_nanos",
+        "TFD_CLOEXEC",
+        "EVFILT_TIMER",
+        "Kqueue",
+        "TFD_NONBLOCK",
+        "NOTE_NSECONDS",
+        "fflags",
+        "itimerspec",
+        "kevent",
+        "timerfd",
+        "timespec",
+        "udata"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/gvm/gen-framework-tooling/gen-macros/src/abi_generation.rs",
+      "ignoreWords": [
+        "qself"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/evm-resources/src/synthetic_txs/erc20_tx_src.rs",
+      "ignoreWords": [
+        "balanceof",
+        "peekable"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/gen-evm/src/execution/inspector.rs",
+      "ignoreWords": [
+        "interp",
+        "selfdestruct",
+        "EOFCREATE"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/mockchain/src/bin/critpath.rs",
+      "ignoreWords": [
+        "critpath"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/vpu/benches/vpu_throughput.rs",
+      "ignoreWords": [
+        "flamegraph"
+      ]
+    },
+    {
+      "filename": "metacomputer/validator/gen-cluster-manager/build.rs",
+      "ignoreWords": [
+        "grpcurl",
+        "protos"
+      ]
+    },
+    {
+      "filename": "metacomputer/testing/load-testing-framework/proto/build.rs",
+      "ignoreWords": [
+        "protos"
+      ]
+    },
+    {
+      "filename": "metacomputer/validator/deprecated-gen-node-interface/src/impl_temp/value_handle.rs",
+      "ignoreWords": [
+        "DSLTs"
+      ]
+    },
+    {
+      "filename": "metacomputer/network/gen-network-common/src/network_assertions.rs",
+      "ignoreWords": [
+        "to_socket_addrs"
+      ]
+    },
+    {
+      "filename": "metacomputer/network/gen-network-common/src/libp2p/network.rs",
+      "ignoreWords": [
+        "kademlia"
+      ]
+    },
+    {
+      "filename": "metacomputer/storage/src/nomt.rs",
+      "ignoreWords": [
+        "TMPFS"
+      ]
+    },
+    {
+      "filename": "metacomputer/storage/src/nomt_config.rs",
+      "ignoreWords": [
+        "bitbox"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/blockchain/src/storage.rs",
+      "ignoreWords": [
+        "NVME"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/gen-observability/src/memory_profiling.rs",
+      "ignoreWords": [
+        "pprof",
+        "PROF_CTL"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/gen-observability/src/metrics.rs",
+      "ignoreWords": [
+        "set_nonblocking"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/gen-crypto/src/eddsa.rs",
+      "ignoreWords": [
+        "dalek"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/mockchain/scripts/init_data_analysis.ipynb",
+      "languageId": "python",
+      "ignoreWords": [
+        "sevm",
+        "tracelib",
+        "callframes",
+        "kernelspec"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/genlib/src/sync/sequence_mutex.rs",
+      "ignoreWords": [
+        "RAII",
+        "unsafecell"
+      ]
+    },
+    {
+      "filename": "build_docker.sh",
+      "ignoreWords": [
+        "ARCHS"
+      ]
+    },
+    {
+      "filename": "metacomputer/clippy.toml",
+      "ignoreWords": [
+        "Condvar"
+      ]
+    },
+    {
+      "filename": "metacomputer/execution/mockchain/scripts/trail.py",
+      "ignoreWords": [
+        "blockstats",
+        "tablefmt"
+      ]
+    },
+    {
+      "filename": "metacomputer/generate-apis.sh",
+      "ignoreWords": [
+        "openapitools",
+        "udeps"
+      ]
+    },
+    {
+      "filename": "metacomputer/common/gen-observability/src/metrics/statsd_client.rs",
+      "ignoreWords": [
+        "Histogrammed"
+      ]
+    },
+    {
+      "filename": "metacomputer/storage/src/storage_layer/basic_entry.rs",
+      "ignoreWords": [
+        "elems",
+        "byteorder"
+      ]
+    },
+    {
+      "filename": "ops/ec2-blockchain/shared/compute_resources/versions.tf",
+      "ignoreWords": [
+        "tlkamp"
+      ]
+    },
+    {
+      "filename": "ops/ec2-blockchain/shared/infra/iam.tf",
+      "ignoreWords": [
+        "rpms"
+      ]
+    },
+    {
+      "filename": "ops/k8s-cluster/local/versions.tf",
+      "ignoreWords": [
+        "tehcyx"
+      ]
+    },
+    {
+      "filename": "ops/k8s-cluster/remote_shared/autoscaler.tf",
+      "ignoreWords": [
+        "nodeclass"
+      ]
+    },
+    {
+      "filename": "ops/k8s-cluster/remote_shared/versions.tf",
+      "ignoreWords": [
+        "alekc"
+      ]
+    },
+    {
+      "filename": "ops/k8s-cluster/research/terraform.tfvars",
+      "ignoreWords": [
+        "xlarge"
+      ]
+    },
+    {
+      "filename": "ops/modules/aws/ec2/instance/cloud-config.yaml.tftpl",
+      "ignoreWords": [
+        "bootcmd",
+        "growpart",
+        "resizefs",
+        "mcollective",
+        "hotplug",
+        "nvme",
+        "nofail",
+        "runcmd",
+        "endfor"
+      ]
+    },
+    {
+      "filename": "ops/modules/aws/ec2/instance/media/**/*.tftpl",
+      "ignoreWords": [
+        "endfor"
+      ]
+    },
+    {
+      "filename": "ops/modules/aws/ec2/instance/media/files/yum/genlabs.repo",
+      "ignoreWords": [
+        "basearch",
+        "rpms",
+        "gpgcheck"
+      ]
+    },
+    {
+      "filename": "ops/modules/aws/ec2/instance/media/scripts/yum/*.sh",
+      "ignoreWords": [
+        "rpms"
+      ]
+    },
+    {
+      "filename": "ops/modules/aws/secret_reader/variables.tf",
+      "ignoreWords": [
+        "AWSCURRENT"
+      ]
+    },
+    {
+      "filename": "ops/modules/ec2-apps/node/versions.tf",
+      "ignoreWords": [
+        "tlkamp"
+      ]
+    },
+    {
+      "filename": "ops/modules/kubernetes/workload/containers.tf",
+      "ignoreWords": [
+        "PERFMON"
+      ]
+    },
+    {
+      "filename": "tui/**/*.py",
+      "ignoreWords": [
+        "tcss"
+      ]
+    },
+    {
+      "filename": "metacomputer/perf_helper.sh",
+      "ignoreWords": [
+        "stackcollapse",
+        "flamegraph"
+      ]
+    },
+    {
+      "filename": "metacomputer/storage/src/rocksdb.rs",
+      "ignoreWords": [
+        "goldstein",
+        "obrien",
+        "ampleforth",
+        "sbond",
+        "pippen",
+        "yitzhak"
+      ]
+    },
+    {
+      "filename": "metacomputer/runtime/observability/src/logging/**",
+      "ignoreWords": [
+        "BBUFFER",
+        "rdtsc",
+        "miri",
+        "cntvct"
+      ]
+    },
+    {
+      "filename": "tools/find_cycles/src/main.rs",
+      "ignoreWords": [
+        "petgraph",
+        "Tarjan",
+        "tarjan_scc"
+      ]
+    },
+    {
+      "filename": "metacomputer/client-sdk/dynamic-codecs/tests/integration.rs",
+      "ignoreWords": [
+        "Γειά",
+        "σου",
+        "κόσμε"
+        // hello world in Greek
+      ]
+    },
+    {
+      "filename": "metacomputer/gen-framework/contract-libs/gen-serialization/src/json_schema.rs",
+      "ignoreWords": [
+        "xnotvalidhex"
+        // Invalid hex string used in tests
+      ]
+    }
+  ]
+}

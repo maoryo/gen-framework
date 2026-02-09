@@ -1,0 +1,60 @@
+{
+  "contract_name": "collection_types",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get_map",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return", "type": {"map": {"key": {"primitive": "string"}, "value": {"primitive": "u64"}}}}],
+      "is_async": false
+    },
+    {
+      "name": "get_set",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return", "type": {"set": {"primitive": "string"}}}],
+      "is_async": false
+    },
+    {
+      "name": "get_vector",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return", "type": {"vector": {"primitive": "u64"}}}],
+      "is_async": false
+    },
+    {
+      "name": "set_map",
+      "access_modifier": "public",
+      "params": [{"name": "map", "type": {"map": {"key": {"primitive": "string"}, "value": {"primitive": "u64"}}}}],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_set",
+      "access_modifier": "public",
+      "params": [{"name": "set", "type": {"set": {"primitive": "string"}}}],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_vector",
+      "access_modifier": "public",
+      "params": [{"name": "vec", "type": {"vector": {"primitive": "u64"}}}],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "get_nested",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return", "type": {"map": {"key": {"primitive": "string"}, "value": {"vector": {"primitive": "u64"}}}}}],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

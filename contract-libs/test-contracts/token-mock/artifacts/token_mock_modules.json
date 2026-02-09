@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "token-mock",
+  "contract_name": "token_mock",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "token_mock_0_root.o",
+      "abi_path": "token_mock_0_root.abi.json"
+    },
+    {
+      "name": "holder",
+      "component_type_index": 1,
+      "object_path": "token_mock_1_holder.o",
+      "abi_path": "token_mock_1_holder.abi.json"
+    }
+  ]
+}

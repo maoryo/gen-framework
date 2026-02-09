@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "package_name": "operation-context",
+  "contract_name": "operation_context",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "operation_context_0_root.o",
+      "abi_path": "operation_context_0_root.abi.json"
+    },
+    {
+      "name": "caller_component",
+      "component_type_index": 1,
+      "object_path": "operation_context_1_caller_component.o",
+      "abi_path": "operation_context_1_caller_component.abi.json"
+    },
+    {
+      "name": "worker",
+      "component_type_index": 2,
+      "object_path": "operation_context_2_worker.o",
+      "abi_path": "operation_context_2_worker.abi.json"
+    }
+  ]
+}

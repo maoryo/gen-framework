@@ -1,0 +1,731 @@
+//! # Fungible Token Contract
+//!
+//! A complete fungible token implementation for the Gen Virtual Machine (GVM).
+//!
+//! ## Architecture
+//!
+//! This contract uses Gen's component-based architecture with three distinct roles:
+//!
+//! | Component | Role | Installed On |
+//! |-----------|------|--------------|
+//! | **Root** | Global metadata, supply tracking, installation approval | Single entity (the "token contract") |
+//! | **Issuer** | Minting new tokens | The only entity authorized to mint |
+//! | **Holder** | Balance management, transfers, burning | Any entity holding tokens |
+//!
+//!
+//! ## Key Design Decisions
+//!
+//! - **Async transfers**: Cross-entity transfers use `genie::spawn` with error callbacks
+//! - **Optimistic debit**: Tokens are debited before transfer; refunded on failure
+//! - **Single issuer**: Only one issuer component can be installed per token contract
+
+use genie::contract;
+
+/// Implementation of the fungible token contract.
+#[contract]
+pub mod fungible_token {
+
+    // =========================================================================
+    // ROOT COMPONENT
+    // =========================================================================
+
+    /// Root component: Global token state and installation management.
+    ///
+    /// The root component is the "brain" of the token - it:
+    /// - Stores token metadata (name, symbol, decimals, etc.)
+    /// - Tracks total supply and enforces maximum supply limits
+    /// - Approves or rejects component installations (issuer, holder)
+    /// - Coordinates minting operations initiated by the issuer
+    ///
+    /// There is exactly ONE root component per token, deployed on the "token contract" entity.
+    pub mod root {
+        use crate::fungible_token_errors::FungibleTokenError;
+        use crate::fungible_token_events::MintEvent;
+        use crate::token_store::{Decimals, Uris};
+        use alloc::{format, string::String};
+        use genie::{
+            AmountInSubunits, GvmComponentId, GvmError, Result, deploy, ensure,
+            installation_request, private, view,
+        };
+
+        // Re-export Metadata so it's accessible as super::root::Metadata in install functions
+        pub use crate::token_store::Metadata;
+
+        // ---------------------------------------------------------------------
+        // Constants
+        // ---------------------------------------------------------------------
+
+        /// Default maximum supply when none is specified (effectively unlimited).
+        const DEFAULT_MAX_SUPPLY: AmountInSubunits = AmountInSubunits(u128::MAX);
+
+        // ---------------------------------------------------------------------
+        // Component Struct
+        // ---------------------------------------------------------------------
+
+        /// The root component implementation.
+        ///
+        /// Fields are automatically loaded from storage before method execution
+        /// and saved after mutable method execution completes.
+        pub struct FungibleTokenRoot {
+            /// Token metadata (name, symbol, decimals, supply info).
+            metadata: Metadata,
+            /// Tracks whether an issuer has been installed.
+            issuer_installed: bool,
+        }
+
+        // ---------------------------------------------------------------------
+        // Lifecycle Methods
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenRoot {
+            /// Deploys a new fungible token contract with the specified configuration.
+            ///
+            /// This is the entry point for creating a new token. Called once when the
+            /// root component is first installed.
+            ///
+            /// # Arguments
+            ///
+            /// * `name` - Human-readable token name (e.g., "Gen Token")
+            /// * `symbol` - Short ticker symbol (e.g., "GEN")
+            /// * `decimals` - Number of decimal places (e.g., 9 for nano-units)
+            /// * `uris` - Optional icon and website URIs
+            /// * `max_supply` - Maximum mint-able supply (None = max u128)
+            /// * `issuer` - Pre-authorized issuer component (None = deployer becomes the authorized issuer)
+            /// Returns Self with initialized fields. The entry point wrapper automatically
+            /// saves all fields to storage after successful deployment.
+            #[deploy]
+            pub async fn deploy(
+                name: String,
+                symbol: String,
+                decimals: Decimals,
+                uris: Uris,
+                max_supply: Option<AmountInSubunits>,
+                issuer: Option<GvmComponentId>,
+            ) -> Result<Self> {
+                let metadata = Metadata::new(
+                    name,
+                    symbol,
+                    decimals,
+                    uris,
+                    max_supply.unwrap_or(DEFAULT_MAX_SUPPLY),
+                    issuer,
+                );
+
+                Ok(Self {
+                    metadata,
+                    issuer_installed: false,
+                })
+            }
+
+            /// Called when a component requests installation. Validates and approves the request.
+            ///
+            /// The macro automatically extracts `FungibleTokenComponents` as the component type
+            /// (from the first parameter after &mut self) and `Metadata` as the return type
+            /// (from the return type Result<Metadata>), and wires the installation_request entry point.
+            ///
+            /// - **Issuer**: Only one issuer allowed; caller must match pre-configured issuer if set
+            /// - **Holder**: Always approved; receives current metadata
+            #[installation_request]
+            pub async fn installation_request(
+                &mut self,
+                component_type: FungibleTokenComponents,
+            ) -> Result<Metadata> {
+                match component_type {
+                    FungibleTokenComponents::Issuer => self.handle_issuer_installation(),
+                    FungibleTokenComponents::Holder => self.handle_holder_installation(),
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // Installation Handlers (Private Helpers)
+            // -----------------------------------------------------------------
+
+            /// Validates and processes issuer component installation.
+            ///
+            /// Enforces single-issuer constraint and caller authorization.
+            fn handle_issuer_installation(&mut self) -> Result<Metadata> {
+                ensure!(
+                    !self.issuer_installed,
+                    FungibleTokenError::IssuerAlreadyInstalled
+                );
+
+                let context = Self::context();
+
+                // Verify the caller is the authorized issuer.
+                // If no issuer was specified at deploy time, the deployer is used.
+                ensure!(
+                    context.from == self.metadata.issuer,
+                    FungibleTokenError::CallerIsNotTheIssuer {
+                        caller: context.from,
+                        issuer: self.metadata.issuer,
+                    }
+                );
+
+                self.issuer_installed = true;
+
+                Ok(self.metadata.clone())
+            }
+
+            /// Processes holder component installation (always approved).
+            fn handle_holder_installation(&self) -> Result<Metadata> {
+                Ok(self.metadata.clone())
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Query Methods (Read-Only)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenRoot {
+            /// Returns the complete token metadata.
+            #[view]
+            pub fn get_metadata(&self) -> Result<Metadata> {
+                Ok(self.metadata.clone())
+            }
+
+            /// Returns the current circulating supply.
+            #[view]
+            pub fn get_current_supply(&self) -> Result<AmountInSubunits> {
+                Ok(self.metadata.current_supply)
+            }
+
+            /// Returns whether minting is enabled.
+            #[view]
+            pub fn is_minting_enabled(&self) -> Result<bool> {
+                Ok(self.metadata.mint_capability)
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Internal Root Methods (Cross-Component Coordination)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenRoot {
+            /// Updates the supply after tokens are burned.
+            ///
+            /// Called by holder components when they burn tokens. Decrements the
+            /// global supply counter.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens that were burned
+            #[private]
+            pub fn update_supply_after_burn(&mut self, amount: AmountInSubunits) -> Result<()> {
+                let current = self.metadata.current_supply;
+
+                self.metadata.current_supply = current
+                    .checked_sub(amount)
+                    .ok_or(FungibleTokenError::IntegerArithmeticUnderflow { current, amount })?;
+
+                Ok(())
+            }
+
+            /// Mints new tokens to a destination holder.
+            ///
+            /// Called by the issuer component. Validates supply constraints,
+            /// optimistically increments supply, and awaits confirmation from
+            /// the destination holder. On failure, reverts the supply increment
+            /// and propagates the error back to the caller.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to mint
+            /// * `destination` - The holder component to receive the tokens
+            #[private]
+            pub async fn root_mint(
+                &mut self,
+                amount: AmountInSubunits,
+                destination: GvmComponentId,
+            ) -> Result<()> {
+                // Validate minting is enabled
+                ensure!(
+                    self.metadata.mint_capability,
+                    FungibleTokenError::MintingDisabled
+                );
+
+                // Validate supply limits
+                let current = self.metadata.current_supply;
+                let new_supply = current
+                    .checked_add(amount)
+                    .ok_or(FungibleTokenError::IntegerArithmeticOverflow { current, amount })?;
+
+                ensure!(
+                    new_supply <= self.metadata.maximum_supply,
+                    FungibleTokenError::MaximumSupplyExceeded {
+                        attempted: new_supply,
+                        maximum: self.metadata.maximum_supply
+                    }
+                );
+
+                // Update supply
+                self.metadata.current_supply = new_supply;
+
+                // send a request to the holder to credit the tokens
+                let result = Self::client(destination)
+                    .holder
+                    .remote
+                    .receive(amount)
+                    .await;
+                if let Err(e) = result {
+                    // if the request fails, revert the supply increment
+                    return self.handle_mint_receive_failure(e, amount);
+                }
+
+                MintEvent {
+                    amount,
+                    destination,
+                    new_total_supply: new_supply,
+                }
+                .emit();
+
+                Ok(())
+            }
+
+            /// Permanently disables minting for this token.
+            ///
+            /// Once disabled, minting cannot be re-enabled. This is a one-way operation
+            /// that makes the token supply permanently capped at its current level.
+            ///
+            /// Called by the owner of the issuer component.
+            ///
+            /// # Errors
+            ///
+            /// Returns `MintingDisabled` if minting is already disabled.
+            #[private]
+            pub fn disable_minting(&mut self) -> Result<()> {
+                ensure!(
+                    self.metadata.mint_capability,
+                    FungibleTokenError::MintingDisabled
+                );
+                self.metadata.mint_capability = false;
+                Ok(())
+            }
+
+            /// Handles failed mint receive by reverting the supply increment.
+            ///
+            /// Always returns an error to ensure the failure propagates to the issuer.
+            ///
+            /// # Arguments
+            ///
+            /// * `delivery_error` - The error that caused the receive to fail
+            /// * `amount` - The amount that was originally minted
+            ///
+            /// # Returns
+            ///
+            /// Always returns `Err` - either the original `delivery_error` (if revert succeeded)
+            /// or a `MintFailedWithSupplyRevertError` (if revert also failed).
+            pub fn handle_mint_receive_failure(
+                &mut self,
+                delivery_error: GvmError,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let current = self.metadata.current_supply;
+                if let Some(reverted_supply) = current.checked_sub(amount) {
+                    self.metadata.current_supply = reverted_supply;
+                    Err(delivery_error.into())
+                } else {
+                    // Should never happen.
+                    Err(FungibleTokenError::MintFailedWithSupplyRevertError {
+                        delivery_error: format!("{delivery_error:?}"),
+                        revert_error: format!(
+                            "Underflow: current supply {current:?} < amount {amount:?}"
+                        ),
+                    }
+                    .into())
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // ISSUER COMPONENT
+    // =========================================================================
+
+    /// Issuer component: Token minting authority.
+    ///
+    /// The issuer is the only component authorized to create new tokens. It:
+    /// - Receives mint requests from its owner
+    /// - Delegates actual minting to the root component
+    ///
+    /// Only ONE issuer can be installed per token contract.
+    pub mod issuer {
+        use crate::fungible_token_errors::FungibleTokenError;
+        use crate::fungible_token_events::IssuerInstalledEvent;
+        use genie::{AmountInSubunits, GvmComponentId, Result, ensure, install, owner};
+
+        // ---------------------------------------------------------------------
+        // Component Struct
+        // ---------------------------------------------------------------------
+
+        /// The issuer component implementation.
+        pub struct FungibleTokenIssuer;
+
+        // ---------------------------------------------------------------------
+        // Lifecycle Methods
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenIssuer {
+            /// Installs the issuer component.
+            ///
+            /// No additional initialization is needed - the issuer is stateless
+            /// and delegates all operations to the root component.
+            #[install]
+            pub async fn install(_metadata: Metadata) -> Result<Self> {
+                IssuerInstalledEvent {
+                    issuer: Self::context().to,
+                }
+                .emit();
+
+                Ok(Self)
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Owner Methods (Restricted to Component Owner)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenIssuer {
+            /// Mints new tokens to a destination holder.
+            ///
+            /// Only the owner of this issuer component can call this method.
+            /// The actual minting is performed by the root component.
+            ///
+            /// # Arguments
+            ///
+            /// * `destination` - The holder component to receive the minted tokens
+            /// * `amount` - The amount of tokens to mint
+            #[owner]
+            pub async fn mint(
+                &self,
+                destination: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                ensure!(
+                    amount > 0,
+                    FungibleTokenError::AmountMustBeGreaterThanZero { amount }
+                );
+                // Delegate to root component and wait for the result
+                Self::root_client()
+                    .remote
+                    .root_mint(amount, destination)
+                    .await?;
+
+                Ok(())
+            }
+
+            /// Permanently disables minting for this token.
+            ///
+            /// Only the owner of this issuer component can call this method.
+            /// Once disabled, minting cannot be re-enabled and no new tokens
+            /// can ever be created.
+            ///
+            /// # Errors
+            ///
+            /// Returns `MintingDisabled` if minting is already disabled.
+            #[owner]
+            pub async fn disable_minting(&mut self) -> Result<()> {
+                // disable minting on the root component
+                Self::root_client().remote.disable_minting().await?;
+                Ok(())
+            }
+        }
+    }
+
+    // =========================================================================
+    // HOLDER COMPONENT
+    // =========================================================================
+
+    /// Holder component: Individual token balance management.
+    ///
+    /// Each entity that holds tokens has a holder component installed. It:
+    /// - Maintains the entity's token balance
+    /// - Handles incoming and outgoing transfers
+    /// - Supports burning tokens
+    ///
+    /// Any number of holders can be installed (one per entity).
+    pub mod holder {
+        use crate::fungible_token_errors::FungibleTokenError;
+        use crate::fungible_token_events::{
+            BurnedEvent, HolderInstalledEvent, ReceivedEvent, TransferCompletedEvent,
+            TransferInitiatedEvent,
+        };
+        use crate::token_store::TokenStore;
+        use alloc::format;
+        use genie::{
+            AmountInSubunits, GvmComponentId, GvmError, Result, install, owner, private, view,
+        };
+
+        // ---------------------------------------------------------------------
+        // Component Struct
+        // ---------------------------------------------------------------------
+
+        /// The holder component implementation.
+        ///
+        /// Fields are automatically loaded from storage before method execution
+        /// and saved after mutable method execution completes.
+        pub struct FungibleTokenHolder {
+            /// Tracks the holder's token balance.
+            token_store: TokenStore,
+        }
+
+        // ---------------------------------------------------------------------
+        // Lifecycle Methods
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenHolder {
+            /// Installs the holder component with zero initial balance.
+            ///
+            /// Returns Self with initialized fields. The entry point wrapper automatically
+            /// saves all fields to storage after successful installation.
+            #[install]
+            pub async fn install(_metadata: Metadata) -> Result<Self> {
+                HolderInstalledEvent {
+                    holder: Self::context().to,
+                }
+                .emit();
+
+                Ok(Self {
+                    token_store: TokenStore::new(),
+                })
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Query Methods (Read-Only, Public)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenHolder {
+            /// Returns the current token balance of this holder.
+            #[view]
+            pub fn balance(&self) -> Result<AmountInSubunits> {
+                Ok(self.token_store.balance())
+            }
+
+            /// Returns the token metadata by querying the root component.
+            #[view]
+            pub async fn get_metadata(&self) -> Result<Metadata> {
+                Ok(Self::root_client().remote.get_metadata().await?)
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Owner Methods (Restricted to Component Owner)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenHolder {
+            /// Burns tokens, permanently removing them from circulation.
+            ///
+            /// Notifies the root component to update the total supply.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to burn (must be > 0)
+            #[owner]
+            pub fn burn(&mut self, amount: AmountInSubunits) -> Result<()> {
+                // Debit from local balance
+                self.token_store.debit(amount)?;
+
+                let new_balance = self.token_store.balance();
+
+                BurnedEvent {
+                    amount_burned: amount,
+                    holder: Self::context().to,
+                    new_balance,
+                }
+                .emit();
+
+                // Notify root component to update global supply (fire-and-forget with refund callback)
+                let root_component = Self::root_component();
+                let burn_future = Self::client(root_component)
+                    .root
+                    .remote
+                    .update_supply_after_burn(amount);
+                genie::spawn(burn_future)
+                    .on_error(Self::callbacks().handle_burn_supply_update_failure);
+
+                Ok(())
+            }
+
+            /// Transfers tokens to another holder on the SAME entity (synchronous).
+            ///
+            /// Use this for transfers within the same entity for better performance.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to transfer (must be > 0)
+            /// * `send_to` - The recipient holder component
+            #[owner]
+            pub fn transfer_same_entity(
+                &mut self,
+                amount: AmountInSubunits,
+                send_to: GvmComponentId,
+            ) -> Result<()> {
+                let from = Self::context().to;
+
+                // Debit from sender
+                self.token_store.debit(amount)?;
+
+                TransferInitiatedEvent {
+                    amount,
+                    from,
+                    to: send_to,
+                }
+                .emit();
+
+                // Credit to recipient (synchronous - same entity)
+                // On failure, manually credit back to ensure the debit is rolled back and returns the error
+                let result = Self::client(send_to).holder.local.receive(amount);
+                if let Err(e) = result {
+                    return self.handle_receive_failure(e, amount);
+                }
+
+                TransferCompletedEvent {
+                    amount,
+                    from,
+                    to: send_to,
+                }
+                .emit();
+
+                Ok(())
+            }
+
+            /// Transfers tokens to another holder on a DIFFERENT entity (asynchronous).
+            ///
+            /// This method uses optimistic debit: tokens are deducted immediately,
+            /// and refunded if the transfer fails.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to transfer (must be > 0)
+            /// * `send_to` - The recipient holder component
+            /// * `with_confirmation` - If true, waits for transfer confirmation;
+            ///   if false, uses fire-and-forget with automatic refund on failure
+            #[owner]
+            pub async fn transfer(
+                &mut self,
+                amount: AmountInSubunits,
+                send_to: GvmComponentId,
+                with_confirmation: bool,
+            ) -> Result<()> {
+                let from = Self::context().to;
+
+                // Optimistically debit tokens (will refund on failure)
+                self.token_store.debit(amount)?;
+
+                TransferInitiatedEvent {
+                    amount,
+                    from,
+                    to: send_to,
+                }
+                .emit();
+
+                // Send to recipient
+                let receive_future = Self::client(send_to).holder.remote.receive(amount);
+
+                if with_confirmation {
+                    // Wait for confirmation - refund on failure
+                    if let Err(delivery_error) = receive_future.await {
+                        return self.handle_receive_failure(delivery_error, amount);
+                    }
+
+                    TransferCompletedEvent {
+                        amount,
+                        from,
+                        to: send_to,
+                    }
+                    .emit();
+                } else {
+                    // Fire-and-forget with automatic refund callback
+                    genie::spawn(receive_future).on_error(Self::callbacks().handle_receive_failure);
+                }
+
+                Ok(())
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Internal Contract Methods (Cross-Component Coordination)
+        // ---------------------------------------------------------------------
+
+        impl FungibleTokenHolder {
+            /// Credits tokens to this holder's balance.
+            ///
+            /// Called by the root (during minting) or other holders (during transfers).
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to credit
+            #[private]
+            pub fn receive(&mut self, amount: AmountInSubunits) -> Result<()> {
+                self.token_store.credit(amount)?;
+
+                ReceivedEvent {
+                    amount_received: amount,
+                    new_balance: self.token_store.balance(),
+                }
+                .emit();
+
+                Ok(())
+            }
+
+            /// Handles failed remote transfers by refunding the debited amount.
+            ///
+            /// This is registered as an error callback for fire-and-forget transfers.
+            /// When a `receive` call fails on the destination, this method is invoked
+            /// to credit the tokens back to the sender.
+            ///
+            /// # Arguments
+            ///
+            /// * `delivery_error` - The error that caused the transfer to fail
+            /// * `amount` - The amount that was originally debited
+            ///
+            /// # Returns
+            ///
+            /// Always returns `Err` - either the original `delivery_error` (if refund succeeded)
+            /// or a `TransferFailedWithRefundError` (if refund also failed).
+            #[private]
+            pub fn handle_receive_failure(
+                &mut self,
+                delivery_error: GvmError,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                if let Err(refund_error) = self.token_store.credit(amount) {
+                    return Err(FungibleTokenError::TransferFailedWithRefundError {
+                        delivery_error: format!("{delivery_error:?}"),
+                        refund_error: format!("{refund_error:?}"),
+                    }
+                    .into());
+                }
+
+                Err(delivery_error.into())
+            }
+
+            /// Handles failed burn supply updates by refunding the debited amount.
+            ///
+            /// This is registered as an error callback for fire-and-forget burn operations.
+            /// When `update_supply_after_burn` fails on the root, this method is invoked
+            /// to credit the tokens back to the holder.
+            ///
+            /// # Arguments
+            ///
+            /// * `delivery_error` - The error that caused the supply update to fail
+            /// * `amount` - The amount that was originally debited for burning
+            #[private]
+            pub fn handle_burn_supply_update_failure(
+                &mut self,
+                delivery_error: GvmError,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                if let Err(refund_error) = self.token_store.credit(amount) {
+                    return Err(FungibleTokenError::BurnFailedWithRefundError {
+                        delivery_error: format!("{delivery_error:?}"),
+                        refund_error: format!("{refund_error:?}"),
+                    }
+                    .into());
+                }
+
+                Ok(())
+            }
+        }
+    }
+}

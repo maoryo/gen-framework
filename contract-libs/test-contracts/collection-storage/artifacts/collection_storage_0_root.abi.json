@@ -1,0 +1,1001 @@
+{
+  "contract_name": "collection_storage",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "borsh_hashmap_contains_key",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashmap_get",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashmap_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashmap_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashmap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashset_contains",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashset_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashset_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hashset_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "btreemap_contains_key",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "btreemap_get",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "btreemap_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "btreemap_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "btreemap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_borsh_hash_map",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_borsh_hash_set",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "set": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_btree_map",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_index_map",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_index_set",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "set": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_vec_deque",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "vector": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_contains_key",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_get",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexmap_swap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexset_contains",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexset_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexset_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexset_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "indexset_swap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "set_borsh_hash_map",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "map",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_borsh_hash_set",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "set",
+          "type": {
+            "set": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_btree_map",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "map",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_index_map",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "map",
+          "type": {
+            "map": {
+              "key": {
+                "primitive": "string"
+              },
+              "value": {
+                "primitive": "u64"
+              }
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_index_set",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "set",
+          "type": {
+            "set": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_vec_deque",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "deque",
+          "type": {
+            "vector": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "vec_clear",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "vec_deque_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_deque_pop_back",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_deque_pop_front",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_deque_push_back",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "vec_deque_push_front",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "vec_get",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "index",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_pop",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "vec_push",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "CollectionStorage",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "index_map",
+        "type": {
+          "map": {
+            "key": {
+              "primitive": "string"
+            },
+            "value": {
+              "primitive": "u64"
+            }
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "index_set",
+        "type": {
+          "set": {
+            "primitive": "string"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "borsh_hash_map",
+        "type": {
+          "map": {
+            "key": {
+              "primitive": "string"
+            },
+            "value": {
+              "primitive": "u64"
+            }
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "borsh_hash_set",
+        "type": {
+          "set": {
+            "primitive": "string"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "vec_data",
+        "type": {
+          "vector": {
+            "primitive": "u64"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "vec_deque",
+        "type": {
+          "vector": {
+            "primitive": "u64"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "btree_map",
+        "type": {
+          "map": {
+            "key": {
+              "primitive": "string"
+            },
+            "value": {
+              "primitive": "u64"
+            }
+          }
+        },
+        "docs": []
+      }
+    ]
+  }
+}

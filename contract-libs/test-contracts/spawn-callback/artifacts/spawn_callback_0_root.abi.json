@@ -1,0 +1,460 @@
+{
+  "contract_name": "spawn_callback",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "check_storage",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "key",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "on_error_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "err",
+          "type": {
+            "named": "GvmError"
+          }
+        },
+        {
+          "name": "_should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "on_result_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "named": "CallbackResult<bool>"
+          }
+        },
+        {
+          "name": "_should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "on_success_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "_val",
+          "type": {
+            "primitive": "bool"
+          }
+        },
+        {
+          "name": "_should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "target_function",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "test_on_error_only",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "test_on_result",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "test_on_success_error",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "test_on_success_only",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "should_error",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "trigger_on_result_from_client",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "GvmError",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmError",
+          "layout": {
+            "enum": {
+              "variants": [
+                {
+                  "name": "KernelError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "ExecutionError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "EcallError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "DeserializationError",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "OutOfGas",
+                  "fields": {
+                    "tuple": [
+                      {
+                        "struct": {
+                          "fields": [
+                            {
+                              "name": "code",
+                              "type": {
+                                "primitive": "u16"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "name",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "msg",
+                              "type": {
+                                "primitive": "string"
+                              },
+                              "docs": []
+                            },
+                            {
+                              "name": "serialized_data",
+                              "type": {
+                                "option": {
+                                  "vector": {
+                                    "primitive": "u8"
+                                  }
+                                }
+                              },
+                              "docs": []
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "SpawnCallbackError",
+      "docs": [
+        "Errors specific to the spawn callback contract"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "IntentionalFailure",
+              "docs": []
+            },
+            {
+              "name": "UnexpectedError",
+              "fields": {
+                "tuple": [
+                  {
+                    "primitive": "string"
+                  }
+                ]
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "events": []
+}

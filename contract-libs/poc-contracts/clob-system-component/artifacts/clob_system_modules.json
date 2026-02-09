@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "package_name": "clob-system-component",
+  "contract_name": "clob_system",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "clob_system_0_root.o",
+      "abi_path": "clob_system_0_root.abi.json"
+    },
+    {
+      "name": "book",
+      "component_type_index": 1,
+      "object_path": "clob_system_1_book.o",
+      "abi_path": "clob_system_1_book.abi.json"
+    },
+    {
+      "name": "account",
+      "component_type_index": 2,
+      "object_path": "clob_system_2_account.o",
+      "abi_path": "clob_system_2_account.abi.json"
+    }
+  ]
+}

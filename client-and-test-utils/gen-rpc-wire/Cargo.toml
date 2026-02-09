@@ -1,0 +1,19 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "gen-rpc-wire"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+bon = { workspace = true }
+borsh = { workspace = true }
+ecalls = { workspace = true }
+vm-primitives = { workspace = true }
+
+[lints]
+workspace = true

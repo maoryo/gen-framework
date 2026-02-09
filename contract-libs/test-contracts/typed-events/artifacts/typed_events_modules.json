@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "typed-events",
+  "contract_name": "typed_events",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "typed_events_0_root.o",
+      "abi_path": "typed_events_0_root.abi.json"
+    }
+  ]
+}

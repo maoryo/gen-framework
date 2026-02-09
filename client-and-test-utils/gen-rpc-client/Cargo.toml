@@ -1,0 +1,49 @@
+[package]
+edition = { workspace = true }
+license = { workspace = true }
+name = "gen-rpc-client"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = "0.1.0"
+
+[dependencies]
+base64 = { workspace = true }
+bon = { workspace = true }
+borsh = { workspace = true }
+bytes = { workspace = true }
+clap = { workspace = true, optional = true }
+defmt = { workspace = true }
+gen-contract-metadata = { workspace = true, features = ["std"] }
+gen-serialization = { workspace = true, features = ["std"] }
+hex = { workspace = true }
+jsonrpsee = { workspace = true, features = [
+    "client",
+    "http-client",
+    "macros",
+    "server",
+    "ws-client",
+] }
+open-rpc = { workspace = true, optional = true }
+rpc-types = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+vm-primitives = { workspace = true }
+
+[features]
+default = []
+openrpc = ["dep:clap", "dep:open-rpc"]
+
+[[example]]
+name = "generate-json-rpc-spec"
+path = "src/generate_json_rpc_spec.rs"
+required-features = ["openrpc"]
+test = false
+
+[dev-dependencies]
+rstest = { workspace = true }
+
+[lints]
+workspace = true

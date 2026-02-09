@@ -1,0 +1,15 @@
+# Cargo build output
+target/
+**/target/
+
+# macOS
+.DS_Store
+
+# Editor / IDE
+.idea/
+*.swp
+*.swo
+*~
+
+# Rust fmt backup
+*.rs.bk

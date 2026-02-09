@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "spawn-callback",
+  "contract_name": "spawn_callback",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "spawn_callback_0_root.o",
+      "abi_path": "spawn_callback_0_root.abi.json"
+    }
+  ]
+}

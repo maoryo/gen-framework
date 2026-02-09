@@ -1,0 +1,84 @@
+{
+  "contract_name": "permission_tests",
+  "encoding": "Borsh",
+  "module_name": "helper",
+  "component_type_index": 1,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "get_call_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_last_caller",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "helper_owner_entry",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "helper_private_entry",
+      "access_modifier": "private",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": []
+}

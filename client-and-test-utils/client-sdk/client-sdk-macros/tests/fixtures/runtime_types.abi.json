@@ -1,0 +1,113 @@
+{
+  "contract_name": "runtime_types",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "store_record",
+      "access_modifier": "public",
+      "params": [
+        { "name": "record", "type": { "named": "Record" } }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "get_record",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        { "name": "return_0", "type": { "named": "Record" } }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "Coordinates",
+      "docs": [" Coordinates tuple"],
+      "def": {
+        "tuple": [
+          { "primitive": "u32" },
+          { "primitive": "u32" }
+        ]
+      }
+    },
+    {
+      "name": "Status",
+      "docs": [" Status enum"],
+      "def": {
+        "enum": {
+          "variants": [
+            { "name": "Ready", "docs": [] },
+            {
+              "name": "Progress",
+              "fields": { "tuple": [{ "primitive": "u32" }] },
+              "docs": []
+            },
+            {
+              "name": "Detail",
+              "fields": {
+                "named": [
+                  { "name": "code", "type": { "primitive": "u8" }, "docs": [] },
+                  { "name": "message", "type": { "primitive": "string" }, "docs": [] }
+                ]
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Nested",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            { "name": "coords", "type": { "named": "Coordinates" }, "docs": [] },
+            { "name": "status", "type": { "named": "Status" }, "docs": [] },
+            {
+              "name": "flags",
+              "type": {
+                "array": { "inner": { "primitive": "bool" }, "length": 2 }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Record",
+      "docs": [" Record struct"],
+      "def": {
+        "struct": {
+          "fields": [
+            { "name": "id", "type": { "primitive": "u64" }, "docs": [] },
+            { "name": "name", "type": { "primitive": "string" }, "docs": [] },
+            {
+              "name": "data",
+              "type": { "array": { "inner": { "primitive": "u8" }, "length": 4 } },
+              "docs": []
+            },
+            {
+              "name": "values",
+              "type": { "vector": { "primitive": "u16" } },
+              "docs": []
+            },
+            {
+              "name": "optional",
+              "type": { "option": { "primitive": "string" } },
+              "docs": []
+            },
+            { "name": "nested", "type": { "named": "Nested" }, "docs": [] }
+          ]
+        }
+      }
+    }
+  ]
+}

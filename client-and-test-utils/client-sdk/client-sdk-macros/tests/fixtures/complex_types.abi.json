@@ -1,0 +1,32 @@
+{
+  "contract_name": "complex_types",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get_optional",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"option": {"primitive": "u64"}}}],
+      "is_async": false
+    },
+    {
+      "name": "get_list",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"vector": {"primitive": "string"}}}],
+      "is_async": false
+    },
+    {
+      "name": "set_with_option",
+      "access_modifier": "public",
+      "params": [{"name": "value", "type": {"option": {"primitive": "u64"}}}],
+      "returns": [],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

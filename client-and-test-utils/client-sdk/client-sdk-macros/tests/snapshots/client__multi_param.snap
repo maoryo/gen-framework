@@ -1,0 +1,65 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod multi_param {
+    ///Generated from ABI file `tests/fixtures/multi_param.abi.json`.
+    ///Typed client for the `multi_param`::`` module.
+    pub struct MultiParam<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> MultiParam<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///Call function `transfer`.
+        pub async fn transfer(
+            &self,
+            to: String,
+            amount: u64,
+            memo: String,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+        > {
+            self.contract.call("transfer", (to, amount, memo)).await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for MultiParam<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

@@ -1,0 +1,25 @@
+{
+  "contract_name": "method_collisions",
+  "encoding": "Borsh",
+  "module_name": "",
+  "component_type_index": 0,
+  "contract_version": "1.0.0",
+  "protocol_version": "1.0.0",
+  "methods": [
+    {
+      "name": "get_value",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [{"name": "return_0", "type": {"primitive": "u64"}}],
+      "is_async": false
+    },
+    {
+      "name": "get_value",
+      "access_modifier": "view",
+      "params": [{"name": "id", "type": {"primitive": "u64"}}],
+      "returns": [{"name": "return_0", "type": {"primitive": "u64"}}],
+      "is_async": false
+    }
+  ],
+  "types": []
+}

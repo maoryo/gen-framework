@@ -1,0 +1,40 @@
+{
+  "contract_name": "storage_operations",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "reply",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "hello_world",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": []
+}

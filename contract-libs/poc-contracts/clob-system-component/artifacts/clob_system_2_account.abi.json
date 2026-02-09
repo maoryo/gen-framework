@@ -1,0 +1,988 @@
+{
+  "contract_name": "clob_system",
+  "encoding": "Borsh",
+  "module_name": "account",
+  "component_type_index": 2,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "get_account_orders_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_base_locked_assets_holder",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_fungible_token_contract",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmContract"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_quote_locked_assets_holder",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "config",
+          "type": {
+            "named": "ClobSystemConfig"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "receive_notification",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "notification",
+          "type": {
+            "named": "BookNotification"
+          }
+        },
+        {
+          "name": "order_id",
+          "type": {
+            "named": "OrderId"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "send_order",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "book_component",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "order_request",
+          "type": {
+            "named": "OrderRequest"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "set_balance_manager_token_holders",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "base_token_holder",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "quote_token_holder",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_base_quote_assets",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "base_asset",
+          "type": {
+            "named": "GvmContract"
+          }
+        },
+        {
+          "name": "quote_asset",
+          "type": {
+            "named": "GvmContract"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "transfer_locked_assets",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "asset_contract",
+          "type": {
+            "named": "GvmContract"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        },
+        {
+          "name": "target_balance_manager_token_holder",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "AccountOrders",
+      "docs": [
+        "Account orders storage - holds all orders sent by this account"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "orders",
+              "type": {
+                "vector": {
+                  "named": "OrderRequest"
+                }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "AmountInSubunits",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::AmountInSubunits",
+          "layout": {
+            "tuple": [
+              {
+                "primitive": "u128"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "BookNotification",
+      "docs": [
+        "Notification message types sent from book to account"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "CancelSucceeded",
+              "docs": []
+            },
+            {
+              "name": "CancelFailed",
+              "docs": []
+            },
+            {
+              "name": "OrderMatched",
+              "fields": {
+                "tuple": [
+                  {
+                    "named": "OrderMatchedData"
+                  }
+                ]
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ClobSystemConfig",
+      "docs": [
+        "Configuration data returned to components during installation"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "fungible_token_contract",
+              "type": {
+                "named": "GvmContract"
+              },
+              "docs": [
+                "The fungible token contract ID for installing locked assets holder in accounts"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "EnhancedOrderType",
+      "docs": [
+        "Enhanced order type with price information"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Limit",
+              "fields": {
+                "named": [
+                  {
+                    "name": "price",
+                    "type": {
+                      "named": "Price"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "Market",
+              "docs": []
+            },
+            {
+              "name": "StopLimit",
+              "fields": {
+                "named": [
+                  {
+                    "name": "stop_price",
+                    "type": {
+                      "named": "Price"
+                    },
+                    "docs": []
+                  },
+                  {
+                    "name": "limit_price",
+                    "type": {
+                      "named": "Price"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "StopMarket",
+              "fields": {
+                "named": [
+                  {
+                    "name": "stop_price",
+                    "type": {
+                      "named": "Price"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "Cancel",
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Latest",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specific",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "enum": {
+                              "variants": [
+                                {
+                                  "name": "Unspecified",
+                                  "docs": []
+                                },
+                                {
+                                  "name": "Specified",
+                                  "fields": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "enum": {
+                                      "variants": [
+                                        {
+                                          "name": "Unspecified",
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "Specified",
+                                          "fields": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "enum": {
+                      "variants": [
+                        {
+                          "name": "Unspecified",
+                          "docs": []
+                        },
+                        {
+                          "name": "Specified",
+                          "fields": {
+                            "tuple": [
+                              {
+                                "tuple": [
+                                  {
+                                    "primitive": "u32"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "OrderId",
+      "docs": [
+        "Unique identifier for an order"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "balance_manager_id",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "OrderMatchedData",
+      "docs": [
+        "Data carried by `BookNotification::OrderMatched`."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "side",
+              "type": {
+                "named": "Side"
+              },
+              "docs": [
+                "The side of the order that locked assets (Bid locks quote, Ask locks base)"
+              ]
+            },
+            {
+              "name": "other_balance_manager_id",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            },
+            {
+              "name": "other_balance_manager_token_holder",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            },
+            {
+              "name": "asset_contract",
+              "type": {
+                "named": "GvmContract"
+              },
+              "docs": [
+                "The asset contract to transfer (base or quote asset)"
+              ]
+            },
+            {
+              "name": "amount",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": [
+                "The amount to transfer. For quote assets, this is quantity * price.",
+                "For base assets, this is just the quantity."
+              ]
+            },
+            {
+              "name": "price",
+              "type": {
+                "named": "Price"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "OrderOption",
+      "docs": [
+        "Order option enum - represents time-in-force and order options"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "GTC",
+              "docs": []
+            },
+            {
+              "name": "ALO",
+              "docs": []
+            },
+            {
+              "name": "IOC",
+              "docs": []
+            },
+            {
+              "name": "TP",
+              "docs": []
+            },
+            {
+              "name": "SL",
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "OrderRequest",
+      "docs": [
+        "Order request - represents an order request sent to the book"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "named": "OrderId"
+              },
+              "docs": []
+            },
+            {
+              "name": "owner",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            },
+            {
+              "name": "balance_manager_id",
+              "type": {
+                "named": "GvmComponentId"
+              },
+              "docs": []
+            },
+            {
+              "name": "side",
+              "type": {
+                "named": "Side"
+              },
+              "docs": []
+            },
+            {
+              "name": "quantity",
+              "type": {
+                "named": "Quantity"
+              },
+              "docs": []
+            },
+            {
+              "name": "order_type",
+              "type": {
+                "named": "EnhancedOrderType"
+              },
+              "docs": []
+            },
+            {
+              "name": "option",
+              "type": {
+                "named": "OrderOption"
+              },
+              "docs": []
+            },
+            {
+              "name": "timestamp",
+              "type": {
+                "primitive": "i64"
+              },
+              "docs": []
+            },
+            {
+              "name": "base_token_holder",
+              "type": {
+                "option": {
+                  "named": "GvmComponentId"
+                }
+              },
+              "docs": []
+            },
+            {
+              "name": "quote_token_holder",
+              "type": {
+                "option": {
+                  "named": "GvmComponentId"
+                }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Price",
+      "docs": [
+        "Price represents a price value in the order book.",
+        "",
+        "Prices can be added, subtracted, multiplied, and divided using checked arithmetic."
+      ],
+      "def": {
+        "tuple": [
+          {
+            "primitive": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Quantity",
+      "docs": [
+        "Quantity represents a quantity value in the order book.",
+        "",
+        "Quantities can be added, subtracted, and compared using checked arithmetic."
+      ],
+      "def": {
+        "tuple": [
+          {
+            "primitive": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "docs": [
+        "Side of an order (Bid or Ask)"
+      ],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Bid",
+              "docs": []
+            },
+            {
+              "name": "Ask",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "ClobAccount",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "config",
+        "type": {
+          "named": "ClobSystemConfig"
+        },
+        "docs": []
+      },
+      {
+        "name": "base_locked_assets_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "quote_locked_assets_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "balance_manager_id",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "balance_manager_base_token_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "balance_manager_quote_token_holder",
+        "type": {
+          "option": {
+            "named": "GvmComponentId"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "account_orders",
+        "type": {
+          "named": "AccountOrders"
+        },
+        "docs": []
+      },
+      {
+        "name": "base_asset",
+        "type": {
+          "option": {
+            "named": "GvmContract"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "quote_asset",
+        "type": {
+          "option": {
+            "named": "GvmContract"
+          }
+        },
+        "docs": []
+      }
+    ]
+  }
+}

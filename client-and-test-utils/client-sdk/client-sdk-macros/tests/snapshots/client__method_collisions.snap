@@ -1,0 +1,63 @@
+---
+source: client-sdk/client-sdk-macros/src/tests.rs
+expression: pretty.trim()
+---
+pub mod collisions {
+    ///Generated from ABI file `tests/fixtures/method_collisions.abi.json`.
+    ///Typed client for the `method_collisions`::`` module.
+    pub struct MethodCollisions<T: ::client_sdk::Transport> {
+        contract: ::client_sdk::Contract<T>,
+    }
+    impl<T: ::client_sdk::Transport> MethodCollisions<T> {
+        /// Create a new typed contract client.
+        pub fn new(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self {
+                contract: ::client_sdk::Contract::new(component_id, client),
+            }
+        }
+        /// Create a new typed contract client.
+        ///
+        /// This is an alias for `new` for API compatibility.
+        pub fn new_with_client(
+            component_id: ::client_sdk::types::GvmComponentId,
+            client: ::client_sdk::Client<T>,
+        ) -> Self {
+            Self::new(component_id, client)
+        }
+        /// Access the underlying generic contract handle.
+        pub fn contract(&self) -> &::client_sdk::Contract<T> {
+            &self.contract
+        }
+        /// Returns the component id this client targets.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            self.contract.component_id()
+        }
+        /// Returns this client's `GvmContract` identifier.
+        ///
+        /// This delegates to `self.contract.gvm_contract()`.
+        pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
+            self.contract.gvm_contract()
+        }
+        /// Returns a reference to the underlying transport.
+        pub fn transport(&self) -> &T {
+            self.contract.transport()
+        }
+        ///View function `get_value`.
+        pub async fn get_value(&self) -> ::client_sdk::errors::Result<u64> {
+            self.contract.view::<(), u64>("get_value", ()).await
+        }
+        ///View function `get_value`.
+        pub async fn get_value_1(&self, id: u64) -> ::client_sdk::errors::Result<u64> {
+            self.contract.view::<(u64,), u64>("get_value", (id,)).await
+        }
+    }
+    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T>
+    for MethodCollisions<T> {
+        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
+            Self { contract }
+        }
+    }
+}

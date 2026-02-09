@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "create-entity",
+  "contract_name": "create_entity",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "create_entity_0_root.o",
+      "abi_path": "create_entity_0_root.abi.json"
+    },
+    {
+      "name": "worker",
+      "component_type_index": 1,
+      "object_path": "create_entity_1_worker.o",
+      "abi_path": "create_entity_1_worker.abi.json"
+    }
+  ]
+}

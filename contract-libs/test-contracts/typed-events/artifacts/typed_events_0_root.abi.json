@@ -1,0 +1,206 @@
+{
+  "contract_name": "typed_events",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "contract_version": "1.0",
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "emit_various_events",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "get_counter",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "increment",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "Metadata",
+      "docs": [
+        "A nested struct used within events to demonstrate complex event types"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "timestamp",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "actor",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [
+    {
+      "name": "ContractInitialized",
+      "docs": [
+        "A unit struct event - useful for signaling without data"
+      ],
+      "def": {
+        "tuple": []
+      }
+    },
+    {
+      "name": "CounterIncremented",
+      "docs": [
+        "A typed event for simple counter increments.",
+        "",
+        "This event is defined in a separate file to test that `cargo-genie`",
+        "correctly scans for `#[event_type]` attributes across all source files."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "counter",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "OperationCompleted",
+      "docs": [
+        "A tuple struct event - useful for simple single-value events"
+      ],
+      "def": {
+        "tuple": [
+          {
+            "primitive": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ValueChanged",
+      "docs": [
+        "A typed event representing a value change",
+        "Note: #[event_type] automatically derives BorshSerialize"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "old_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "new_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "message",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ValueChangedWithMetadata",
+      "docs": [
+        "A typed event with a nested struct to demonstrate complex event schemas"
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "old_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "new_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "named": "Metadata"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "storage": {
+    "struct_name": "TypedEvents",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

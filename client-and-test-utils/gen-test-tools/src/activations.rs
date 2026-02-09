@@ -1,0 +1,177 @@
+//! Activation polling and assertion utilities for integration tests.
+
+use gen_rpc_client::{
+    ActivationId as RpcActivationId, BlockIndex, BlockOrderEventKind, ClosedBlock, HttpClient,
+    ValidatorRpcApiClient as _,
+};
+use std::time::{Duration, Instant};
+use tokio_retry2::{Retry, RetryError, strategy::ExponentialFactorBackoff};
+
+const GET_BLOCK_TIMEOUT: Duration = Duration::from_secs(5);
+const POLL_SLEEP: Duration = Duration::from_millis(100);
+const GET_BLOCK_SCAN_TIMEOUT: Duration = Duration::from_secs(40);
+const GET_BLOCK_ATTEMPTS_PER_SCAN: usize = 3;
+const GET_BLOCK_RETRY_GROWTH_FACTOR: f64 = 1.5;
+
+/// Asserts that `getBlock` eventually observes an `ActivationStart` order event for each
+/// activation ID in `activation_ids`.
+///
+/// # Arguments
+///
+/// * `rpc_client` - RPC client used to call `getBlock`
+/// * `ready_at` - Timestamp captured when the validator harness became ready; used as the shared
+///   poll start for all activation IDs, so the timeout budget is shared across the loop
+/// * `activation_ids` - Activation IDs to locate in `getBlock` results
+pub async fn assert_get_block_observes_activation_starts(
+    rpc_client: &HttpClient,
+    ready_at: Instant,
+    activation_ids: &[RpcActivationId],
+) {
+    for activation_id in activation_ids {
+        let activation_blocks = poll_activation_blocks(rpc_client, activation_id, ready_at)
+            .await
+            .unwrap_or_else(|err| {
+                panic!(
+                    "getActivation({}) did not return start/end blocks within {:?}: {}",
+                    activation_id.0, GET_BLOCK_SCAN_TIMEOUT, err
+                )
+            });
+        let start_block = activation_blocks.start_block;
+        let end_block = activation_blocks.end_block;
+
+        let start_block_data = get_block_with_retry(rpc_client, start_block)
+            .await
+            .unwrap_or_else(|err| {
+                panic!(
+                    "getBlock({}) failed after start_block was observed: {}",
+                    start_block.value(),
+                    err
+                )
+            });
+
+        let matched_start_events = start_block_data
+            .order_events
+            .iter()
+            .filter(|event| {
+                matches!(event.kind, BlockOrderEventKind::ActivationStart(_))
+                    && event.activation_id.0 == activation_id.0
+            })
+            .count();
+
+        if matched_start_events != 1 {
+            panic!(
+                "ActivationStart should appear exactly once in getBlock({}). activation_id={} matched_events={}",
+                start_block.value(),
+                activation_id.0,
+                matched_start_events
+            );
+        }
+
+        let end_block_data = get_block_with_retry(rpc_client, end_block)
+            .await
+            .unwrap_or_else(|err| {
+                panic!(
+                    "getBlock({}) failed after end_block was observed: {}",
+                    end_block.value(),
+                    err
+                )
+            });
+
+        let matched_end_events = end_block_data
+            .order_events
+            .iter()
+            .filter(|event| {
+                matches!(event.kind, BlockOrderEventKind::ActivationEnd(_))
+                    && event.activation_id.0 == activation_id.0
+            })
+            .count();
+
+        if matched_end_events != 1 {
+            panic!(
+                "ActivationEnd should appear exactly once in getBlock({}). activation_id={} matched_events={}",
+                end_block.value(),
+                activation_id.0,
+                matched_end_events
+            );
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ActivationBlockSpan {
+    start_block: BlockIndex,
+    end_block: BlockIndex,
+}
+
+async fn get_block_with_retry(
+    rpc_client: &HttpClient,
+    block_index: BlockIndex,
+) -> Result<ClosedBlock, String> {
+    let client_clone = rpc_client.clone();
+    let poll_sleep_millis = match u64::try_from(POLL_SLEEP.as_millis()) {
+        Ok(0) | Err(_) => 1,
+        Ok(v) => v,
+    };
+    let retry_strategy =
+        ExponentialFactorBackoff::from_millis(poll_sleep_millis, GET_BLOCK_RETRY_GROWTH_FACTOR)
+            .max_delay(POLL_SLEEP)
+            .take(GET_BLOCK_ATTEMPTS_PER_SCAN);
+
+    Retry::spawn(retry_strategy, move || {
+        let rpc_client = client_clone.clone();
+        async move {
+            match tokio::time::timeout(GET_BLOCK_TIMEOUT, rpc_client.get_block(block_index)).await {
+                Ok(Ok(block)) => Ok(block),
+                Ok(Err(err)) => Err(RetryError::transient(err.to_string())),
+                Err(_) => Err(RetryError::transient("timeout".to_owned())),
+            }
+        }
+    })
+    .await
+}
+
+async fn poll_activation_blocks(
+    rpc_client: &HttpClient,
+    activation_id: &RpcActivationId,
+    poll_start: Instant,
+) -> Result<ActivationBlockSpan, String> {
+    let poll_sleep_millis = match u64::try_from(POLL_SLEEP.as_millis()) {
+        Ok(0) | Err(_) => 1,
+        Ok(v) => v,
+    };
+    let max_attempts = GET_BLOCK_SCAN_TIMEOUT
+        .as_millis()
+        .checked_div(u128::from(poll_sleep_millis))
+        .and_then(|v| usize::try_from(v).ok())
+        .unwrap_or(1)
+        .max(1);
+    let retry_strategy =
+        ExponentialFactorBackoff::from_millis(poll_sleep_millis, GET_BLOCK_RETRY_GROWTH_FACTOR)
+            .max_delay(POLL_SLEEP)
+            .take(max_attempts);
+
+    Retry::spawn(retry_strategy, async || {
+        if poll_start.elapsed() >= GET_BLOCK_SCAN_TIMEOUT {
+            return Err(RetryError::permanent(
+                "timeout waiting for start_block".to_string(),
+            ));
+        }
+
+        let response = tokio::time::timeout(
+            GET_BLOCK_TIMEOUT,
+            rpc_client.get_activation(activation_id.clone()),
+        )
+        .await;
+
+        match response {
+            Ok(Ok(Some(info))) => Ok(ActivationBlockSpan {
+                start_block: info.start_block,
+                end_block: info.end_block,
+            }),
+            Ok(Ok(None)) => Err(RetryError::transient("activation not found".to_string())),
+            Ok(Err(err)) => Err(RetryError::transient(err.to_string())),
+            Err(_) => Err(RetryError::transient("timeout".to_string())),
+        }
+    })
+    .await
+}
