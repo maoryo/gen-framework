@@ -62,15 +62,14 @@ Default **`--gen-framework-path`** is `.` (current directory), so the new contra
 ## Build and test
 
 ```bash
-cd genie-contract/genie-contract
-cargo genie build
+cd genie-contract
+cargo genie build genie-contract
 ```
 
 To run tests, the `gen` CLI must be available. Either add it to your `PATH` or set `GEN_CLI_PATH`:
 
 ```bash
-cd genie-contract/tests
-GEN_CLI_PATH=~/bin/gen cargo test -p my_contract_tests
+GEN_CLI_PATH=~/bin/gen cargo test -p genie-contract-tests
 ```
 
 ## More information
