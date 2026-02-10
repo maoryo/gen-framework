@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub(crate) mod counter {
     ///Generated from ABI file `tests/fixtures/counter.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `counter`::`` module.
     pub struct Counter<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

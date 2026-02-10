@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod empty_methods {
     ///Generated from ABI file `tests/fixtures/empty_methods.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `empty_methods`::`` module.
     pub struct EmptyMethods<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

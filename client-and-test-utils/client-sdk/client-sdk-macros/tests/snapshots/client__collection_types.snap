@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod collection_types {
     ///Generated from ABI file `tests/fixtures/collection_types.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `collection_types`::`` module.
     pub struct CollectionTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

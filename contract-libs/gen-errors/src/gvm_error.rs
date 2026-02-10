@@ -4,13 +4,24 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use digest::Digest;
 use gen_contract_metadata_macros::DescribeAbi;
 use gen_digest::HashDigest;
+use serde::{Deserialize, Serialize};
 use strum::{EnumDiscriminants, IntoDiscriminant};
 use thiserror::Error;
 
 pub type GvmResult<T> = Result<T, GvmError>;
 
 #[derive(
-    Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize, DescribeAbi, Error,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    BorshDeserialize,
+    BorshSerialize,
+    DescribeAbi,
+    Error,
+    Serialize,
+    Deserialize,
 )]
 #[error("{name}({code}): {msg}")]
 pub struct GvmErrorDetails {
@@ -101,6 +112,8 @@ impl GvmErrorDetails {
     BorshSerialize,
     DescribeAbi,
     EnumDiscriminants,
+    Serialize,
+    Deserialize,
 )]
 #[repr(u8)]
 #[borsh(use_discriminant = true)]

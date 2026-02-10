@@ -11,8 +11,9 @@ use std::{
 };
 
 use crate::generator::{
-    ModuleConfig, ProtocolModuleMeta, generate_protocol_submodule_from_abi_path,
-    require_empty_inline_module, resolve_manifest_path, sanitize_ident, too_many_args_attr,
+    ModuleConfig, ProtocolModuleMeta, generate_contract_event_enum,
+    generate_protocol_submodule_from_abi_path, require_empty_inline_module, resolve_manifest_path,
+    sanitize_ident, too_many_args_attr,
 };
 use crate::type_conversion::value_type_to_tokens_with_local_prefix;
 use crate::type_conversion::{ContractRefRegistry, SelfRefRegistry};
@@ -89,6 +90,9 @@ pub(crate) fn expand_generate_contract_client(
         &protocol_self_ref_registry,
     )?;
 
+    // Generate contract-level unified Event enum
+    let contract_event_enum = generate_contract_event_enum(&module_metadata);
+
     let expanded = quote! {
         #(#attrs)*
         #vis mod #module_ident {
@@ -104,6 +108,9 @@ pub(crate) fn expand_generate_contract_client(
             #self_ref_module
 
             #(#client_modules)*
+
+            // Contract-level unified Event enum for decoding events from any component
+            #contract_event_enum
 
             #push_api
 

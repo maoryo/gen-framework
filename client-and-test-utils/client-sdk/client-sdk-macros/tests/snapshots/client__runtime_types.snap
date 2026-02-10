@@ -1,5 +1,5 @@
 ---
-source: client-sdk/client-sdk-macros/src/tests.rs
+source: gen-framework/client-and-test-utils/client-sdk/client-sdk-macros/src/tests.rs
 expression: pretty.trim()
 ---
 pub mod runtime_types {
@@ -11,7 +11,9 @@ pub mod runtime_types {
         PartialEq,
         Eq,
         ::borsh::BorshSerialize,
-        ::borsh::BorshDeserialize
+        ::borsh::BorshDeserialize,
+        ::serde::Serialize,
+        ::serde::Deserialize
     )]
     pub struct Coordinates(pub u32, pub u32);
     /// Status enum
@@ -21,7 +23,9 @@ pub mod runtime_types {
         PartialEq,
         Eq,
         ::borsh::BorshSerialize,
-        ::borsh::BorshDeserialize
+        ::borsh::BorshDeserialize,
+        ::serde::Serialize,
+        ::serde::Deserialize
     )]
     pub enum Status {
         Ready,
@@ -34,7 +38,9 @@ pub mod runtime_types {
         PartialEq,
         Eq,
         ::borsh::BorshSerialize,
-        ::borsh::BorshDeserialize
+        ::borsh::BorshDeserialize,
+        ::serde::Serialize,
+        ::serde::Deserialize
     )]
     pub struct Nested {
         pub coords: Coordinates,
@@ -48,7 +54,9 @@ pub mod runtime_types {
         PartialEq,
         Eq,
         ::borsh::BorshSerialize,
-        ::borsh::BorshDeserialize
+        ::borsh::BorshDeserialize,
+        ::serde::Serialize,
+        ::serde::Deserialize
     )]
     pub struct Record {
         pub id: u64,
@@ -57,6 +65,10 @@ pub mod runtime_types {
         pub values: Vec<u16>,
         pub optional: Option<String>,
         pub nested: Nested,
+    }
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
     }
     ///Typed client for the `runtime_types`::`` module.
     pub struct RuntimeTypes<T: ::client_sdk::Transport> {

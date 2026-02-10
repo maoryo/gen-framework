@@ -1,5 +1,5 @@
 ---
-source: client-sdk/client-sdk-macros/src/tests.rs
+source: gen-framework/client-and-test-utils/client-sdk/client-sdk-macros/src/tests.rs
 expression: pretty.trim()
 ---
 pub mod tuple_structs_triple {
@@ -11,9 +11,15 @@ pub mod tuple_structs_triple {
         PartialEq,
         Eq,
         ::borsh::BorshSerialize,
-        ::borsh::BorshDeserialize
+        ::borsh::BorshDeserialize,
+        ::serde::Serialize,
+        ::serde::Deserialize
     )]
     pub struct Triple(pub u64, pub u64, pub u64);
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `tuple_structs_triple`::`` module.
     pub struct TupleStructsTriple<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod imported_types {
     ///Generated from ABI file `tests/fixtures/imported_types.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `imported_types`::`` module.
     pub struct ImportedTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

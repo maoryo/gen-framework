@@ -1,6 +1,7 @@
 //! Gas amount type for computational resource accounting.
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
 
 /// Represents an amount of computational gas units consumed or required.
 ///
@@ -12,8 +13,19 @@ use borsh::{BorshDeserialize, BorshSerialize};
 /// Gas amounts are accumulated across all operations in an activation
 /// and used for fee calculation and resource accounting.
 #[derive(
-    Debug, Default, Clone, PartialOrd, Ord, PartialEq, Eq, BorshSerialize, BorshDeserialize,
+    Debug,
+    Default,
+    Clone,
+    PartialOrd,
+    Ord,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    Serialize,
+    Deserialize,
 )]
+#[serde(transparent)]
 pub struct GasAmount(u64);
 
 impl GasAmount {

@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod multi_param {
     ///Generated from ABI file `tests/fixtures/multi_param.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `multi_param`::`` module.
     pub struct MultiParam<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

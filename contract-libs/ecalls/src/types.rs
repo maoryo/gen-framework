@@ -6,6 +6,7 @@ use digest::Digest;
 use gen_digest::HashDigest;
 use gen_errors::gvm_error::{GvmError, GvmErrorDetails};
 use gen_types_macros::GvmErrorType;
+use serde::{Deserialize, Serialize};
 use strum_macros::EnumDiscriminants;
 use thiserror::Error;
 pub use vm_primitives::VmComponentIndex;
@@ -222,7 +223,7 @@ pub struct SpawnComponentCall {
 
 #[derive(Debug, Clone, BorshSerialize, BorshDeserialize, EnumDiscriminants)]
 #[strum_discriminants(name(NextExecutionStepDiscriminant))]
-#[strum_discriminants(derive(BorshSerialize, BorshDeserialize))]
+#[strum_discriminants(derive(BorshSerialize, BorshDeserialize, Serialize, Deserialize))]
 pub enum NextExecutionStep {
     /// Synchronous call an internal component of the same entity, without releasing the lock
     SyncCall {

@@ -7,6 +7,7 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use digest::Digest;
 use gen_digest::HashDigest;
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
 use crate::operation_index::OperationIndexInExecution;
@@ -20,7 +21,20 @@ use crate::{ActivationId, H256};
 ///
 /// Unlike `ActivationId` which identifies an activation, `UniqueExecutionId` identifies
 /// a specific operation's execution context within that activation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    Serialize,
+    Deserialize,
+)]
+#[serde(transparent)]
 pub struct UniqueExecutionId(H256);
 
 impl UniqueExecutionId {

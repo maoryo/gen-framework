@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod multi_return {
     ///Generated from ABI file `tests/fixtures/multi_return.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `multi_return`::`` module.
     pub struct MultiReturn<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

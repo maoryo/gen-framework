@@ -7,6 +7,7 @@ use bon::Builder;
 use borsh::{BorshDeserialize, BorshSerialize};
 use ecalls::types::{ComponentCallResult, NextExecutionStepDiscriminant};
 use gen_errors::gvm_error::{GvmError, GvmErrorDetails};
+use serde::{Deserialize, Serialize};
 use strum_macros::{AsRefStr, EnumDiscriminants};
 use vm_primitives::GasAmount;
 use vm_primitives::UniqueExecutionId;
@@ -34,7 +35,7 @@ fn truncate_gvm_error(err: &GvmError) -> GvmError {
 }
 
 /// Data for [`KernelEvent::AsyncEntrypointCallResult`] and [`KernelEvent::SyncEntrypointCallResult`].
-#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone)]
+#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct EntrypointCallResultData {
     execution_id: UniqueExecutionId,
     call_result: ComponentCallResult,
@@ -83,7 +84,9 @@ impl EntrypointCallResultData {
 }
 
 /// Data for [`KernelEvent::AsyncEntrypointCall`] and [`KernelEvent::SyncEntrypointCall`].
-#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Builder)]
+#[derive(
+    Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Builder, Serialize, Deserialize,
+)]
 pub struct EntrypointCallData {
     execution_id: UniqueExecutionId,
     entrypoint_name: String,
@@ -133,7 +136,9 @@ impl EntrypointCallData {
 }
 
 /// Data for [`KernelEvent::CallRouted`].
-#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Builder)]
+#[derive(
+    Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Builder, Serialize, Deserialize,
+)]
 pub struct CallRoutedData {
     execution_id: UniqueExecutionId,
     endpoint_name: String,
@@ -171,7 +176,7 @@ impl CallRoutedData {
 }
 
 /// Data for [`KernelEvent::ExecutionYield`].
-#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone)]
+#[derive(Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct ExecutionYieldData {
     pub execution_id: UniqueExecutionId,
     pub gas_used: GasAmount,
@@ -198,7 +203,16 @@ impl ExecutionYieldData {
 /// The `EnumDiscriminants` derive creates [`KernelEventKind`], a simple enum without
 /// data that can be used for matching event names without constructing full events.
 #[derive(
-    Debug, BorshSerialize, BorshDeserialize, PartialEq, Eq, Clone, AsRefStr, EnumDiscriminants,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    PartialEq,
+    Eq,
+    Clone,
+    AsRefStr,
+    EnumDiscriminants,
+    Serialize,
+    Deserialize,
 )]
 #[strum_discriminants(name(KernelEventKind))]
 #[strum_discriminants(derive(AsRefStr))]
@@ -285,6 +299,42 @@ impl KernelEvent {
         }
     }
 
+    /// Returns the execution ID from any kernel event variant.
+    pub fn execution_id(&self) -> UniqueExecutionId {
+        match self {
+            Self::AsyncEntrypointCallResult(data) | Self::SyncEntrypointCallResult(data) => {
+                data.execution_id()
+            }
+            Self::AsyncEntrypointCall(data) | Self::SyncEntrypointCall(data) => data.execution_id(),
+            Self::CallRouted(data) => *data.execution_id(),
+            Self::ExecutionYield(data) => data.execution_id,
+        }
+    }
+
+    /// Returns a reference to the `GvmComponentId` if the variant carries one.
+    ///
+    /// Only entrypoint call and call-routed variants contain a callee/original-callee
+    /// component ID. Result and yield variants return `None`.
+    pub fn gvm_component_id(&self) -> Option<&GvmComponentId> {
+        match self {
+            Self::AsyncEntrypointCall(data) | Self::SyncEntrypointCall(data) => Some(&data.callee),
+            Self::CallRouted(data) => Some(&data.original_callee),
+            Self::AsyncEntrypointCallResult(_)
+            | Self::SyncEntrypointCallResult(_)
+            | Self::ExecutionYield(_) => None,
+        }
+    }
+
+    /// Returns `true` if this is an `ExecutionYield` with `Finish` as the next step,
+    /// indicating the execution is complete and no further events will reference this
+    /// execution ID.
+    pub fn is_execution_finished(&self) -> bool {
+        matches!(
+            self,
+            Self::ExecutionYield(data) if data.next_step == NextExecutionStepDiscriminant::Finish
+        )
+    }
+
     /// Returns a detailed display string for this event, suitable for logging.
     ///
     /// For entrypoint calls and `CallRouted`, includes the entrypoint name.
@@ -302,5 +352,173 @@ impl KernelEvent {
             }
             _ => self.event_name().to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{from_str, to_string};
+    use vm_primitives::{EntityId, H256, VmComponentIndex};
+
+    fn test_execution_id() -> UniqueExecutionId {
+        UniqueExecutionId::from(H256::from_bytes([1u8; 32]))
+    }
+
+    fn test_gvm_component_id() -> GvmComponentId {
+        GvmComponentId::entity_manager_for(EntityId::from_u64(42))
+    }
+
+    fn make_async_entrypoint_call(
+        exec_id: UniqueExecutionId,
+        callee: GvmComponentId,
+    ) -> KernelEvent {
+        KernelEvent::AsyncEntrypointCall(Box::new(
+            EntrypointCallData::builder()
+                .execution_id(exec_id)
+                .entrypoint_name("test_entry".to_owned())
+                .callee(callee)
+                .arguments(vec![])
+                .caller(DefaultGvmOrigin::from(EntityId::from_u64(1)))
+                .build(),
+        ))
+    }
+
+    fn make_sync_entrypoint_call(
+        exec_id: UniqueExecutionId,
+        callee: GvmComponentId,
+    ) -> KernelEvent {
+        KernelEvent::SyncEntrypointCall(Box::new(
+            EntrypointCallData::builder()
+                .execution_id(exec_id)
+                .entrypoint_name("sync_entry".to_owned())
+                .callee(callee)
+                .arguments(vec![])
+                .caller(DefaultGvmOrigin::from(EntityId::from_u64(1)))
+                .build(),
+        ))
+    }
+
+    fn make_call_routed(exec_id: UniqueExecutionId, callee: GvmComponentId) -> KernelEvent {
+        KernelEvent::CallRouted(Box::new(
+            CallRoutedData::builder()
+                .execution_id(exec_id)
+                .endpoint_name("route_endpoint".to_owned())
+                .original_callee(callee)
+                .routed_to_component_index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+                .build(),
+        ))
+    }
+
+    #[test]
+    fn kernel_event_json_roundtrip() {
+        let execution_id = test_execution_id();
+        let gas_used = GasAmount::new(1000);
+        let next_step = NextExecutionStepDiscriminant::Finish;
+        let event = KernelEvent::execution_yield(execution_id, gas_used, next_step);
+
+        let json = to_string(&event).expect("serialize to JSON");
+        let restored: KernelEvent = from_str(&json).expect("deserialize from JSON");
+        assert_eq!(event, restored);
+    }
+
+    #[test]
+    fn execution_id_returns_correct_id_for_all_variants() {
+        let exec_id = test_execution_id();
+        let component = test_gvm_component_id();
+
+        let async_call = make_async_entrypoint_call(exec_id, component);
+        assert_eq!(async_call.execution_id(), exec_id);
+
+        let sync_call = make_sync_entrypoint_call(exec_id, component);
+        assert_eq!(sync_call.execution_id(), exec_id);
+
+        let routed = make_call_routed(exec_id, component);
+        assert_eq!(routed.execution_id(), exec_id);
+
+        let async_result = KernelEvent::async_entrypoint_call_result(
+            exec_id,
+            ComponentCallResult::Ok(vec![1, 2, 3]),
+        );
+        assert_eq!(async_result.execution_id(), exec_id);
+
+        let sync_result = KernelEvent::sync_entrypoint_call_result(
+            exec_id,
+            ComponentCallResult::Ok(vec![4, 5, 6]),
+        );
+        assert_eq!(sync_result.execution_id(), exec_id);
+
+        let yield_event = KernelEvent::execution_yield(
+            exec_id,
+            GasAmount::new(500),
+            NextExecutionStepDiscriminant::Finish,
+        );
+        assert_eq!(yield_event.execution_id(), exec_id);
+    }
+
+    #[test]
+    fn gvm_component_id_returns_some_for_call_variants() {
+        let exec_id = test_execution_id();
+        let component = test_gvm_component_id();
+
+        let async_call = make_async_entrypoint_call(exec_id, component);
+        assert_eq!(async_call.gvm_component_id(), Some(&component));
+
+        let sync_call = make_sync_entrypoint_call(exec_id, component);
+        assert_eq!(sync_call.gvm_component_id(), Some(&component));
+
+        let routed = make_call_routed(exec_id, component);
+        assert_eq!(routed.gvm_component_id(), Some(&component));
+    }
+
+    #[test]
+    fn gvm_component_id_returns_none_for_result_and_yield_variants() {
+        let exec_id = test_execution_id();
+
+        let async_result =
+            KernelEvent::async_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        assert!(async_result.gvm_component_id().is_none());
+
+        let sync_result =
+            KernelEvent::sync_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        assert!(sync_result.gvm_component_id().is_none());
+
+        let yield_event = KernelEvent::execution_yield(
+            exec_id,
+            GasAmount::new(100),
+            NextExecutionStepDiscriminant::Finish,
+        );
+        assert!(yield_event.gvm_component_id().is_none());
+    }
+
+    #[test]
+    fn is_execution_finished_true_on_finish() {
+        let exec_id = test_execution_id();
+        let yield_finish = KernelEvent::execution_yield(
+            exec_id,
+            GasAmount::new(100),
+            NextExecutionStepDiscriminant::Finish,
+        );
+        assert!(yield_finish.is_execution_finished());
+    }
+
+    #[test]
+    fn is_execution_finished_false_for_non_finish_variants() {
+        let exec_id = test_execution_id();
+        let component = test_gvm_component_id();
+
+        let yield_not_finish = KernelEvent::execution_yield(
+            exec_id,
+            GasAmount::new(100),
+            NextExecutionStepDiscriminant::AsyncRequest,
+        );
+        assert!(!yield_not_finish.is_execution_finished());
+
+        let async_call = make_async_entrypoint_call(exec_id, component);
+        assert!(!async_call.is_execution_finished());
+
+        let result =
+            KernelEvent::async_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        assert!(!result.is_execution_finished());
     }
 }

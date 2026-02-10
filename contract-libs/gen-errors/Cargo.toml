@@ -14,6 +14,7 @@ version = "0.1.0"
 [dependencies]
 borsh = { workspace = true }
 digest = { workspace = true }
+serde = { workspace = true, features = ["alloc", "derive"] }
 gen-contract-metadata = { workspace = true }
 gen-contract-metadata-macros = { workspace = true }
 gen-digest = { path = "../gen-digest", default-features = false }

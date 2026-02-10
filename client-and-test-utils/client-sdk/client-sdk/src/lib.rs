@@ -14,6 +14,7 @@ pub mod collect_activation_tree_ok_bytes;
 pub mod contract;
 pub mod entity_manager;
 pub mod errors;
+pub mod events;
 pub mod from_contract;
 pub mod push;
 #[cfg(any(test, feature = "test-utils"))]

@@ -35,11 +35,12 @@ gen-events = { workspace = true }
 gen-riscv-artifact = { workspace = true }
 gen-rpc-client = { workspace = true }
 gen-rpc-wire = { workspace = true }
-gen-types = { workspace = true }
+gen-types = { workspace = true, features = ["std"] }
 hex = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 tokio = { workspace = true, features = [
     "fs",
     "macros",

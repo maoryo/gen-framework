@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod complex_types {
     ///Generated from ABI file `tests/fixtures/complex_types.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `complex_types`::`` module.
     pub struct ComplexTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

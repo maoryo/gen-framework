@@ -2162,6 +2162,7 @@ dependencies = [
  "strum",
  "thiserror 2.0.17",
  "tokio",
+ "tracing",
  "vm-primitives",
 ]
 
@@ -4662,6 +4663,7 @@ dependencies = [
  "gen-contract-metadata",
  "gen-contract-metadata-macros",
  "gen-digest",
+ "serde",
  "strum",
  "thiserror 2.0.17",
 ]
@@ -4694,6 +4696,8 @@ dependencies = [
  "gen-digest",
  "gen-errors",
  "rstest",
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
  "strum",
  "strum_macros",
@@ -5341,6 +5345,7 @@ dependencies = [
  "gen-errors",
  "gen-permissions",
  "gen-types-macros",
+ "serde",
  "sha2 0.10.9",
  "strum",
  "strum_macros",

@@ -1309,7 +1309,7 @@ fn generate_struct(
 
     Ok(quote! {
         #doc_comments
-        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
+        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize, ::serde::Serialize, ::serde::Deserialize)]
         pub struct #name {
             #(#fields)*
         }
@@ -1333,7 +1333,7 @@ fn generate_tuple_struct(
 
     Ok(quote! {
         #doc_comments
-        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
+        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize, ::serde::Serialize, ::serde::Deserialize)]
         pub struct #name(#(#fields)*);
     })
 }
@@ -1355,7 +1355,7 @@ fn generate_enum(
 
     Ok(quote! {
         #doc_comments
-        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
+        #[derive(Debug, Clone, PartialEq, Eq, ::borsh::BorshSerialize, ::borsh::BorshDeserialize, ::serde::Serialize, ::serde::Deserialize)]
         pub enum #name {
             #(#variants)*
         }

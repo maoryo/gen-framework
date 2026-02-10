@@ -18,6 +18,8 @@ use gen_contract_metadata_macros::DescribeAbi;
     Ord,
     DescribeAbi,
 )]
+#[cfg_attr(feature = "std", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "std", serde(transparent))]
 pub struct AmountInSubunits(pub u128);
 
 impl fmt::Display for AmountInSubunits {

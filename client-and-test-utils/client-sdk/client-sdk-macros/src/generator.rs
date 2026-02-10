@@ -10,7 +10,7 @@ use crate::type_conversion::{
     generate_type_definitions, value_type_to_tokens,
 };
 use gen_contract_metadata::abi::abi_v1::{
-    AbiContract, AbiMethod, AbiMethodValueType, AbiParam, AbiValueType,
+    AbiContract, AbiMethod, AbiMethodValueType, AbiParam, AbiTypeDefinition, AbiValueType,
 };
 use gen_contract_metadata::access_modifiers::AccessModifier;
 use gen_contract_metadata::lifecycle::{DEPLOY_METHOD, INSTALL_METHOD};
@@ -263,6 +263,10 @@ pub(crate) fn expand_generate_component_client_from_contract(
     // Generate event types with BorshDeserialize for decoding from activation info
     let (event_definitions, _) = generate_type_definitions(&abi.events, abi_span)?;
 
+    // Generate the aggregated events::Events enum for type-safe event decoding
+    let component_type_index = abi.component_type_index.get();
+    let events_enum = generate_events_enum(&abi.events, component_type_index)?;
+
     // Generate storage struct for deserializing component state from storage reads.
     // The struct name is taken from the ABI storage schema and matches the original contract struct.
     let storage_struct = if let Some(storage) = &abi.storage {
@@ -304,8 +308,16 @@ pub(crate) fn expand_generate_component_client_from_contract(
 
             #(#type_definitions)*
 
-            // Event types for decoding from activation results
-            #(#event_definitions)*
+            /// Event types and enum for this component.
+            pub mod events {
+                use super::*;
+
+                // Event struct types for decoding from activation results
+                #(#event_definitions)*
+
+                // Aggregated events enum for type-safe event decoding
+                #events_enum
+            }
 
             // Component storage types for deserializing from storage reads.
             // Placed in a `storage` submodule to avoid name collisions with the client struct.
@@ -1057,6 +1069,338 @@ pub(crate) fn sanitize_ident(name: &str, fallback: &str, taken: &mut HashSet<Str
 
 pub(crate) fn is_view_method(method: &AbiMethod) -> bool {
     matches!(method.access_modifier, AccessModifier::View)
+}
+
+/// Generates an aggregated events enum for all events in the ABI.
+///
+/// This generates:
+/// - An `Events` enum with one variant per event type (inside an `events` module)
+/// - A `decode` method that deserializes event bytes based on event name
+/// - An `event_name` method that returns the event name as a static string
+///
+/// # Arguments
+///
+/// * `events` - The list of event type definitions from the ABI
+/// * `abi_span` - The proc-macro span for error reporting
+///
+/// # Returns
+///
+/// A token stream containing the enum definition and its implementations.
+/// Returns an empty token stream if there are no events.
+pub(crate) fn generate_events_enum(
+    events: &[AbiTypeDefinition],
+    component_type_index: u32,
+) -> Result<TokenStream2> {
+    if events.is_empty() {
+        return Ok(quote!());
+    }
+
+    let mut variant_names = Vec::new();
+    let mut variant_idents = Vec::new();
+    let mut decode_arms = Vec::new();
+    let mut event_name_arms = Vec::new();
+
+    for event in events {
+        let name_str = event.name.as_ref();
+        let variant_ident = format_ident!("{}", name_str.to_upper_camel_case());
+        let event_type_ident = format_ident!("{}", name_str);
+
+        variant_names.push(name_str.to_string());
+        variant_idents.push(variant_ident.clone());
+
+        // Generate decode match arm
+        decode_arms.push(quote! {
+            #name_str => {
+                let event: #event_type_ident = ::borsh::from_slice(bytes)
+                    .map_err(|e| ::client_sdk::events::EventDecodeError::Deserialize(e.to_string()))?;
+                Ok(Self::#variant_ident(event))
+            }
+        });
+
+        // Generate event_name match arm
+        event_name_arms.push(quote! {
+            Self::#variant_ident(_) => #name_str
+        });
+    }
+
+    // Generate the enum variants
+    let enum_variants: Vec<TokenStream2> = variant_idents
+        .iter()
+        .zip(events.iter())
+        .map(|(variant_ident, event)| {
+            let event_type_ident = format_ident!("{}", event.name.as_ref());
+            quote! {
+                #variant_ident(#event_type_ident)
+            }
+        })
+        .collect();
+
+    // Collect event names as an array for the EVENTS constant
+    let event_count = events.len();
+
+    Ok(quote! {
+        /// Aggregated enum of all events emitted by this component.
+        ///
+        /// This enum allows type-safe deserialization of events by event name.
+        /// Use `Events::decode(event_name, bytes)` to deserialize an event.
+        #[derive(Debug, Clone, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
+        pub enum Events {
+            #(#enum_variants),*
+        }
+
+        impl Events {
+            /// The component type index for this component.
+            ///
+            /// This index uniquely identifies the component within the contract.
+            /// Root component has index 0, other components have indices 1+.
+            pub const COMPONENT_TYPE_INDEX: u32 = #component_type_index;
+
+            /// List of all event names defined in this component.
+            pub const EVENTS: [&'static str; #event_count] = [#(#variant_names),*];
+
+            /// Decode an event from its name and serialized bytes.
+            ///
+            /// # Arguments
+            ///
+            /// * `event_name` - The name of the event (e.g., "CounterIncremented")
+            /// * `bytes` - The Borsh-serialized event data
+            ///
+            /// # Returns
+            ///
+            /// The decoded event variant, or an error if decoding fails.
+            ///
+            /// # Errors
+            ///
+            /// * `EventDecodeError::UnknownEvent` - The event name is not recognized
+            /// * `EventDecodeError::Deserialize` - Failed to deserialize the event bytes
+            pub fn decode(event_name: &str, bytes: &[u8]) -> ::std::result::Result<Self, ::client_sdk::events::EventDecodeError> {
+                match event_name {
+                    #(#decode_arms,)*
+                    _ => Err(::client_sdk::events::EventDecodeError::UnknownEvent(event_name.to_string()))
+                }
+            }
+
+            /// Returns the name of this event variant.
+            pub fn event_name(&self) -> &'static str {
+                match self {
+                    #(#event_name_arms),*
+                }
+            }
+
+            /// Check if a given event name is known to this contract.
+            pub fn is_known_event(event_name: &str) -> bool {
+                Self::EVENTS.contains(&event_name)
+            }
+        }
+    })
+}
+
+/// Generates a contract-level unified Events enum that aggregates events from all components.
+///
+/// This enum allows decoding any event from the contract using the component index
+/// to disambiguate which component's event decoder to use.
+///
+/// # Generated Code
+///
+/// ```ignore
+/// pub enum Events {
+///     Root(root::events::Events),
+///     Holder(holder::events::Events),
+/// }
+///
+/// impl Events {
+///     pub fn decode(
+///         component_index: u32,
+///         event_name: &str,
+///         bytes: &[u8]
+///     ) -> Result<Self, EventDecodeError> {
+///         match component_index {
+///             0 => root::events::Events::decode(event_name, bytes).map(Self::Root),
+///             2 => holder::events::Events::decode(event_name, bytes).map(Self::Holder),
+///             _ => Err(EventDecodeError::UnknownComponent(component_index)),
+///         }
+///     }
+/// }
+/// ```
+fn build_enum_variant(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let variant_ident = format_ident!("{}", meta.submodule_ident.to_string().to_upper_camel_case());
+    let submodule_ident = &meta.submodule_ident;
+    quote! { #variant_ident(#submodule_ident::events::Events) }
+}
+
+fn build_decode_arm(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let role_index = meta.role_index;
+    let variant_ident = format_ident!("{}", meta.submodule_ident.to_string().to_upper_camel_case());
+    let submodule_ident = &meta.submodule_ident;
+    quote! {
+        #role_index => #submodule_ident::events::Events::decode(event_name, bytes)
+            .map(Self::#variant_ident)
+    }
+}
+
+fn build_component_index_arm(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let role_index = meta.role_index;
+    let variant_ident = format_ident!("{}", meta.submodule_ident.to_string().to_upper_camel_case());
+    quote! { Self::#variant_ident(_) => #role_index }
+}
+
+fn build_event_name_arm(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let variant_ident = format_ident!("{}", meta.submodule_ident.to_string().to_upper_camel_case());
+    quote! { Self::#variant_ident(e) => e.event_name() }
+}
+
+fn build_is_known_check(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let submodule_ident = &meta.submodule_ident;
+    quote! { #submodule_ident::events::Events::is_known_event(event_name) }
+}
+
+fn build_as_method(meta: &ProtocolModuleMeta) -> TokenStream2 {
+    let variant_ident = format_ident!("{}", meta.submodule_ident.to_string().to_upper_camel_case());
+    let method_ident = format_ident!("as_{}", meta.submodule_ident.to_string().to_snake_case());
+    let submodule_ident = &meta.submodule_ident;
+    let doc = format!("Returns the inner event if this is a `{variant_ident}` variant.");
+    quote! {
+        #[doc = #doc]
+        pub fn #method_ident(&self) -> Option<&#submodule_ident::events::Events> {
+            match self {
+                Self::#variant_ident(e) => Some(e),
+                _ => None,
+            }
+        }
+    }
+}
+
+pub(crate) fn generate_contract_event_enum(module_metadata: &[ProtocolModuleMeta]) -> TokenStream2 {
+    // Filter to only modules that have events
+    let modules_with_events: Vec<_> = module_metadata
+        .iter()
+        .filter(|meta| !meta.abi.events.is_empty())
+        .collect();
+
+    if modules_with_events.is_empty() {
+        return quote!();
+    }
+
+    let enum_variants: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_enum_variant(m))
+        .collect();
+    let decode_arms: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_decode_arm(m))
+        .collect();
+    let component_index_arms: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_component_index_arm(m))
+        .collect();
+    let event_name_arms: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_event_name_arm(m))
+        .collect();
+    let is_known_checks: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_is_known_check(m))
+        .collect();
+    let as_methods: Vec<TokenStream2> = modules_with_events
+        .iter()
+        .map(|m| build_as_method(m))
+        .collect();
+
+    // Calculate the maximum role index (component index) among modules with events
+    // This is the upper bound for component indices when brute-force decoding
+    let max_component_index = modules_with_events
+        .iter()
+        .map(|meta| meta.role_index)
+        .max()
+        .map(|idx| idx.saturating_add(1))
+        .unwrap_or(0);
+
+    quote! {
+        /// Unified event enum for all components in this contract.
+        ///
+        /// This enum aggregates all events from all components and provides
+        /// a single entry point for decoding events by component index and name.
+        ///
+        /// Use `Events::decode(component_index, event_name, bytes)` to decode an event
+        /// when you know the component index (from `BlockEventContext::component_index`).
+        #[derive(Debug, Clone, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
+        pub enum Events {
+            #(#enum_variants),*
+        }
+
+        impl Events {
+            /// Number of component types that can emit events in this contract.
+            ///
+            /// This is used by `EventParser` to limit the brute-force search when
+            /// the component index is unknown. The value is `max(role_index) + 1`.
+            pub const COMPONENT_COUNT: u32 = #max_component_index;
+
+            /// Decode an event from its component index, name, and serialized bytes.
+            ///
+            /// # Arguments
+            ///
+            /// * `component_index` - The component type index (0 = root, 1+ = other components)
+            /// * `event_name` - The name of the event
+            /// * `bytes` - The Borsh-serialized event data
+            ///
+            /// # Returns
+            ///
+            /// The decoded event variant, or an error if decoding fails.
+            ///
+            /// # Errors
+            ///
+            /// * `EventDecodeError::UnknownComponent` - The component index is not recognized
+            /// * `EventDecodeError::UnknownEvent` - The event name is not recognized
+            /// * `EventDecodeError::Deserialize` - Failed to deserialize the event bytes
+            pub fn decode(
+                component_index: u32,
+                event_name: &str,
+                bytes: &[u8],
+            ) -> ::std::result::Result<Self, ::client_sdk::events::EventDecodeError> {
+                match component_index {
+                    #(#decode_arms,)*
+                    _ => Err(::client_sdk::events::EventDecodeError::UnknownComponent(component_index))
+                }
+            }
+
+            /// Returns the component type index for this event.
+            pub fn component_index(&self) -> u32 {
+                match self {
+                    #(#component_index_arms),*
+                }
+            }
+
+            /// Returns the name of this event.
+            pub fn event_name(&self) -> &'static str {
+                match self {
+                    #(#event_name_arms),*
+                }
+            }
+
+            /// Check if a given event name is known to any component in this contract.
+            pub fn is_known_event(event_name: &str) -> bool {
+                #(#is_known_checks)||*
+            }
+
+            #(#as_methods)*
+        }
+
+        impl ::client_sdk::events::ContractEventDecoder for Events {
+            const COMPONENT_COUNT: u32 = Events::COMPONENT_COUNT;
+
+            fn decode(
+                component_index: u32,
+                event_name: &str,
+                bytes: &[u8],
+            ) -> ::std::result::Result<Self, ::client_sdk::events::EventDecodeError> {
+                Events::decode(component_index, event_name, bytes)
+            }
+
+            fn is_known_event(event_name: &str) -> bool {
+                Events::is_known_event(event_name)
+            }
+        }
+    }
 }
 
 pub(crate) fn is_runtime_only_method(method: &AbiMethod) -> bool {

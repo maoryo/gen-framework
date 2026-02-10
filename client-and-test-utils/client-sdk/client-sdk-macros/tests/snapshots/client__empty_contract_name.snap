@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod my_module {
     ///Generated from ABI file `tests/fixtures/empty_contract_name.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the ``::`default` module.
     pub struct Default<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,

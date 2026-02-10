@@ -344,6 +344,9 @@ version = "=0.5.8"
 [workspace.dependencies.toml]
 version = "=0.9.5"
 
+[workspace.dependencies.tracing]
+version = "=0.1.44"
+
 [workspace.dependencies.trybuild]
 version = "=1.0.114"
 

@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod collisions {
     ///Generated from ABI file `tests/fixtures/method_collisions.abi.json`.
+    /// Event types and enum for this component.
+    pub mod events {
+        use super::*;
+    }
     ///Typed client for the `method_collisions`::`` module.
     pub struct MethodCollisions<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
