@@ -9,9 +9,10 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
 
 ## Set up GitHub CLI and download tools
 
-1. Install **gh** if you have not already (`brew install gh`), then log in and configure Git:
+1. Install **gh** if you have not already, then log in and configure Git:
 
    ```bash
+   brew install gh
    gh auth login
    gh auth setup-git
    ```
@@ -33,7 +34,7 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
 
 ## Toolchain (Rust target and RISC-V tools)
 
-**cargo-genie** can check and install the rest of the toolchain (RISC-V target, linker, objcopy) for you. From this repository root, run:
+**cargo-genie** can check and install the rest of the toolchain (RISC-V target, linker, objcopy) for you. Run:
 
 ```bash
 cargo genie install-env
@@ -43,7 +44,7 @@ Use `cargo genie install-env --install` to install missing dependencies non-inte
 
 ## Initialize a new contract
 
-From this repository root, run:
+Run:
 
 ```bash
 cargo genie init-contract --gen-framework-path https://github.com/gen-bc/eyal-gen-framework
