@@ -28,7 +28,6 @@ pub use std::collections::{BTreeMap, BTreeSet, VecDeque};
 // Builtin component types (used by EntityManager and other builtin component clients)
 // These are implementation types that need to be accessible for generated clients
 pub use ecalls::types::NewComponent;
-pub use vm_primitives::gvm::GvmGetEntityInfo;
 
 // Types from gen-types
 pub use gen_types::Result as GenieResult;

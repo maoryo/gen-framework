@@ -381,7 +381,6 @@ pub const ENTITY_MANAGER_PUSH_FUNC: &str = "push";
 pub const ENTITY_MANAGER_DEPLOY_FUNC: &str = "deploy";
 pub const ENTITY_MANAGER_INSTALL_FUNC: &str = "install";
 pub const ENTITY_MANAGER_CREATE_ENTITY_FUNC: &str = "create_entity";
-pub const ENTITY_MANAGER_GET_ENTITY_INFO_FUNC: &str = "get_entity_info";
 pub const ENTITY_MANAGER_GET_INSTALLED_COMPONENT_FUNC: &str = "get_installed_component";
 pub const ENTITY_MANAGER_SET_DEFAULT_ROUTE_FUNC: &str = "set_default_route";
 pub const ENTITY_MANAGER_GET_DEFAULT_ROUTE_FUNC: &str = "get_default_route";

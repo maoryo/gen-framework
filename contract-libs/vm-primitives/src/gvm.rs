@@ -1182,13 +1182,6 @@ impl<S: Signer> HashDigest for GvmOrigin<S> {
 
 pub type DefaultGvmOrigin = GvmOrigin<EntityIdSigner>;
 
-/// Response payload returned by the entity manager `get_entity_info` entry point.
-#[derive(Debug, Clone, BorshSerialize, BorshDeserialize)]
-pub struct GvmGetEntityInfo {
-    pub components: Vec<GvmComponentId>,
-    pub owner: DefaultGvmOrigin,
-}
-
 /// Status of a component installation.
 ///
 /// Tracks whether a component is still being installed or is ready for use.

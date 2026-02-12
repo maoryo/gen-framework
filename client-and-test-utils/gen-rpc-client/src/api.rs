@@ -1,12 +1,12 @@
 use crate::types::{
     ActivationId, ActivationInfo, Amount, Base64Bytes, BlockIndex, ClosedBlock, ComponentId,
-    EntityId, EntityInfo, GvmComponentId, StorageKey, TransactionId, TransactionInfo, ViewResult,
+    EntityId, GvmComponentId, StorageKey, TransactionId, TransactionInfo, ViewResult,
 };
 use jsonrpsee::core::RpcResult;
 use jsonrpsee::proc_macros::rpc;
 use rpc_types::{
     GetAbiByContractCodeIdResponse, GetAbiByContractIdResponse, GetComponentResponse,
-    GetContractResponse,
+    GetContractResponse, GetEntityResponse,
 };
 use vm_primitives::gvm::{GvmContract, GvmContractCodeId};
 
@@ -186,13 +186,17 @@ pub trait ValidatorRpcApi {
     /// - expanded_info: Flag used to request expanded info of the entity
     ///
     /// # Returns
-    /// - EntityInfo (Entity details including owner, balance, and components)
+    /// - GetEntityResponse (Entity details including owner and components)
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
     /// - Server error on underlying failures
     #[method(name = "get_entity")]
-    async fn get_entity(&self, entity_id: EntityId, expanded_info: bool) -> RpcResult<EntityInfo>;
+    async fn get_entity(
+        &self,
+        entity_id: EntityId,
+        expanded_info: bool,
+    ) -> RpcResult<GetEntityResponse>;
 
     /// Returns activation details by id.
     ///

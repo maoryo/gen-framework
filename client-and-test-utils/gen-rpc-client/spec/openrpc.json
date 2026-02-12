@@ -280,10 +280,10 @@
       ],
       "result": {
         "name": "result",
-        "summary": "EntityInfo",
-        "description": "Entity details including owner, balance, and components",
+        "summary": "GetEntityResponse",
+        "description": "Entity details including owner and components",
         "schema": {
-          "$ref": "#/components/schemas/EntityInfo"
+          "$ref": "#/components/schemas/GetEntityResponse"
         }
       }
     },
@@ -1735,27 +1735,6 @@
           }
         ]
       },
-      "EntityInfo": {
-        "description": "Entity metadata returned by the API.",
-        "type": "object",
-        "required": [
-          "components",
-          "owner"
-        ],
-        "properties": {
-          "components": {
-            "description": "Component ids attached to this entity.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "owner": {
-            "description": "Entity owner address (hex).",
-            "type": "string"
-          }
-        }
-      },
       "Event": {
         "description": "Domain-specific event emitted during activation execution.\n\n`payload` is the base64-encoded Borsh bytes of the *concrete* payload type for the event's `event_type`: - `Gvm` / `GvmKernel`: `borsh(GvmEventPayload)` - `Gss`: `borsh(GssCodeData)`\n\n# Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { \"Gvm\" | \"GvmKernel\" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } \"Gss\" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!(\"unsupported event_type {other}\"), } ```",
         "type": "object",
@@ -1931,6 +1910,31 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ContractDetails"
+              }
+            ]
+          }
+        }
+      },
+      "GetEntityResponse": {
+        "description": "Response payload returned by the GetEntity RPC.\n\nContains the entity owner and installed components.",
+        "type": "object",
+        "required": [
+          "components",
+          "owner"
+        ],
+        "properties": {
+          "components": {
+            "description": "Components installed on the entity.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GvmComponentId"
+            }
+          },
+          "owner": {
+            "description": "Owner of the entity.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GvmOrigin_for_EntityIdSigner"
               }
             ]
           }

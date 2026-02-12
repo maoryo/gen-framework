@@ -1142,25 +1142,6 @@
       "is_async": true
     },
     {
-      "name": "get_entity_info",
-      "access_modifier": "view",
-      "params": [],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "imported": {
-              "path": "genie::GvmGetEntityInfo",
-              "layout": {
-                "primitive": "u64"
-              }
-            }
-          }
-        }
-      ],
-      "is_async": true
-    },
-    {
       "name": "get_installed_component",
       "access_modifier": "view",
       "params": [
