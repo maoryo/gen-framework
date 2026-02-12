@@ -9,6 +9,7 @@ version = "0.1.0"
 
 [dependencies]
 gen-contract-metadata = { workspace = true, features = ["std"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 [lints]

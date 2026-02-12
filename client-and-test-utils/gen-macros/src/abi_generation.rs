@@ -118,6 +118,7 @@ use crate::attribute_names::{
     DEFAULT_ROLE_ABI_TYPE, DEPLOY, INSTALL, INSTALLATION_REQUEST, PRIVATE,
 };
 use crate::contract_macro::types::{FunctionInfo, StructField};
+pub(crate) use gen_contract_common::UnresolvedAbiType;
 use gen_contract_metadata::abi::GENIE_SELF_STORAGE_KEY;
 use gen_contract_metadata::abi::abi_v1::{
     AbiEnumDef, AbiImportedDef, AbiMethodValueType, AbiSelfStorageSchema, AbiStructDef,
@@ -220,6 +221,9 @@ pub(crate) struct TypeCollector<'a> {
     /// Self-reference types for components within this contract, keyed by PascalCase type name.
     /// Maps type name (e.g., "Holder") to component type index.
     self_ref_types: HashMap<String, u32>,
+    /// External types that could not be resolved at macro expansion time.
+    /// Populated by `handle_named_type` when a type falls through all local resolution paths.
+    unresolved_types: Vec<UnresolvedAbiType>,
 }
 
 impl<'a> TypeCollector<'a> {
@@ -230,7 +234,7 @@ impl<'a> TypeCollector<'a> {
         component_type_names: &'a HashSet<String>,
         contract_components_enum: Option<ComponentsEnumMetadata>,
         contract_ref_types: &[GeneratedContractRef],
-    ) -> Self {
+    ) -> Result<Self, Error> {
         // Build a map of simple type name -> contract ref for lookup
         // Keys are simple names like "Alpha" or "alpha::Root" (no source contract prefix)
         let contract_ref_map: HashMap<String, GeneratedContractRef> = contract_ref_types
@@ -238,11 +242,11 @@ impl<'a> TypeCollector<'a> {
             .map(|ref_info| (ref_info.type_name.clone(), ref_info.clone()))
             .collect();
 
-        Self {
+        Ok(Self {
             struct_map,
             enum_map,
             definitions: IndexMap::new(),
-            import_map: build_import_map(imports),
+            import_map: build_import_map(imports)?,
             discovered_structs: HashMap::new(),
             discovered_enums: HashMap::new(),
             discovered_type_aliases: HashMap::new(),
@@ -253,7 +257,8 @@ impl<'a> TypeCollector<'a> {
             system_installation_return_type: None,
             contract_ref_types: contract_ref_map,
             self_ref_types: HashMap::new(),
-        }
+            unresolved_types: Vec::new(),
+        })
     }
 
     /// Set the self-reference types for components within this contract.
@@ -377,10 +382,14 @@ impl<'a> TypeCollector<'a> {
         }
     }
 
-    pub(crate) fn into_definitions(self) -> Vec<AbiTypeDefinition> {
+    pub(crate) fn into_definitions_and_unresolved(
+        self,
+    ) -> (Vec<AbiTypeDefinition>, Vec<UnresolvedAbiType>) {
         let mut defs: Vec<_> = self.definitions.into_iter().map(|(_, def)| def).collect();
         defs.sort_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
-        defs
+        let mut unresolved = self.unresolved_types;
+        unresolved.sort_by(|a, b| a.abi_name().cmp(b.abi_name()));
+        (defs, unresolved)
     }
 
     /// Resolve the provided `TypePath` by unwrapping collection wrappers, recording local struct
@@ -576,11 +585,10 @@ impl<'a> TypeCollector<'a> {
         }
 
         let resolved_path = self.resolve_type_path(type_path);
-        let mut shadowed_system_path = None;
 
         if let Ok(system_type) = ident.parse::<SystemType>() {
             let system_path = system_type.path();
-            let layout = system_type.layout().ok_or_else(|| {
+            let layout = system_type.expanded_layout().ok_or_else(|| {
                 Error::new(
                     span,
                     format!("System type '{ident}' is generic and has no ABI layout"),
@@ -594,7 +602,6 @@ impl<'a> TypeCollector<'a> {
                 self.register_imported_type(system_type, layout, span)?;
                 return Ok(AbiValueType::named(system_type.name()));
             }
-            shadowed_system_path = Some(system_path);
         }
 
         if self.component_type_names.contains(ident) {
@@ -611,17 +618,56 @@ impl<'a> TypeCollector<'a> {
             return Ok(AbiValueType::named(ident));
         }
 
-        let mut message = format!(
-            "Type definition not found for '{ident}'. Define the struct in the same module or pick a type from the system allow list of system types."
-        );
-
-        if let Some(system_path) = shadowed_system_path {
-            message.push_str(&format!(
-                " This name matches the system type '{system_path}'. Import it explicitly or use its fully qualified path to reference the system type."
-            ));
+        // Type not found locally. This may be an external type imported from another
+        // crate (e.g., a provider-declared contract reference type). Emit a Named
+        // placeholder and record the full import path so cargo-genie can resolve it
+        // post-build via DescribeAbi on the host.
+        //
+        // Two discovery paths:
+        //   1. The bare name is in import_map (from a `use` statement) — ABI name
+        //      is the simple ident (e.g., "Alpha").
+        //   2. The type was referenced via a fully qualified path (e.g.,
+        //      `alpha::Root`) — ABI name uses the source-level qualified path
+        //      (e.g., "alpha::Root") so that `alpha::Root` and
+        //      `implementation::Root` don't collide.
+        if let Some(entry) = self.import_map.get(ident) {
+            let candidate = UnresolvedAbiType::new(ident.to_string(), entry.segments.clone());
+            if !self.unresolved_types.contains(&candidate) {
+                self.unresolved_types.push(candidate);
+            }
+            return Ok(AbiValueType::named(ident));
         }
 
-        Err(Error::new(span, message))
+        if type_path.path.segments.len() >= 2 {
+            // Fully qualified path like `alpha::Root` or `token_mock::component_refs::Alpha`.
+            // Expand the first segment via import_map so the resolver gets the absolute path.
+            // Use the source-level path as the ABI name to prevent collisions between
+            // paths sharing the same final segment (e.g., alpha::Root vs implementation::Root).
+            let first_seg = type_path.path.segments.first().map(|s| s.ident.to_string());
+            if let Some(entry) = first_seg
+                .as_deref()
+                .and_then(|name| self.import_map.get(name))
+            {
+                let qualified_name: String = type_path
+                    .path
+                    .segments
+                    .iter()
+                    .map(|seg| seg.ident.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::");
+                let mut segments = entry.segments.clone();
+                for seg in type_path.path.segments.iter().skip(1) {
+                    segments.push(seg.ident.to_string());
+                }
+                let candidate = UnresolvedAbiType::new(qualified_name.clone(), segments);
+                if !self.unresolved_types.contains(&candidate) {
+                    self.unresolved_types.push(candidate);
+                }
+                return Ok(AbiValueType::named(qualified_name));
+            }
+        }
+
+        Ok(AbiValueType::named(ident))
     }
 
     fn collect_struct_definition(
@@ -870,7 +916,7 @@ impl<'a> TypeCollector<'a> {
         }
 
         let gvm_component = SystemType::GvmComponentId;
-        let gvm_layout = gvm_component.layout().ok_or_else(|| {
+        let gvm_layout = gvm_component.expanded_layout().ok_or_else(|| {
             Error::new(
                 span,
                 "GvmComponentId must expose an ABI layout in the system type list",
@@ -1555,23 +1601,23 @@ fn find_type_alias_in_items(items: &[Item], ident: &str) -> Option<ItemType> {
     None
 }
 
-fn build_import_map(imports: &[ItemUse]) -> HashMap<String, ImportEntry> {
+fn build_import_map(imports: &[ItemUse]) -> Result<HashMap<String, ImportEntry>, Error> {
     let mut map = HashMap::new();
     for item in imports {
-        collect_use_tree(&item.tree, Vec::new(), &mut map);
+        collect_use_tree(&item.tree, Vec::new(), &mut map)?;
     }
-    map
+    Ok(map)
 }
 
 fn collect_use_tree(
     tree: &UseTree,
     mut prefix: Vec<String>,
     map: &mut HashMap<String, ImportEntry>,
-) {
+) -> Result<(), Error> {
     match tree {
         UseTree::Path(path) => {
             prefix.push(path.ident.to_string());
-            collect_use_tree(&path.tree, prefix, map);
+            collect_use_tree(&path.tree, prefix, map)?;
         }
         UseTree::Name(name) => {
             let mut segments = prefix.clone();
@@ -1598,13 +1644,23 @@ fn collect_use_tree(
         }
         UseTree::Group(group) => {
             for item in &group.items {
-                collect_use_tree(item, prefix.clone(), map);
+                collect_use_tree(item, prefix.clone(), map)?;
             }
         }
-        UseTree::Glob(_) => {
-            // Unsupported - glob imports are ignored for ABI discovery.
+        UseTree::Glob(glob) => {
+            let base = prefix.join("::");
+            return Err(Error::new(
+                glob.span(),
+                format!(
+                    "Wildcard imports (`use {base}::*`) are not supported in contract \
+                     component modules. The ABI generator needs explicit type names to \
+                     resolve external types. Use explicit imports instead, e.g.:\n  \
+                     use {base}::{{TypeA, TypeB}};"
+                ),
+            ));
         }
     }
+    Ok(())
 }
 
 /// Get the single type argument from a path segment, e.g. Vec<T> or Option<T> -> T
@@ -1748,6 +1804,8 @@ pub(crate) struct AbiGenerationOutput {
     pub events: Vec<AbiTypeDefinition>,
     /// Storage schema for this component. None for unit structs (no fields).
     pub storage: Option<AbiSelfStorageSchema>,
+    /// External types that need post-build resolution via DescribeAbi.
+    pub unresolved_types: Vec<UnresolvedAbiType>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1801,7 +1859,7 @@ pub(crate) fn generate_module_abi(
         type_metadata.component_type_names,
         type_metadata.contract_components_enum,
         type_metadata.contract_ref_types,
-    );
+    )?;
     collector.set_local_type_alias_definitions(type_metadata.type_alias_definitions);
     collector.set_self_ref_types(type_metadata.self_ref_types.clone());
 
@@ -1898,16 +1956,18 @@ pub(crate) fn generate_module_abi(
         // only contains event types that the module explicitly imports.
     }
 
+    // Sort events by name for deterministic ABI output
+    events.sort_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
+
     // Generate storage schema from component struct fields.
-    // This must be done before collector.into_definitions() consumes the collector.
+    // This must be done before collector.into_definitions_and_unresolved() consumes the collector.
     let storage = generate_storage_schema(
         type_metadata.struct_name,
         type_metadata.struct_fields,
         &mut collector,
     )?;
 
-    let types = collector.into_definitions();
-    validate_no_undefined_named_types(&methods, &types, &errors, &events, storage.as_ref())?;
+    let (types, unresolved_types) = collector.into_definitions_and_unresolved();
 
     Ok(AbiGenerationOutput {
         methods,
@@ -1915,6 +1975,7 @@ pub(crate) fn generate_module_abi(
         errors,
         events,
         storage,
+        unresolved_types,
     })
 }
 
@@ -1946,174 +2007,6 @@ fn generate_storage_schema(
         GENIE_SELF_STORAGE_KEY,
         abi_fields,
     )))
-}
-
-/// Validate that the generated ABI is **self-contained**.
-///
-/// ## Why this is needed
-///
-/// The JSON ABI emitted by `gen-macros` is consumed by tooling and client SDKs that expect all
-/// user-defined named types referenced by method signatures to be present in the ABI `types`
-/// (and `errors`) tables. If a method references a named type that is not defined in the ABI,
-/// downstream consumers either fail at generation-time or silently mis-handle the type.
-///
-/// This can happen when a type is referenced indirectly (e.g., nested inside a struct field or
-/// enum variant) or when type resolution partially succeeds and leaves a named reference behind.
-///
-/// ## What this checks
-///
-/// - Collect all **defined** type names from `types` and `errors`.
-/// - Collect all **referenced** named types from:
-///   - method parameter and return types
-///   - the bodies of all ABI type definitions (struct fields, enum variant fields, tuples, etc.)
-///   - storage field types
-/// - Fail if any referenced name is missing from the defined set.
-///
-/// Notes:
-/// - Method parameters are allowed to mention `Result<T, E>` / `CallbackResult<T, E>` wrappers.
-///   Those wrapper type names themselves are *not* required to be present in `types`; only their
-///   inner `T` / `E` types must be resolvable and included.
-fn validate_no_undefined_named_types(
-    methods: &[AbiMethod],
-    types: &[AbiTypeDefinition],
-    errors: &[AbiTypeDefinition],
-    events: &[AbiTypeDefinition],
-    storage: Option<&AbiSelfStorageSchema>,
-) -> Result<(), Error> {
-    // This is a final "safety net" validation step: by the time we serialize the ABI, every named
-    // type that appears anywhere in the methods/types/errors/events graphs must be present in this
-    // module's ABI tables (with the exception of Result/CallbackResult wrappers in method parameter types).
-    let mut defined = HashSet::<String>::new();
-    // "Defined" is everything this module's ABI explicitly emits under `types`, `errors`, and `events`.
-    for def in types {
-        defined.insert(def.name.to_string());
-    }
-    for def in errors {
-        defined.insert(def.name.to_string());
-    }
-    for def in events {
-        defined.insert(def.name.to_string());
-    }
-
-    let mut referenced = HashSet::<String>::new();
-    // "Referenced" is every named type reachable from method signatures and type definition bodies.
-    for method in methods {
-        for param in &method.params {
-            collect_named_from_method_type(&param.r#type, &mut referenced);
-        }
-        for ret in &method.returns {
-            collect_named_from_method_type(&ret.r#type, &mut referenced);
-        }
-    }
-    // Also traverse the type graph itself so we catch nested references (e.g., struct field types).
-    for def in types {
-        collect_named_from_value_type(&def.def, &mut referenced);
-    }
-    for def in errors {
-        collect_named_from_value_type(&def.def, &mut referenced);
-    }
-    for def in events {
-        collect_named_from_value_type(&def.def, &mut referenced);
-    }
-    // Also traverse storage field types if present.
-    if let Some(storage_schema) = storage {
-        for field in &storage_schema.fields {
-            collect_named_from_value_type(&field.r#type, &mut referenced);
-        }
-    }
-
-    let mut missing: Vec<String> = referenced
-        .into_iter()
-        .filter(|name| !defined.contains(name))
-        .collect();
-    missing.sort();
-
-    if missing.is_empty() {
-        return Ok(());
-    }
-
-    // A sorted list makes the error deterministic across builds and easier to diff in CI logs.
-    Err(Error::new(
-        Span::call_site(),
-        format!(
-            "ABI generation produced references to named types that are not defined in this module ABI: {}",
-            missing.join(", ")
-        ),
-    ))
-}
-
-fn collect_named_from_method_type(ty: &AbiMethodValueType, out: &mut HashSet<String>) {
-    ty.for_each_recursive(&mut |node| collect_named_from_method_node(node, out));
-}
-
-fn collect_named_from_method_node(node: &AbiMethodValueType, out: &mut HashSet<String>) {
-    if let AbiMethodValueType::Named(name) = node {
-        // `Result<T, E>` and `CallbackResult<T, E>` are allowed as method parameters.
-        // We do not require these wrapper types themselves to be present in the ABI `types` table
-        // (only their inner `T` / `E` types must be resolvable and collected).
-        if !is_result_or_callback_result_wrapper_type_name(name) {
-            out.insert(name.to_string());
-        }
-    }
-}
-
-/// Returns `true` if `name` is a `Result<T, E>` or `CallbackResult<T, E>` wrapper type name.
-///
-/// `TypeCollector::resolve_result_type` formats the whole type using `type_to_string`.
-/// That string can be either unqualified (`Result<...>`) or fully-qualified (`genie::Result<...>`).
-///
-/// We intentionally only treat `Result` / `CallbackResult` as wrappers when they appear as a
-/// path segment immediately followed by generic args. This avoids false positives such as
-/// `MyResult<...>` or `ResultFoo<...>`.
-fn is_result_or_callback_result_wrapper_type_name(name: &str) -> bool {
-    name.starts_with("Result<")
-        || name.starts_with("CallbackResult<")
-        || name.contains("::Result<")
-        || name.contains("::CallbackResult<")
-}
-
-fn collect_named_from_value_type(ty: &AbiValueType, out: &mut HashSet<String>) {
-    match ty {
-        AbiValueType::Named(name) => {
-            out.insert(name.to_string());
-        }
-        AbiValueType::Vector(inner) => collect_named_from_value_type(inner.as_ref(), out),
-        AbiValueType::Option(inner) => collect_named_from_value_type(inner.as_ref(), out),
-        AbiValueType::Array { inner, .. } => collect_named_from_value_type(inner.as_ref(), out),
-        AbiValueType::Tuple(items) => {
-            for item in items {
-                collect_named_from_value_type(item, out);
-            }
-        }
-        AbiValueType::Struct(def) => {
-            for field in &def.fields {
-                collect_named_from_value_type(&field.r#type, out);
-            }
-        }
-        AbiValueType::Enum(def) => {
-            for variant in &def.variants {
-                match &variant.fields {
-                    Some(AbiVariantFields::Named(fields)) => {
-                        for field in fields {
-                            collect_named_from_value_type(&field.r#type, out);
-                        }
-                    }
-                    Some(AbiVariantFields::Tuple(items)) => {
-                        for item in items {
-                            collect_named_from_value_type(item, out);
-                        }
-                    }
-                    None => {}
-                }
-            }
-        }
-        AbiValueType::Map { key, value } => {
-            collect_named_from_value_type(key.as_ref(), out);
-            collect_named_from_value_type(value.as_ref(), out);
-        }
-        AbiValueType::Set(inner) => collect_named_from_value_type(inner.as_ref(), out),
-        AbiValueType::Primitive(_) | AbiValueType::Imported(_) | AbiValueType::ContractRef(_) => {}
-    }
 }
 
 /// Create ABI method for installation_request entry point
@@ -2255,107 +2148,5 @@ pub(crate) fn extract_return_type(
                 Ok(vec![AbiParam::new("return", value_type)])
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod validate_no_undefined_named_types_tests {
-    use super::validate_no_undefined_named_types;
-    use gen_contract_metadata::abi::abi_v1::{
-        AbiMethod, AbiMethodValueType, AbiParam, AbiTypeDefinition, AbiValueType, PrimitiveType,
-    };
-    use gen_contract_metadata::access_modifiers::AccessModifier;
-
-    #[test]
-    fn validate_no_undefined_named_types_errors_when_method_references_missing_types() {
-        let method = AbiMethod::builder()
-            .name("do_thing".into())
-            .access_modifier(AccessModifier::Public)
-            .params(vec![
-                AbiParam::new("a", AbiMethodValueType::named("MissingB")),
-                AbiParam::new("b", AbiMethodValueType::named("MissingA")),
-            ])
-            .returns(vec![])
-            .is_async(false)
-            .build()
-            .expect("valid method");
-
-        let err = validate_no_undefined_named_types(&[method], &[], &[], &[], None)
-            .expect_err("should fail with missing named types");
-        let msg = err.to_string();
-        assert!(msg.contains("not defined in this module ABI"), "msg={msg}");
-        assert!(msg.contains("MissingA"), "msg={msg}");
-        assert!(msg.contains("MissingB"), "msg={msg}");
-    }
-
-    #[test]
-    fn validate_no_undefined_named_types_ok_when_all_named_types_are_defined() {
-        let method = AbiMethod::builder()
-            .name("do_thing".into())
-            .access_modifier(AccessModifier::Public)
-            .params(vec![
-                AbiParam::new("a", AbiMethodValueType::named("DefinedA")),
-                AbiParam::new("b", AbiMethodValueType::named("DefinedB")),
-            ])
-            .returns(vec![AbiParam::new(
-                "out",
-                AbiMethodValueType::named("DefinedB"),
-            )])
-            .is_async(false)
-            .build()
-            .expect("valid method");
-
-        let defined_a = AbiTypeDefinition::builder()
-            .name("DefinedA".into())
-            .docs(vec![])
-            .def(AbiValueType::primitive(PrimitiveType::U64))
-            .build();
-
-        let defined_b = AbiTypeDefinition::builder()
-            .name("DefinedB".into())
-            .docs(vec![])
-            .def(AbiValueType::tuple(vec![]))
-            .build();
-
-        validate_no_undefined_named_types(&[method], &[defined_a, defined_b], &[], &[], None)
-            .expect("all named types should be defined");
-    }
-
-    #[test]
-    fn validate_no_undefined_named_types_ignores_fully_qualified_result_wrappers() {
-        let method = AbiMethod::builder()
-            .name("callback".into())
-            .access_modifier(AccessModifier::Public)
-            .params(vec![
-                AbiParam::new(
-                    "a",
-                    AbiMethodValueType::named("genie::Result<DefinedA, DefinedB>"),
-                ),
-                AbiParam::new(
-                    "b",
-                    AbiMethodValueType::named(
-                        "genie::callbacks::CallbackResult<DefinedA, DefinedB>",
-                    ),
-                ),
-            ])
-            .returns(vec![])
-            .is_async(false)
-            .build()
-            .expect("valid method");
-
-        let defined_a = AbiTypeDefinition::builder()
-            .name("DefinedA".into())
-            .docs(vec![])
-            .def(AbiValueType::primitive(PrimitiveType::U64))
-            .build();
-
-        let defined_b = AbiTypeDefinition::builder()
-            .name("DefinedB".into())
-            .docs(vec![])
-            .def(AbiValueType::tuple(vec![]))
-            .build();
-
-        validate_no_undefined_named_types(&[method], &[defined_a, defined_b], &[], &[], None)
-            .expect("Result/CallbackResult wrappers should not be treated as missing named types");
     }
 }

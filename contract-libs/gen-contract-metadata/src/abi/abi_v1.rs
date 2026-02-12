@@ -34,7 +34,7 @@ macro_rules! define_abi_newtype {
                 $(
                     $(#[$meta])*
                     #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
-                    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
+                    #[derive(Debug, Clone, PartialOrd, Ord, Serialize, Deserialize, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
                     pub struct $name(String);
 
                     impl From<String> for $name {
@@ -683,6 +683,196 @@ impl AbiValueType {
     pub fn set(inner: AbiValueType) -> Self {
         Self::Set(Box::new(inner))
     }
+
+    /// Recursively visit this type and all nested types, calling the visitor for each.
+    ///
+    /// The visitor is called with each `AbiValueType` node in depth-first order.
+    /// This enables reusing traversal logic across different consumers.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let mut named_types = HashSet::new();
+    /// value_type.for_each_recursive(&mut |ty| {
+    ///     if let AbiValueType::Named(name) = ty {
+    ///         named_types.insert(name.to_string());
+    ///     }
+    /// });
+    /// ```
+    pub fn for_each_recursive<F>(&self, visitor: &mut F)
+    where
+        F: FnMut(&Self),
+    {
+        visitor(self);
+        match self {
+            Self::Vector(inner) | Self::Option(inner) | Self::Set(inner) => {
+                inner.for_each_recursive(visitor);
+            }
+            Self::Array { inner, .. } => {
+                inner.for_each_recursive(visitor);
+            }
+            Self::Tuple(elements) => {
+                for elem in elements {
+                    elem.for_each_recursive(visitor);
+                }
+            }
+            Self::Map { key, value } => {
+                key.for_each_recursive(visitor);
+                value.for_each_recursive(visitor);
+            }
+            Self::Struct(def) => {
+                for field in &def.fields {
+                    field.r#type.for_each_recursive(visitor);
+                }
+            }
+            Self::Enum(def) => {
+                for variant in &def.variants {
+                    match &variant.fields {
+                        Some(AbiVariantFields::Named(fields)) => {
+                            for f in fields {
+                                f.r#type.for_each_recursive(visitor);
+                            }
+                        }
+                        Some(AbiVariantFields::Tuple(items)) => {
+                            for item in items {
+                                item.for_each_recursive(visitor);
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            }
+            Self::Primitive(_) | Self::Named(_) | Self::Imported(_) | Self::ContractRef(_) => {}
+        }
+    }
+
+    /// Recursively resolve all `Named(...)` references by looking up their definitions
+    /// and inlining the structural layout. References not found in `definitions` are
+    /// left as `Named(...)`.
+    ///
+    /// This produces a fully-expanded layout where every type is described down to
+    /// primitives, suitable for self-contained ABI descriptions.
+    ///
+    /// # Arguments
+    ///
+    /// * `definitions` - Slice of type definitions to resolve `Named` references against.
+    ///
+    /// # Returns
+    ///
+    /// A new `AbiValueType` with all resolvable `Named` references replaced by their
+    /// full structural layout.
+    #[cfg(feature = "std")]
+    pub fn resolve_named_types(self, definitions: &[AbiTypeDefinition]) -> Self {
+        let mut visited = std::collections::HashSet::new();
+        self.resolve_named_types_inner(definitions, &mut visited)
+    }
+
+    #[cfg(feature = "std")]
+    fn resolve_named_types_inner(
+        self,
+        definitions: &[AbiTypeDefinition],
+        visited: &mut std::collections::HashSet<String>,
+    ) -> Self {
+        match self {
+            Self::Named(ref name) => {
+                if visited.contains(name.as_ref()) {
+                    return self;
+                }
+                if let Some(def) = definitions.iter().find(|d| d.name == *name) {
+                    visited.insert(name.to_string());
+                    let resolved = def
+                        .def
+                        .clone()
+                        .resolve_named_types_inner(definitions, visited);
+                    visited.remove(name.as_ref());
+                    resolved
+                } else {
+                    self
+                }
+            }
+            Self::Vector(inner) => Self::Vector(Box::new(
+                inner.resolve_named_types_inner(definitions, visited),
+            )),
+            Self::Option(inner) => Self::Option(Box::new(
+                inner.resolve_named_types_inner(definitions, visited),
+            )),
+            Self::Set(inner) => Self::Set(Box::new(
+                inner.resolve_named_types_inner(definitions, visited),
+            )),
+            Self::Array { inner, length } => Self::Array {
+                inner: Box::new(inner.resolve_named_types_inner(definitions, visited)),
+                length,
+            },
+            Self::Tuple(elements) => Self::Tuple(
+                elements
+                    .into_iter()
+                    .map(|e| e.resolve_named_types_inner(definitions, visited))
+                    .collect(),
+            ),
+            Self::Map { key, value } => Self::Map {
+                key: Box::new(key.resolve_named_types_inner(definitions, visited)),
+                value: Box::new(value.resolve_named_types_inner(definitions, visited)),
+            },
+            Self::Struct(s) => {
+                let fields = s
+                    .fields
+                    .into_iter()
+                    .map(|f| resolve_struct_field(f, definitions, visited))
+                    .collect();
+                Self::Struct(AbiStructDef::new(fields))
+            }
+            Self::Enum(e) => {
+                let variants = e
+                    .variants
+                    .into_iter()
+                    .map(|v| resolve_enum_variant(v, definitions, visited))
+                    .collect();
+                Self::Enum(AbiEnumDef { variants })
+            }
+            Self::Primitive(_) | Self::Imported(_) | Self::ContractRef(_) => self,
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+fn resolve_struct_field(
+    f: AbiStructField,
+    definitions: &[AbiTypeDefinition],
+    visited: &mut std::collections::HashSet<String>,
+) -> AbiStructField {
+    AbiStructField::new(
+        f.name,
+        f.r#type.resolve_named_types_inner(definitions, visited),
+        f.docs,
+    )
+}
+
+#[cfg(feature = "std")]
+fn resolve_enum_variant(
+    v: AbiVariant,
+    definitions: &[AbiTypeDefinition],
+    visited: &mut std::collections::HashSet<String>,
+) -> AbiVariant {
+    let fields = v.fields.map(|fields| match fields {
+        AbiVariantFields::Tuple(types) => AbiVariantFields::Tuple(
+            types
+                .into_iter()
+                .map(|t| t.resolve_named_types_inner(definitions, visited))
+                .collect(),
+        ),
+        AbiVariantFields::Named(named_fields) => AbiVariantFields::Named(
+            named_fields
+                .into_iter()
+                .map(|f| resolve_struct_field(f, definitions, visited))
+                .collect(),
+        ),
+    });
+
+    AbiVariant {
+        name: v.name,
+        fields,
+        docs: v.docs,
+    }
 }
 
 /// Definition of all user-defined or imported types referenced by ABI methods
@@ -706,6 +896,48 @@ pub struct AbiTypeDefinition {
     pub docs: Vec<String>,
     /// The concrete representation for the type
     pub def: AbiValueType,
+}
+
+/// Combined type reference and definition returned by [`DescribeAbi::describe`].
+///
+/// This struct merges what were previously two separate trait methods:
+/// - `reference`: How the type appears when referenced (e.g., `Named("Foo")` for user types)
+/// - `definition`: The full structural layout for the ABI types table (structs/enums only)
+///
+/// Primitives and collections have `definition = None` since they're described inline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbiTypeInfo {
+    /// The type reference — how this type appears when used as a field, parameter, or return type.
+    pub reference: AbiValueType,
+    /// The type definition — the full layout for user-defined types (structs/enums).
+    /// `None` for primitives, collections, and tuples.
+    pub definition: Option<AbiTypeDefinition>,
+}
+
+impl AbiTypeInfo {
+    /// Creates a new `AbiTypeInfo` with both reference and definition.
+    pub fn new(reference: AbiValueType, definition: Option<AbiTypeDefinition>) -> Self {
+        Self {
+            reference,
+            definition,
+        }
+    }
+
+    /// Creates an `AbiTypeInfo` for a primitive or collection (no definition).
+    pub fn reference_only(reference: AbiValueType) -> Self {
+        Self {
+            reference,
+            definition: None,
+        }
+    }
+
+    /// Creates an `AbiTypeInfo` for a named type with its definition.
+    pub fn named_with_def(definition: AbiTypeDefinition) -> Self {
+        Self {
+            reference: AbiValueType::named(definition.name.clone()),
+            definition: Some(definition),
+        }
+    }
 }
 
 /// Named struct definition.

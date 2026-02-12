@@ -37,6 +37,7 @@
 //! Entity IDs can optionally include the `0x` prefix.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::{env, fs};
 
@@ -385,6 +386,113 @@ pub(crate) fn read_contract_refs_metadata() -> Option<ContractRefsMetadata> {
         .clone();
 
     refs_section.try_into().ok()
+}
+
+// =============================================================================
+// Provider component auto-discovery
+// =============================================================================
+
+/// Module entry from a provider's `modules.json` artifact.
+#[derive(Debug, Deserialize)]
+struct ModulesJsonModule {
+    name: String,
+    component_type_index: u32,
+}
+
+/// Top-level structure of a provider's `modules.json` artifact.
+#[derive(Debug, Deserialize)]
+struct ModulesJson {
+    modules: Vec<ModulesJsonModule>,
+}
+
+/// Resolve the filesystem path of a dependency crate.
+///
+/// Reads the consumer's Cargo.toml and looks up the named dependency's `path` field.
+/// Only path dependencies are supported (not registry or git dependencies).
+///
+/// # Arguments
+///
+/// * `crate_name` - The dependency name in kebab-case (e.g., "token-mock").
+///
+/// # Returns
+///
+/// The resolved absolute path to the dependency's directory, or `None` if:
+/// - The dependency doesn't exist
+/// - The dependency is not a path dependency
+/// - The path cannot be resolved
+pub(crate) fn resolve_dependency_path(crate_name: &str) -> Option<PathBuf> {
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").ok()?;
+    let cargo_toml_path = format!("{manifest_dir}/Cargo.toml");
+    let cargo_toml_content = fs::read_to_string(&cargo_toml_path).ok()?;
+
+    let manifest: toml::Value = toml::from_str(&cargo_toml_content).ok()?;
+    let deps = manifest.get("dependencies")?;
+
+    let dep_entry = deps.get(crate_name)?;
+
+    // Extract the `path` field from the dependency
+    let dep_path_str = match dep_entry {
+        toml::Value::Table(table) => table.get("path")?.as_str()?,
+        toml::Value::String(_) => return None, // Version-only dependency, no path
+        _ => return None,
+    };
+
+    // Resolve relative to the consumer's manifest directory
+    let base = Path::new(&manifest_dir);
+    let resolved = base.join(dep_path_str).canonicalize().ok()?;
+
+    Some(resolved)
+}
+
+/// Discover provider components from a provider's `modules.json` artifact.
+///
+/// Searches for `artifacts/*_modules.json` in the provider's directory,
+/// parses the first match, and returns the component list.
+///
+/// # Arguments
+///
+/// * `provider_path` - Absolute path to the provider crate's root directory.
+///
+/// # Returns
+///
+/// A list of parsed component types, or `None` if:
+/// - The artifacts directory doesn't exist
+/// - No modules.json file is found
+/// - The file cannot be parsed
+pub(crate) fn discover_provider_components(
+    provider_path: &Path,
+) -> Option<Vec<ParsedComponentType>> {
+    let artifacts_dir = provider_path.join("artifacts");
+    if !artifacts_dir.is_dir() {
+        return None;
+    }
+
+    // Find the *_modules.json file
+    // Proc macros run synchronously at compile time with no async runtime available.
+    #[expect(clippy::disallowed_methods)]
+    let entries = fs::read_dir(&artifacts_dir).ok()?;
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+        if name.ends_with("_modules.json") {
+            let content = fs::read_to_string(entry.path()).ok()?;
+            let modules_json: ModulesJson = serde_json::from_str(&content).ok()?;
+
+            let mut components: Vec<ParsedComponentType> = modules_json
+                .modules
+                .into_iter()
+                .map(|m| ParsedComponentType {
+                    type_index: m.component_type_index,
+                    type_name: m.name,
+                })
+                .collect();
+            components.sort_by_key(|c| c.type_index);
+
+            return Some(components);
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]

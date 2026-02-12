@@ -21,3 +21,26 @@ genie_contract = []
 
 [lints]
 workspace = true
+
+# =============================================================================
+# COMPACT SYNTAX (compact address format, recommended):
+#   implementation = { code_id = "pusher_entity::push_index" }
+#   instances.name = { contract = "deployer_entity::component_index" }
+#
+# EXPLICIT SYNTAX (alternative):
+#   implementation = { pusher_entity = "0x1234...", push_index = 1 }
+#   instances.name = { deployer_entity = "0xabcd...", component_index = 1 }
+#
+# Both syntaxes are supported. All entity IDs can optionally include the 0x prefix.
+# =============================================================================
+
+[package.metadata.genie]
+# Implementation code_id: entity_0 (656e746974795f30 padded to 32 bytes) with push_index = 1.
+# This enables provider-side component_refs generation with code_id validation.
+implementation = { code_id = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
+
+# Named instances - known deployments of this contract.
+# Both alpha and beta are deployed by entity_0 with sequential component indices.
+[package.metadata.genie.instances]
+alpha = { contract = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
+beta = { contract = "656e746974795f30000000000000000000000000000000000000000000000000::2" }

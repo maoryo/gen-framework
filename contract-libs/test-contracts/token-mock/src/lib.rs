@@ -3,15 +3,21 @@
 //! # Token Mock Test Contract
 //!
 //! A simple mock token contract used as a reference target for testing the
-//! contract reference system.
+//! contract reference system (provider-declares-everything architecture).
 //!
-//! **Note:** Contract reference types (`Alpha`, `Beta`, `Implementation`) are NOT
-//! declared in this contract's Cargo.toml. Instead, **consumer contracts** (like
-//! `pool-consumer`) declare references to token-mock in their own manifests under
-//! `[package.metadata.genie.contract-refs.token-mock]`. The consumer's `#[contract]`
-//! macro then generates the validated wrapper types locally.
+//! All contract reference declarations live in this provider's `Cargo.toml`:
+//! - `[package.metadata.genie]` declares the implementation `code_id`
+//! - `[package.metadata.genie.instances]` declares named instances (alpha, beta)
 //!
-//! See `pool-consumer` for an example of how to declare and use contract references.
+//! The `#[contract]` macro generates a `component_refs` module containing:
+//! - `Implementation` - Validated implementation reference (code_id)
+//! - `Alpha`, `Beta` - Validated instance references (contract addresses)
+//! - `implementation::Root`, `implementation::Holder` - Implementation component types
+//! - `alpha::Root`, `alpha::Holder` - Alpha instance component types
+//! - `beta::Root`, `beta::Holder` - Beta instance component types (currently unused)
+//!
+//! Consumer contracts (like `contract-refs`) import everything from
+//! `token_mock::token_mock::component_refs` and have zero metadata of their own.
 extern crate alloc;
 use genie::contract;
 

@@ -26,7 +26,7 @@ use syn::{Ident, Result, parse_str};
 
 /// The expected path prefix for imported system types.
 /// Only types from the `genie` crate are supported.
-pub(crate) const IMPORTED_TYPE_PATH_PREFIX: &str = "genie::";
+pub const IMPORTED_TYPE_PATH_PREFIX: &str = "genie::";
 
 // =============================================================================
 // Contract Reference Types
@@ -37,7 +37,7 @@ pub(crate) const IMPORTED_TYPE_PATH_PREFIX: &str = "genie::";
 /// Contract references are grouped by source contract name, with each group
 /// containing the individual reference types (instances and implementations).
 #[derive(Debug, Default)]
-pub(crate) struct ContractRefRegistry {
+pub struct ContractRefRegistry {
     /// Map from source contract name (e.g., "token-mock") to its reference types.
     /// Uses BTreeMap for deterministic iteration order in generated code.
     /// Inner map is keyed by type_name for O(log n) duplicate checks and lookups.
@@ -53,7 +53,7 @@ impl ContractRefRegistry {
     /// # Panics
     /// Panics if called with a SelfRef variant. SelfRefs should be registered with
     /// `SelfRefRegistry` instead.
-    pub(crate) fn register(&mut self, type_name: &str, def: &AbiContractRefDef) {
+    pub fn register(&mut self, type_name: &str, def: &AbiContractRefDef) {
         assert!(
             !def.is_self_ref(),
             "ContractRefRegistry::register called with SelfRef type `{type_name}`. \
@@ -67,7 +67,7 @@ impl ContractRefRegistry {
     }
 
     /// Get the source contract for a given type name.
-    pub(crate) fn source_contract_for(&self, type_name: &str) -> Option<&str> {
+    pub fn source_contract_for(&self, type_name: &str) -> Option<&str> {
         for (source, refs) in &self.refs_by_source {
             if refs.contains_key(type_name) {
                 return Some(source);
@@ -80,7 +80,7 @@ impl ContractRefRegistry {
     ///
     /// Returns a list of module token streams, one per source contract.
     /// BTreeMap ensures deterministic iteration order by type name.
-    pub(crate) fn generate_modules(&self) -> Vec<TokenStream2> {
+    pub fn generate_modules(&self) -> Vec<TokenStream2> {
         self.refs_by_source
             .iter()
             .map(|(source_contract, refs)| generate_contract_ref_module(source_contract, refs))
@@ -88,7 +88,7 @@ impl ContractRefRegistry {
     }
 
     /// Check if the registry is empty.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.refs_by_source.is_empty()
     }
 
@@ -98,7 +98,7 @@ impl ContractRefRegistry {
     /// Filters out reserved names (storage, events, errors) to prevent conflicts
     /// with generated modules. See [`crate::reserved_names::RESERVED_MODULE_NAMES`].
     /// These should be re-exported at the component level with `pub use super::{modules};`
-    pub(crate) fn source_module_idents(&self) -> Vec<Ident> {
+    pub fn source_module_idents(&self) -> Vec<Ident> {
         use crate::reserved_names::is_reserved_module_name;
 
         let mut seen = HashSet::new();
@@ -117,15 +117,16 @@ impl ContractRefRegistry {
     ///
     /// Generates paths like `token_mock::Alpha` or `token_mock::alpha::Holder`.
     ///
+    /// Registry type names are relative to the source contract (e.g., `Alpha`,
+    /// `alpha::Holder`). This method prefixes with the source contract module
+    /// to produce fully-qualified paths for `ContractRefTypeName::parse`.
+    ///
     /// For component-level code, requires `pub use super::token_mock;` re-export.
     /// For protocol-level code, the module is a direct sibling.
     ///
     /// Returns `None` if the type is not a contract reference.
-    pub(crate) fn resolve_contract_ref_type(
-        &self,
-        ty: &AbiMethodValueType,
-    ) -> Option<TokenStream2> {
-        // Contract refs in method parameters are always Named references (e.g., "token_mock::Alpha").
+    pub fn resolve_contract_ref_type(&self, ty: &AbiMethodValueType) -> Option<TokenStream2> {
+        // Contract refs in method parameters are always Named references (e.g., "Alpha").
         // The ABI generator registers them as named types in the types section.
         let AbiMethodValueType::Named(name) = ty else {
             return None;
@@ -133,9 +134,16 @@ impl ContractRefRegistry {
 
         let name_str = name.as_ref();
         // Only process if registered as a contract ref type
-        self.source_contract_for(name_str)?;
-        // Parse the prefixed path and generate Rust tokens (no super:: needed with re-exports)
-        Some(contract_ref_path_to_tokens(name_str, false))
+        let source = self.source_contract_for(name_str)?;
+        // Prefix with source contract module to produce a fully-qualified path
+        // e.g., "Alpha" → "token_mock::Alpha", "alpha::Holder" → "token_mock::alpha::Holder"
+        let qualified = format!(
+            "{}{}{}",
+            source.to_snake_case(),
+            CONTRACT_REF_SEPARATOR,
+            name_str
+        );
+        Some(contract_ref_path_to_tokens(&qualified, false))
     }
 }
 
@@ -156,7 +164,7 @@ struct SelfRefData {
 /// Unlike contract refs (which validate against known addresses), self-refs validate
 /// that a component belongs to the same contract instance and has the correct type index.
 #[derive(Debug, Default)]
-pub(crate) struct SelfRefRegistry {
+pub struct SelfRefRegistry {
     /// Map from component name (PascalCase, e.g., "Root", "Holder") to its data.
     /// Uses BTreeMap for deterministic iteration order in generated code.
     refs: BTreeMap<String, SelfRefData>,
@@ -167,7 +175,7 @@ impl SelfRefRegistry {
     ///
     /// Only processes `SelfRef` variants; other variants are ignored.
     /// Duplicates are ignored (first registration wins).
-    pub(crate) fn register(&mut self, def: &AbiContractRefDef) {
+    pub fn register(&mut self, def: &AbiContractRefDef) {
         if let AbiContractRefDef::SelfRef {
             component_name,
             component_type_index,
@@ -184,7 +192,7 @@ impl SelfRefRegistry {
     /// Recursively collect self-ref types from an ABI method value type.
     ///
     /// This walks the type tree and registers any ContractRef::SelfRef types found.
-    pub(crate) fn collect_from_method_type(&mut self, ty: &AbiMethodValueType) {
+    pub fn collect_from_method_type(&mut self, ty: &AbiMethodValueType) {
         ty.for_each_recursive(&mut |node| self.register_if_self_ref(node));
     }
 
@@ -198,7 +206,7 @@ impl SelfRefRegistry {
     }
 
     /// Check if the registry is empty.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.refs.is_empty()
     }
 
@@ -207,7 +215,7 @@ impl SelfRefRegistry {
     /// Each wrapper type validates:
     /// 1. The component belongs to the specified contract instance
     /// 2. The component has the correct component type index
-    pub(crate) fn generate_module(&self) -> TokenStream2 {
+    pub fn generate_module(&self) -> TokenStream2 {
         if self.refs.is_empty() {
             return quote!();
         }
@@ -247,7 +255,7 @@ impl SelfRefRegistry {
     ///
     /// Returns `Some(tokens)` if the ABI type is a ContractRef::SelfRef, `None` otherwise.
     /// The generated path is `self_refs::TypeName`.
-    pub(crate) fn resolve_self_ref_type(&self, ty: &AbiMethodValueType) -> Option<TokenStream2> {
+    pub fn resolve_self_ref_type(&self, ty: &AbiMethodValueType) -> Option<TokenStream2> {
         let AbiMethodValueType::ContractRef(def) = ty else {
             return None;
         };
@@ -365,7 +373,7 @@ fn generate_self_ref_wrapper(type_name: &str, data: &SelfRefData) -> TokenStream
 
     quote! {
         #[doc = #struct_doc]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, ::borsh::BorshSerialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, ::borsh::BorshSerialize, ::serde::Serialize, ::serde::Deserialize)]
         pub struct #type_ident(::client_sdk::types::GvmComponentId);
 
         impl #type_ident {
@@ -501,7 +509,7 @@ impl<'a> ContractRefTypeName<'a> {
 /// Convert a contract ref ABI type name to Rust path tokens.
 ///
 /// Returns a `compile_error!` if the type name format is invalid.
-pub(crate) fn contract_ref_path_to_tokens(abi_type_name: &str, use_super: bool) -> TokenStream2 {
+pub fn contract_ref_path_to_tokens(abi_type_name: &str, use_super: bool) -> TokenStream2 {
     match ContractRefTypeName::parse(abi_type_name) {
         Ok(parsed) => parsed.to_tokens(use_super),
         Err(e) => e.to_compile_error(),
@@ -510,38 +518,46 @@ pub(crate) fn contract_ref_path_to_tokens(abi_type_name: &str, use_super: bool) 
 
 /// Generate a module containing contract reference wrapper types for a source contract.
 ///
+/// Registry type names are **relative** to the source contract:
+/// - 1 segment (`"Alpha"`) → top-level type in the module
+/// - 2 segments (`"alpha::Holder"`) → nested in a submodule (`pub mod alpha { ... }`)
+///
 /// Component-level refs (with `component_type_index`) are organized into nested submodules.
-/// For example, `token_mock::alpha::Root` is generated in `pub mod alpha { pub struct Root(...); }`.
+/// For example, `alpha::Root` is generated in `pub mod alpha { pub struct Root(...); }`.
 fn generate_contract_ref_module(
     source_contract: &str,
     refs: &BTreeMap<String, AbiContractRefDef>,
 ) -> TokenStream2 {
     let module_name = format_ident!("{}", source_contract.to_snake_case());
 
-    // Separate top-level types from component types (which need submodules)
+    // Separate top-level types from component types (which need submodules).
+    // Names are relative to the source contract, so:
+    //   "Alpha"            → 1 segment → top-level
+    //   "alpha::Holder"    → 2 segments → submodule "alpha", type "Holder"
     let mut top_level_types = Vec::new();
     let mut submodule_types: BTreeMap<String, Vec<(String, AbiContractRefDef)>> = BTreeMap::new();
 
     for (type_name, def) in refs {
-        // Parse the ABI type name to extract module/submodule/type_name
-        let parsed = match ContractRefTypeName::parse(type_name) {
-            Ok(p) => p,
-            Err(e) => {
-                // Generate compile_error! for invalid type names
-                top_level_types.push(e.to_compile_error());
-                continue;
+        let parts: Vec<&str> = type_name.split(CONTRACT_REF_SEPARATOR).collect();
+        match parts.len() {
+            1 => {
+                // Top-level type (e.g., "Alpha")
+                top_level_types.push(generate_contract_ref_wrapper(parts[0], def));
             }
-        };
-
-        if let Some(submodule) = parsed.submodule {
-            // Component-level ref -> goes into a submodule
-            submodule_types
-                .entry(submodule.to_snake_case())
-                .or_default()
-                .push((parsed.type_name.to_string(), def.clone()));
-        } else {
-            // Top-level type (no nesting)
-            top_level_types.push(generate_contract_ref_wrapper(parsed.type_name, def));
+            2 => {
+                // Submodule type (e.g., "alpha::Holder")
+                submodule_types
+                    .entry(parts[0].to_snake_case())
+                    .or_default()
+                    .push((parts[1].to_string(), def.clone()));
+            }
+            n => {
+                let msg = format!(
+                    "Invalid contract ref type name `{type_name}`: expected 1 or 2 segments \
+                     (Type or submodule::Type), got {n} segments"
+                );
+                top_level_types.push(quote! { compile_error!(#msg); });
+            }
         }
     }
 
@@ -792,7 +808,7 @@ fn generate_contract_ref_wrapper(type_name: &str, def: &AbiContractRefDef) -> To
 
     quote! {
         #[doc = #struct_doc]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, ::borsh::BorshSerialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, ::borsh::BorshSerialize, ::serde::Serialize, ::serde::Deserialize)]
         pub struct #type_ident(::client_sdk::types::GvmComponentId);
 
         impl #type_ident {
@@ -840,7 +856,7 @@ fn hex_string_to_byte_array(hex: &str) -> Vec<u8> {
 ///
 /// # Errors
 /// Returns an error if an imported type is not a known system type.
-pub(crate) fn value_type_to_tokens(
+pub fn value_type_to_tokens(
     ty: &AbiMethodValueType,
     span: proc_macro2::Span,
 ) -> Result<TokenStream2> {
@@ -865,7 +881,7 @@ pub(crate) fn value_type_to_tokens(
 /// // - module_prefix is `root`
 /// // - the result tokens will be `root::Decimals`
 /// ```
-pub(crate) fn value_type_to_tokens_with_local_prefix(
+pub fn value_type_to_tokens_with_local_prefix(
     ty: &AbiMethodValueType,
     local_type_names: &HashSet<String>,
     module_prefix: &Ident,
@@ -949,7 +965,7 @@ fn value_type_to_tokens_impl(
 ///
 /// Returns a tuple of (type definitions, contract ref registry).
 /// The contract ref registry should be used to generate the contract ref modules.
-pub(crate) fn generate_type_definitions(
+pub fn generate_type_definitions(
     types: &[AbiTypeDefinition],
     span: proc_macro2::Span,
 ) -> Result<(Vec<TokenStream2>, ContractRefRegistry)> {
@@ -978,7 +994,7 @@ pub(crate) fn generate_type_definitions(
 ///
 /// `Some(TokenStream2)` containing the storage module and struct, or `None` if
 /// the storage has no fields.
-pub(crate) fn generate_storage_struct(
+pub fn generate_storage_struct(
     storage: &AbiSelfStorageSchema,
     span: proc_macro2::Span,
 ) -> Result<Option<TokenStream2>> {
@@ -1041,12 +1057,10 @@ fn generate_type_definition(
         AbiValueType::Struct(struct_def) => {
             validate_type_name(name_str, span)?;
             let name = format_ident!("{}", name_str);
-            // Use empty registry for struct fields so contract ref types resolve to GvmComponentId.
-            // This is because contract ref modules are at the protocol level, not inside role modules,
-            // so we can't reference them with a simple path like `token_mock::Alpha`.
-            // The protocol-level functions provide the type-safe wrappers.
-            let empty_registry = ContractRefRegistry::default();
-            generate_struct(&name, &doc_comments, struct_def, span, &empty_registry)
+            // Pass the real registry so contract ref field types resolve to their
+            // fully-qualified paths (e.g., `token_mock::Alpha`). The role module has
+            // `pub use super::token_mock;` making these paths accessible.
+            generate_struct(&name, &doc_comments, struct_def, span, registry)
         }
         AbiValueType::Enum(enum_def) => {
             validate_type_name(name_str, span)?;
@@ -1056,9 +1070,9 @@ fn generate_type_definition(
         AbiValueType::Tuple(elements) => {
             validate_type_name(name_str, span)?;
             let name = format_ident!("{}", name_str);
-            // Use empty registry so contract ref types resolve to GvmComponentId
-            let empty_registry = ContractRefRegistry::default();
-            generate_tuple_struct(&name, &doc_comments, elements, span, &empty_registry)
+            // Pass the real registry so contract ref field types resolve to their
+            // fully-qualified paths.
+            generate_tuple_struct(&name, &doc_comments, elements, span, registry)
         }
         AbiValueType::Imported(_) => {
             // Imported types are re-exported from client_sdk::types so generated modules can refer to
@@ -1103,7 +1117,8 @@ fn generate_type_definition(
 // Internal: Common Token Generation Helpers
 // =============================================================================
 
-fn primitive_to_tokens(p: &PrimitiveType) -> TokenStream2 {
+/// Convert an ABI `PrimitiveType` to its Rust token representation.
+pub fn primitive_to_tokens(p: &PrimitiveType) -> TokenStream2 {
     match p {
         PrimitiveType::Bool => quote!(bool),
         PrimitiveType::String => quote!(String),
@@ -1226,9 +1241,17 @@ fn field_type_to_tokens(
         AbiValueType::Primitive(p) => Ok(primitive_to_tokens(p)),
         AbiValueType::Named(name) => {
             let name_str = name.as_ref();
-            // Check if this is a contract ref type that should be qualified
-            if registry.source_contract_for(name_str).is_some() {
-                Ok(contract_ref_path_to_tokens(name_str, false))
+            // Check if this is a contract ref type that should be qualified.
+            // Registry names are relative (e.g., "Alpha", "alpha::Holder"), so prefix
+            // with the source contract module for fully-qualified path generation.
+            if let Some(source) = registry.source_contract_for(name_str) {
+                let qualified = format!(
+                    "{}{}{}",
+                    source.to_snake_case(),
+                    CONTRACT_REF_SEPARATOR,
+                    name_str
+                );
+                Ok(contract_ref_path_to_tokens(&qualified, false))
             } else if name_str.contains(CONTRACT_REF_SEPARATOR) {
                 // Path-style names like "token_mock::Alpha" or "token_mock::alpha::Holder"
                 // indicate contract ref types. When the registry is empty (struct fields),

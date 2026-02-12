@@ -1025,7 +1025,12 @@ fn generate_component_abi(
         storage: abi_output.storage,
     };
 
-    write_abi_to_target(&abi_contract, contract_name, &component_info.name)?;
+    write_abi_to_target(
+        &abi_contract,
+        contract_name,
+        &component_info.name,
+        &abi_output.unresolved_types,
+    )?;
 
     Ok(())
 }

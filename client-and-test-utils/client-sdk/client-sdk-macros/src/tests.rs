@@ -19,6 +19,10 @@ use quote::{format_ident, quote};
 use syn::{LitStr, Result, Type};
 use trybuild::TestCases;
 
+fn macros_crate_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
 fn render_module_from_fixture(fixture_name: &str, module_name: &str) -> Result<String> {
     let abi_path = LitStr::new(
         &format!("tests/fixtures/{fixture_name}.abi.json"),
@@ -26,7 +30,8 @@ fn render_module_from_fixture(fixture_name: &str, module_name: &str) -> Result<S
     );
     let module_ident = format_ident!("{module_name}");
     let module = module_config(quote!(pub mod #module_ident {}));
-    let tokens = generator::expand_generate_component_client(abi_path, module)?;
+    let tokens =
+        generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())?;
     Ok(generator::render_tokens(&tokens))
 }
 
@@ -37,7 +42,8 @@ fn render_protocol_from_manifest_fixture(fixture_name: &str, module_name: &str) 
     );
     let module_ident = format_ident!("{module_name}");
     let module = module_config(quote!(pub mod #module_ident {}));
-    let tokens = generator::expand_generate_contract_client(manifest_path, module)?;
+    let tokens =
+        generator::expand_generate_contract_client(manifest_path, module, &macros_crate_dir())?;
     Ok(generator::render_tokens(&tokens))
 }
 
@@ -81,7 +87,7 @@ fn supports_empty_inline_module() {
     let module = module_config(quote!(
         pub mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path, module)
+    let tokens = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
         .expect("inline module should work");
     let pretty = generator::render_tokens(&tokens);
     assert!(pretty.contains("pub struct Counter"));
@@ -95,7 +101,8 @@ fn errors_on_inline_module_with_body() {
             fn existing() {}
         }
     ));
-    let err = generator::expand_generate_component_client(abi_path, module).unwrap_err();
+    let err = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
+        .unwrap_err();
     assert!(err.to_string().contains("must have an empty body"));
 }
 
@@ -105,7 +112,8 @@ fn errors_on_non_inline_module() {
     let module = module_config(quote!(
         pub mod counter;
     ));
-    let err = generator::expand_generate_component_client(abi_path, module).unwrap_err();
+    let err = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
+        .unwrap_err();
     assert!(err.to_string().contains("requires an inline module"));
     assert!(err.to_string().contains("E0658"));
     assert!(err.to_string().contains("rust-lang/rust#54727"));
@@ -117,7 +125,8 @@ fn errors_on_missing_file() {
     let module = module_config(quote!(
         mod sample {}
     ));
-    let err = generator::expand_generate_component_client(abi_path, module).unwrap_err();
+    let err = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
+        .unwrap_err();
     assert!(err.to_string().contains("failed to read ABI file"));
 }
 
@@ -337,7 +346,7 @@ fn preserves_module_attributes() {
         #[doc = "Test module"]
         pub mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path, module)
+    let tokens = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
         .expect("failed to expand generate client");
     let pretty = generator::render_tokens(&tokens);
     assert_client_snapshot("client__counter_with_attrs", &pretty);
@@ -345,12 +354,13 @@ fn preserves_module_attributes() {
 
 #[test]
 fn preserves_module_visibility() {
+    let base = macros_crate_dir();
     // Test pub
     let abi_path = LitStr::new("tests/fixtures/counter.abi.json", Span::call_site());
     let module = module_config(quote!(
         pub mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path.clone(), module)
+    let tokens = generator::expand_generate_component_client(abi_path.clone(), module, &base)
         .expect("failed to expand generate client");
     let pretty = generator::render_tokens(&tokens);
     assert_client_snapshot("client__counter__pub", &pretty);
@@ -359,7 +369,7 @@ fn preserves_module_visibility() {
     let module = module_config(quote!(
         pub(crate) mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path.clone(), module)
+    let tokens = generator::expand_generate_component_client(abi_path.clone(), module, &base)
         .expect("failed to expand generate client");
     let pretty = generator::render_tokens(&tokens);
     assert_client_snapshot("client__counter__pub_crate", &pretty);
@@ -368,7 +378,7 @@ fn preserves_module_visibility() {
     let module = module_config(quote!(
         mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path, module)
+    let tokens = generator::expand_generate_component_client(abi_path, module, &base)
         .expect("failed to expand generate client");
     let pretty = generator::render_tokens(&tokens);
     assert_client_snapshot("client__counter__private", &pretty);
@@ -380,7 +390,7 @@ fn errors_on_invalid_json() {
     let module = module_config(quote!(
         mod invalid {}
     ));
-    let err = generator::expand_generate_component_client(abi_path, module)
+    let err = generator::expand_generate_component_client(abi_path, module, &macros_crate_dir())
         .expect_err("should error on invalid JSON");
     assert!(err.to_string().contains("failed to parse ABI JSON"));
 }

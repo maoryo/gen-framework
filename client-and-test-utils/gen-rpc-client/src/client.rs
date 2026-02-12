@@ -16,6 +16,7 @@
 //! ```
 use jsonrpsee::http_client::{HttpClient, HttpClientBuilder};
 use jsonrpsee::ws_client::{WsClient, WsClientBuilder};
+use std::time::Duration;
 
 use crate::errors::GenJsonRpcError;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,7 @@ const DEFAULT_MAX_CONCURRENT_REQUESTS: usize = 1024;
 
 const DEFAULT_MAX_REQUEST_SIZE: u32 = 20_000_000; // 20 MB
 const DEFAULT_MAX_RESPONSE_SIZE: u32 = 1_000_000_000; // 1000 MB
+const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 29; // Under 30 seconds
 
 fn default_max_concurrent_requests() -> usize {
     DEFAULT_MAX_CONCURRENT_REQUESTS
@@ -35,6 +37,10 @@ fn default_max_request_size() -> u32 {
 
 fn default_max_response_size() -> u32 {
     DEFAULT_MAX_RESPONSE_SIZE
+}
+
+fn default_request_timeout_secs() -> u64 {
+    DEFAULT_REQUEST_TIMEOUT_SECS
 }
 
 /// Configuration for the WebSocket client.
@@ -56,6 +62,13 @@ pub struct ClientConfig {
     #[serde(default = "default_max_response_size")]
     #[builder(default = DEFAULT_MAX_RESPONSE_SIZE)]
     max_response_size: u32,
+
+    /// The request timeout in seconds.
+    ///
+    /// Default is 29 seconds (under 30 seconds to avoid common timeout thresholds).
+    #[serde(default = "default_request_timeout_secs")]
+    #[builder(default = DEFAULT_REQUEST_TIMEOUT_SECS)]
+    request_timeout_secs: u64,
 }
 
 impl Default for ClientConfig {
@@ -64,6 +77,7 @@ impl Default for ClientConfig {
             max_concurrent_requests: DEFAULT_MAX_CONCURRENT_REQUESTS,
             max_request_size: DEFAULT_MAX_REQUEST_SIZE,
             max_response_size: DEFAULT_MAX_RESPONSE_SIZE,
+            request_timeout_secs: DEFAULT_REQUEST_TIMEOUT_SECS,
         }
     }
 }
@@ -102,6 +116,7 @@ pub fn new_http_client(url: &str, config: ClientConfig) -> Result<HttpClient, Ge
         .max_concurrent_requests(config.max_concurrent_requests)
         .max_request_size(config.max_request_size)
         .max_response_size(config.max_response_size)
+        .request_timeout(Duration::from_secs(config.request_timeout_secs))
         .build(url)
         .map_err(|e| GenJsonRpcError::HttpClient(e.to_string()))
 }

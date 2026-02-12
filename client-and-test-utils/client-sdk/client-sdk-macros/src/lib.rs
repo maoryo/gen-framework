@@ -20,14 +20,38 @@
 //! - Because ABI files are read with `std::fs` at compile time, builds require access to the source
 //!   files and remain deterministic as long as the ABI JSON is checked into version control.
 
-mod generator;
-mod manifest;
-mod reserved_names;
-mod type_conversion;
+// Re-export codegen modules so that `tests.rs` can use `super::generator`, etc.
+pub(crate) use client_sdk_codegen::generator;
+#[cfg(test)]
+pub(crate) use client_sdk_codegen::type_conversion;
 
-use generator::ModuleConfig;
+use client_sdk_codegen::generator::ModuleConfig;
 use proc_macro::TokenStream;
+use std::path::PathBuf;
 use syn::{LitStr, parse_macro_input};
+
+/// Resolve `CARGO_MANIFEST_DIR` for proc-macro path resolution.
+fn manifest_dir() -> Result<PathBuf, String> {
+    std::env::var("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .map_err(|err| format!("missing CARGO_MANIFEST_DIR env var: {err}"))
+}
+
+/// Shared expansion helper: resolves `CARGO_MANIFEST_DIR`, invokes the expansion
+/// function, and converts the result into a `TokenStream`.
+fn expand_with_manifest_dir(
+    span: proc_macro2::Span,
+    expand_fn: impl FnOnce(&PathBuf) -> syn::Result<proc_macro2::TokenStream>,
+) -> TokenStream {
+    let base_dir = match manifest_dir() {
+        Ok(dir) => dir,
+        Err(msg) => return syn::Error::new(span, msg).to_compile_error().into(),
+    };
+    match expand_fn(&base_dir) {
+        Ok(tokens) => tokens.into(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
 
 /// Generates a typed client module from an ABI JSON file produced by the Gen CLI.
 ///
@@ -73,11 +97,10 @@ use syn::{LitStr, parse_macro_input};
 pub fn generate_component_client(attr: TokenStream, item: TokenStream) -> TokenStream {
     let abi_path = parse_macro_input!(attr as LitStr);
     let module = parse_macro_input!(item as ModuleConfig);
-
-    match generator::expand_generate_component_client(abi_path, module) {
-        Ok(tokens) => tokens.into(),
-        Err(err) => err.to_compile_error().into(),
-    }
+    let span = abi_path.span();
+    expand_with_manifest_dir(span, |base_dir| {
+        generator::expand_generate_component_client(abi_path, module, base_dir)
+    })
 }
 
 /// Generates a typed client for a builtin component from an ABI JSON file.
@@ -104,11 +127,10 @@ pub fn generate_component_client(attr: TokenStream, item: TokenStream) -> TokenS
 pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStream {
     let abi_path = parse_macro_input!(attr as LitStr);
     let module = parse_macro_input!(item as ModuleConfig);
-
-    match generator::expand_generate_builtin_client(abi_path, module) {
-        Ok(tokens) => tokens.into(),
-        Err(err) => err.to_compile_error().into(),
-    }
+    let span = abi_path.span();
+    expand_with_manifest_dir(span, |base_dir| {
+        generator::expand_generate_builtin_client(abi_path, module, base_dir)
+    })
 }
 
 /// Generates typed clients for all protocol modules described in a cargo-genie artifacts manifest.
@@ -161,11 +183,10 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
 pub fn generate_contract_client(attr: TokenStream, item: TokenStream) -> TokenStream {
     let manifest_path = parse_macro_input!(attr as LitStr);
     let module = parse_macro_input!(item as ModuleConfig);
-
-    match generator::expand_generate_contract_client(manifest_path, module) {
-        Ok(tokens) => tokens.into(),
-        Err(err) => err.to_compile_error().into(),
-    }
+    let span = manifest_path.span();
+    expand_with_manifest_dir(span, |base_dir| {
+        generator::expand_generate_contract_client(manifest_path, module, base_dir)
+    })
 }
 
 #[cfg(test)]

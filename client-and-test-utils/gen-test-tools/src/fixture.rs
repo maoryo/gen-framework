@@ -19,10 +19,10 @@ use crate::{DEFAULT_RPC_PORT, EntityFactory, TestContext};
 const DEFAULT_RPC_LOCALHOST: &str = "http://127.0.0.1";
 
 /// Default Docker image name for TestContainer mode.
-const DEFAULT_IMAGE_NAME: &str = "gen-cli";
+pub const DEFAULT_IMAGE_NAME: &str = "gen-cli";
 
 /// Default Docker image tag for TestContainer mode.
-const DEFAULT_IMAGE_TAG: &str = "latest";
+pub const DEFAULT_IMAGE_TAG: &str = "latest";
 
 /// Environment variable for the path to the `gen` CLI binary.
 pub const GEN_CLI_PATH_ENV_VAR: &str = "GEN_CLI_PATH";

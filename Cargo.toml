@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "client-and-test-utils/client-sdk/client-sdk",
+    "client-and-test-utils/client-sdk/client-sdk-codegen",
     "client-and-test-utils/client-sdk/client-sdk-macros",
     "client-and-test-utils/client-sdk/dynamic-codecs",
     "client-and-test-utils/ecall-macros-lib",
@@ -103,6 +104,9 @@ version = "=4.5.53"
 
 [workspace.dependencies.client-sdk]
 path = "client-and-test-utils/client-sdk/client-sdk"
+
+[workspace.dependencies.client-sdk-codegen]
+path = "client-and-test-utils/client-sdk/client-sdk-codegen"
 
 [workspace.dependencies.client-sdk-macros]
 path = "client-and-test-utils/client-sdk/client-sdk-macros"
@@ -329,11 +333,14 @@ features = [
 version = "=2.0.112"
 
 [workspace.dependencies.testcontainers]
-version = "=0.23.3"
+version = "=0.26.3"
 
 [workspace.dependencies.thiserror]
 default-features = false
 version = "=2.0.17"
+
+[workspace.dependencies.token-mock]
+path = "contract-libs/test-contracts/token-mock"
 
 [workspace.dependencies.tokio]
 version = "=1.48.0"

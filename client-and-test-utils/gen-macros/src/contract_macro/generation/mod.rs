@@ -54,5 +54,5 @@ pub(crate) use contract::{
 };
 pub(crate) use contract_refs::{
     SelfRefComponentInfo, generate_consumer_ref_types, generate_implementation_type,
-    generate_instance_types, generate_self_ref_types,
+    generate_instance_types, generate_provider_component_refs, generate_self_ref_types,
 };

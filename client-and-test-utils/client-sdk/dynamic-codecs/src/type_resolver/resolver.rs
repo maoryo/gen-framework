@@ -413,7 +413,7 @@ impl<'a> TypeResolver<'a> {
         let type_name = system_types::extract_type_name(imported.path.as_ref());
 
         if let Some(system_type) = SystemType::from_path(imported.path.as_ref())
-            && let Some(layout) = system_type.layout()
+            && let Some(layout) = system_type.expanded_layout()
         {
             return self.resolve_value_type_tree(
                 &layout,
@@ -438,12 +438,11 @@ impl<'a> TypeResolver<'a> {
         max_depth: u32,
         depth: u32,
     ) -> Result<ResolvedTypeTree> {
-        let layout =
-            SystemType::GvmComponentId
-                .layout()
-                .ok_or(DynamicCodecError::UnknownImportedType {
-                    path: "genie::GvmComponentId".to_string(),
-                })?;
+        let layout = SystemType::GvmComponentId.expanded_layout().ok_or(
+            DynamicCodecError::UnknownImportedType {
+                path: "genie::GvmComponentId".to_string(),
+            },
+        )?;
         self.resolve_value_type_tree(
             &layout,
             &format!("{context}::ContractRef"),

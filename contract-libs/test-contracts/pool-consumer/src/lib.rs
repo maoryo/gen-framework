@@ -190,7 +190,7 @@ pub mod pool_consumer {
             // validates that the component is from the Alpha instance AND is a Holder
             // component (type_index=1), not a Root component (type_index=0).
 
-            /// Validates an alpha::Root component and returns its component ID.
+            /// Validates an Alpha Root component and returns its component ID.
             ///
             /// Accepts only the Root component (type_index=0) from the Alpha instance.
             /// Passing an Alpha Holder component will fail deserialization.
@@ -199,7 +199,7 @@ pub mod pool_consumer {
                 Ok(*root.component_id())
             }
 
-            /// Validates an alpha::Holder component and returns its component ID.
+            /// Validates an Alpha Holder component and returns its component ID.
             ///
             /// Accepts only the Holder component (type_index=1) from the Alpha instance.
             /// Passing an Alpha Root component will fail deserialization.
@@ -208,7 +208,7 @@ pub mod pool_consumer {
                 Ok(*holder.component_id())
             }
 
-            /// Validates an implementation::Root component and returns its component ID.
+            /// Validates an Implementation Root component and returns its component ID.
             ///
             /// Accepts only Root components (type_index=0) from the trusted implementation.
             /// Passing a Holder component will fail deserialization.
@@ -217,15 +217,12 @@ pub mod pool_consumer {
                 Ok(*root.component_id())
             }
 
-            /// Validates an implementation::Holder component and returns its component ID.
+            /// Validates an Implementation Holder component and returns its component ID.
             ///
             /// Accepts only Holder components (type_index=1) from the trusted implementation.
             /// Passing a Root component will fail deserialization.
             #[public]
-            pub fn validate_impl_holder(
-                &self,
-                holder: implementation::Holder,
-            ) -> Result<GvmComponentId> {
+            pub fn validate_impl_holder(&self, holder: implementation::Holder) -> Result<GvmComponentId> {
                 Ok(*holder.component_id())
             }
 

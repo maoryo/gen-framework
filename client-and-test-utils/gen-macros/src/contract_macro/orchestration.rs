@@ -49,7 +49,7 @@ use super::generation::{
     SelfRefComponentInfo, build_role_map_and_components_metadata, generate_all_components,
     generate_component_traits, generate_component_type_names, generate_consumer_ref_types,
     generate_contract_infrastructure, generate_implementation_type, generate_instance_types,
-    generate_self_ref_types,
+    generate_provider_component_refs, generate_self_ref_types,
 };
 use super::metadata::{read_contract_refs_metadata, read_genie_metadata};
 use super::parsing::parse_contract_module;
@@ -248,6 +248,18 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
         .collect();
     let self_ref_types = generate_self_ref_types(&self_ref_component_infos);
 
+    // Generate provider-side component reference types
+    // These allow consumers to import validated component types from this contract
+    let provider_code_id = metadata
+        .implementation
+        .as_ref()
+        .and_then(|impl_config| impl_config.parse_code_id());
+    let provider_component_refs = generate_provider_component_refs(
+        &self_ref_component_infos,
+        provider_code_id.as_ref(),
+        &metadata.instances,
+    );
+
     // Reconstruct the module
     let module_vis = &parsed.original_module.vis;
     let module_ident = &parsed.original_module.ident;
@@ -277,6 +289,9 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
 
             // Self-reference types for components within this contract
             #self_ref_types
+
+            // Provider-side component reference types (importable by consumers)
+            #provider_component_refs
         }
     })
 }

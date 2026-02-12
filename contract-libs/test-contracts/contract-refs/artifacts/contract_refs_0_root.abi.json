@@ -12,19 +12,19 @@
         {
           "name": "alpha_token",
           "type": {
-            "named": "token_mock::Alpha"
+            "named": "Alpha"
           }
         },
         {
           "name": "beta_token",
           "type": {
-            "named": "token_mock::Beta"
+            "named": "Beta"
           }
         },
         {
           "name": "trusted_impl",
           "type": {
-            "named": "token_mock::Implementation"
+            "named": "Implementation"
           }
         }
       ],
@@ -108,13 +108,13 @@
         {
           "name": "from",
           "type": {
-            "named": "token_mock::Alpha"
+            "named": "Alpha"
           }
         },
         {
           "name": "to",
           "type": {
-            "named": "token_mock::Beta"
+            "named": "Beta"
           }
         },
         {
@@ -134,7 +134,7 @@
         {
           "name": "alpha",
           "type": {
-            "named": "token_mock::Alpha"
+            "named": "Alpha"
           }
         }
       ],
@@ -155,7 +155,7 @@
         {
           "name": "holder",
           "type": {
-            "named": "token_mock::alpha::Holder"
+            "named": "alpha::Holder"
           }
         }
       ],
@@ -176,7 +176,7 @@
         {
           "name": "holder",
           "type": {
-            "named": "token_mock::alpha::Holder"
+            "named": "alpha::Holder"
           }
         }
       ],
@@ -197,7 +197,7 @@
         {
           "name": "root",
           "type": {
-            "named": "token_mock::alpha::Root"
+            "named": "alpha::Root"
           }
         }
       ],
@@ -218,7 +218,7 @@
         {
           "name": "alpha",
           "type": {
-            "named": "token_mock::Alpha"
+            "named": "Alpha"
           }
         }
       ],
@@ -239,7 +239,7 @@
         {
           "name": "beta",
           "type": {
-            "named": "token_mock::Beta"
+            "named": "Beta"
           }
         }
       ],
@@ -260,7 +260,7 @@
         {
           "name": "holder",
           "type": {
-            "named": "token_mock::alpha::Holder"
+            "named": "alpha::Holder"
           }
         }
       ],
@@ -281,7 +281,7 @@
         {
           "name": "holder",
           "type": {
-            "named": "token_mock::implementation::Holder"
+            "named": "implementation::Holder"
           }
         }
       ],
@@ -302,7 +302,7 @@
         {
           "name": "root",
           "type": {
-            "named": "token_mock::implementation::Root"
+            "named": "implementation::Root"
           }
         }
       ],
@@ -323,7 +323,7 @@
         {
           "name": "implementation",
           "type": {
-            "named": "token_mock::Implementation"
+            "named": "Implementation"
           }
         }
       ],
@@ -361,6 +361,19 @@
   ],
   "types": [
     {
+      "name": "Alpha",
+      "docs": [],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "alpha",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+          }
+        }
+      }
+    },
+    {
       "name": "AmountInSubunits",
       "docs": [],
       "def": {
@@ -372,6 +385,19 @@
                 "primitive": "u128"
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Beta",
+      "docs": [],
+      "def": {
+        "contract_ref": {
+          "instance": {
+            "component_code_name": "token-mock",
+            "contract_instance_name": "beta",
+            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::2"
           }
         }
       }
@@ -609,6 +635,18 @@
       }
     },
     {
+      "name": "Implementation",
+      "docs": [],
+      "def": {
+        "contract_ref": {
+          "implementation": {
+            "component_code_name": "token-mock",
+            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+          }
+        }
+      }
+    },
+    {
       "name": "PoolConfig",
       "docs": [
         "Pool configuration stored in the contract.",
@@ -624,7 +662,7 @@
             {
               "name": "alpha_token",
               "type": {
-                "named": "token_mock::Alpha"
+                "named": "Alpha"
               },
               "docs": [
                 "Reference to an Alpha token component (validated instance)."
@@ -633,7 +671,7 @@
             {
               "name": "beta_token",
               "type": {
-                "named": "token_mock::Beta"
+                "named": "Beta"
               },
               "docs": [
                 "Reference to a Beta token component (validated instance)."
@@ -642,7 +680,7 @@
             {
               "name": "trusted_impl",
               "type": {
-                "named": "token_mock::Implementation"
+                "named": "Implementation"
               },
               "docs": [
                 "Reference to a trusted token-mock implementation (validated by code ID)."
@@ -653,68 +691,8 @@
       }
     },
     {
-      "name": "self_refs::Root",
-      "docs": [
-        "Self-reference to root component"
-      ],
-      "def": {
-        "contract_ref": {
-          "self_ref": {
-            "component_name": "root",
-            "component_type_index": 0
-          }
-        }
-      }
-    },
-    {
-      "name": "token_mock::Alpha",
-      "docs": [
-        "Contract reference to token-mock::alpha"
-      ],
-      "def": {
-        "contract_ref": {
-          "instance": {
-            "component_code_name": "token-mock",
-            "contract_instance_name": "alpha",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
-          }
-        }
-      }
-    },
-    {
-      "name": "token_mock::Beta",
-      "docs": [
-        "Contract reference to token-mock::beta"
-      ],
-      "def": {
-        "contract_ref": {
-          "instance": {
-            "component_code_name": "token-mock",
-            "contract_instance_name": "beta",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::2"
-          }
-        }
-      }
-    },
-    {
-      "name": "token_mock::Implementation",
-      "docs": [
-        "Contract reference to token-mock::implementation"
-      ],
-      "def": {
-        "contract_ref": {
-          "implementation": {
-            "component_code_name": "token-mock",
-            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
-          }
-        }
-      }
-    },
-    {
-      "name": "token_mock::alpha::Holder",
-      "docs": [
-        "Contract reference to token-mock::alpha::holder"
-      ],
+      "name": "alpha::Holder",
+      "docs": [],
       "def": {
         "contract_ref": {
           "instance": {
@@ -727,10 +705,8 @@
       }
     },
     {
-      "name": "token_mock::alpha::Root",
-      "docs": [
-        "Contract reference to token-mock::alpha::root"
-      ],
+      "name": "alpha::Root",
+      "docs": [],
       "def": {
         "contract_ref": {
           "instance": {
@@ -743,10 +719,8 @@
       }
     },
     {
-      "name": "token_mock::implementation::Holder",
-      "docs": [
-        "Contract reference to token-mock::implementation::holder"
-      ],
+      "name": "implementation::Holder",
+      "docs": [],
       "def": {
         "contract_ref": {
           "implementation": {
@@ -758,15 +732,27 @@
       }
     },
     {
-      "name": "token_mock::implementation::Root",
-      "docs": [
-        "Contract reference to token-mock::implementation::root"
-      ],
+      "name": "implementation::Root",
+      "docs": [],
       "def": {
         "contract_ref": {
           "implementation": {
             "component_code_name": "token-mock",
             "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "self_refs::Root",
+      "docs": [
+        "Self-reference to root component"
+      ],
+      "def": {
+        "contract_ref": {
+          "self_ref": {
+            "component_name": "root",
             "component_type_index": 0
           }
         }

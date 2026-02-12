@@ -1,7 +1,7 @@
 pub mod abi_writer;
 pub mod gvm_role_indices;
 
-pub use abi_writer::{AbiWriteError, write_abi_json};
+pub use abi_writer::{AbiWriteError, UnresolvedAbiType, write_abi_json, write_json_file};
 pub use gvm_role_indices::assign_role_indices;
 
 /// Environment variable name for specifying the ABI output directory.

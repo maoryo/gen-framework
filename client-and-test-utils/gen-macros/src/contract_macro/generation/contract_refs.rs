@@ -19,6 +19,8 @@
 //! This generates local types in a namespaced module (e.g., `token_mock::Alpha`)
 //! that the ABI generator can resolve.
 
+use std::collections::BTreeMap;
+
 use bon::Builder;
 use heck::AsPascalCase;
 use proc_macro2::{Ident, TokenStream as TokenStream2};
@@ -27,8 +29,140 @@ use vm_primitives::gvm::{GvmComponentIndex, GvmContract, GvmContractCodeId, GvmP
 use vm_primitives::{EntityId, VmComponentIndex};
 
 use crate::contract_macro::metadata::{
-    ContractRefsMetadata, GenieMetadata, InstanceConfig, ParsedComponentType,
+    ContractRefsMetadata, GenieMetadata, InstanceConfig, ParsedCodeId, ParsedComponentType,
+    discover_provider_components, resolve_dependency_path,
 };
+
+// =============================================================================
+// DescribeAbi generation helpers for contract ref types
+// =============================================================================
+
+/// Context for generating a DescribeAbi impl for a contract ref type.
+struct DescribeAbiContext {
+    abi_type_name: String,
+    contract_ref_def_tokens: TokenStream2,
+}
+
+/// Generate a DescribeAbi impl for a contract ref type.
+fn generate_describe_abi_impl(type_name: &Ident, ctx: &DescribeAbiContext) -> TokenStream2 {
+    let abi_type_name = &ctx.abi_type_name;
+    let ref_def = &ctx.contract_ref_def_tokens;
+
+    quote! {
+        impl ::genie::_describe_abi::DescribeAbi for #type_name {
+            fn describe() -> ::genie::_describe_abi::AbiTypeInfo {
+                ::genie::_describe_abi::AbiTypeInfo::named_with_def(
+                    ::genie::_describe_abi::AbiTypeDefinition {
+                        name: #abi_type_name.into(),
+                        docs: ::genie::_describe_abi::Vec::new(),
+                        def: ::genie::_describe_abi::AbiValueType::contract_ref(#ref_def),
+                    }
+                )
+            }
+
+            fn collect_definitions(
+                collector: &mut ::genie::_describe_abi::BTreeMap<
+                    ::genie::_describe_abi::TypeName,
+                    ::genie::_describe_abi::AbiTypeDefinition,
+                >,
+            ) {
+                if let ::core::option::Option::Some(def) = Self::describe().definition {
+                    collector.entry(def.name.clone()).or_insert(def);
+                }
+            }
+        }
+    }
+}
+
+/// Build token stream for an Instance AbiContractRefDef.
+fn build_instance_ref_def_tokens(
+    source_contract: &str,
+    ref_name: &str,
+    compact_address: &str,
+) -> TokenStream2 {
+    quote! {
+        ::genie::_describe_abi::AbiContractRefDef::instance(
+            #source_contract,
+            #ref_name,
+            ::core::option::Option::Some(::alloc::string::String::from(#compact_address)),
+        )
+    }
+}
+
+/// Build token stream for an InstanceComponent AbiContractRefDef.
+fn build_instance_component_ref_def_tokens(
+    source_contract: &str,
+    ref_name: &str,
+    compact_address: &str,
+    component_type_index: u32,
+) -> TokenStream2 {
+    quote! {
+        ::genie::_describe_abi::AbiContractRefDef::instance_component(
+            #source_contract,
+            #ref_name,
+            ::core::option::Option::Some(::alloc::string::String::from(#compact_address)),
+            #component_type_index,
+        )
+    }
+}
+
+/// Build token stream for an Implementation AbiContractRefDef.
+fn build_implementation_ref_def_tokens(source_contract: &str, code_id_str: &str) -> TokenStream2 {
+    quote! {
+        ::genie::_describe_abi::AbiContractRefDef::implementation(
+            #source_contract,
+            ::core::option::Option::Some(::alloc::string::String::from(#code_id_str)),
+        )
+    }
+}
+
+/// Build token stream for an ImplementationComponent AbiContractRefDef.
+fn build_implementation_component_ref_def_tokens(
+    source_contract: &str,
+    code_id_str: &str,
+    component_type_index: u32,
+) -> TokenStream2 {
+    quote! {
+        ::genie::_describe_abi::AbiContractRefDef::implementation_component(
+            #source_contract,
+            ::core::option::Option::Some(::alloc::string::String::from(#code_id_str)),
+            #component_type_index,
+        )
+    }
+}
+
+/// Build token stream for a SelfRef AbiContractRefDef.
+fn build_self_ref_def_tokens(component_name: &str, component_type_index: u32) -> TokenStream2 {
+    quote! {
+        ::genie::_describe_abi::AbiContractRefDef::self_ref(#component_name, #component_type_index)
+    }
+}
+
+/// Compute compact address string at macro expansion time.
+fn compute_compact_address(entity: &EntityId, index: u32) -> String {
+    format!("{entity}::{index}")
+}
+
+// =============================================================================
+// Auto-discovery helper
+// =============================================================================
+
+/// Auto-discover provider components from the provider's `modules.json` artifact.
+///
+/// Resolves the provider crate path from the consumer's `[dependencies]` section,
+/// then reads the `artifacts/*_modules.json` file.
+///
+/// # Arguments
+///
+/// * `contract_name` - The provider crate name in kebab-case (e.g., "token-mock").
+///
+/// # Returns
+///
+/// Discovered components, or `None` if auto-discovery fails.
+fn auto_discover_components(contract_name: &str) -> Option<Vec<ParsedComponentType>> {
+    let provider_path = resolve_dependency_path(contract_name)?;
+    discover_provider_components(&provider_path)
+}
 
 // =============================================================================
 // Error message templates (reused across generation functions)
@@ -391,7 +525,25 @@ pub(crate) fn generate_consumer_ref_types(
                 &parsed.deployer_entity,
                 parsed.component_index,
             );
-            module_items.push(instance_type);
+
+            // Generate DescribeAbi for the instance type
+            let source_module = contract_name.replace('-', "_");
+            let abi_type_name = format!("{source_module}::{type_name_str}");
+            let compact_addr =
+                compute_compact_address(&parsed.deployer_entity, parsed.component_index.into());
+            let describe_abi = generate_describe_abi_impl(
+                &type_name,
+                &DescribeAbiContext {
+                    abi_type_name,
+                    contract_ref_def_tokens: build_instance_ref_def_tokens(
+                        contract_name,
+                        instance_name,
+                        &compact_addr,
+                    ),
+                },
+            );
+
+            module_items.push(quote! { #instance_type #describe_abi });
 
             // Track for ABI generation (use simple name; ABI generator adds module prefix)
             generated_refs.push(
@@ -408,8 +560,13 @@ pub(crate) fn generate_consumer_ref_types(
                     .build(),
             );
 
-            // Generate component submodule if components are declared
-            let components = config.parse_components();
+            // Generate component submodule if components are declared or auto-discovered
+            let mut components = config.parse_components();
+            if components.is_empty()
+                && let Some(discovered) = auto_discover_components(contract_name)
+            {
+                components = discovered;
+            }
             if !components.is_empty() {
                 let component_submodule = generate_instance_components_submodule(
                     instance_name,
@@ -441,7 +598,24 @@ pub(crate) fn generate_consumer_ref_types(
 
             // Generate the type
             let impl_type = generate_single_implementation_type(&type_name, contract_name, &parsed);
-            module_items.push(impl_type);
+
+            // Generate DescribeAbi for the implementation type
+            let source_module = contract_name.replace('-', "_");
+            let abi_type_name = format!("{source_module}::{type_name_str}");
+            let code_id_str =
+                compute_compact_address(&parsed.pusher_entity, parsed.push_index.into());
+            let describe_abi = generate_describe_abi_impl(
+                &type_name,
+                &DescribeAbiContext {
+                    abi_type_name,
+                    contract_ref_def_tokens: build_implementation_ref_def_tokens(
+                        contract_name,
+                        &code_id_str,
+                    ),
+                },
+            );
+
+            module_items.push(quote! { #impl_type #describe_abi });
 
             // Track for ABI generation (use simple name; ABI generator adds module prefix)
             generated_refs.push(
@@ -455,8 +629,13 @@ pub(crate) fn generate_consumer_ref_types(
                     .build(),
             );
 
-            // Generate component submodule if components are declared
-            let components = impl_config.parse_components();
+            // Generate component submodule if components are declared or auto-discovered
+            let mut components = impl_config.parse_components();
+            if components.is_empty()
+                && let Some(discovered) = auto_discover_components(contract_name)
+            {
+                components = discovered;
+            }
             if !components.is_empty() {
                 let component_submodule = generate_implementation_components_submodule(
                     contract_name,
@@ -501,7 +680,7 @@ pub(crate) fn generate_consumer_ref_types(
 fn generate_single_implementation_type(
     type_name: &Ident,
     contract_name: &str,
-    parsed: &super::super::metadata::ParsedCodeId,
+    parsed: &ParsedCodeId,
 ) -> TokenStream2 {
     generate_implementation_type_tokens(
         type_name,
@@ -772,47 +951,85 @@ fn build_component_type_tokens(
     let type_name_str = type_name.to_string();
     let comp_type_name = &comp.type_name;
 
-    let (module_prefix, ref_kind, tokens) = match kind {
+    let source_module = source_contract.replace('-', "_");
+
+    let (module_prefix, ref_kind, type_tokens, describe_abi) = match kind {
         ComponentSubmoduleKind::Instance {
             instance_name,
             deployer_entity,
             component_index,
-        } => (
-            (*instance_name).to_string(),
-            ContractRefKind::InstanceComponent {
-                contract: GvmContract::new(
-                    **deployer_entity,
-                    GvmComponentIndex::Specified(*component_index),
-                ),
-                component_type_index: comp.type_index,
-            },
-            generate_instance_component_type(
+        } => {
+            let compact_addr = compute_compact_address(deployer_entity, (*component_index).into());
+            let abi_type_name = format!("{source_module}::{instance_name}::{type_name_str}");
+            let ref_name = format!("{instance_name}::{comp_type_name}");
+            let describe_abi_impl = generate_describe_abi_impl(
                 &type_name,
-                instance_name,
-                deployer_entity,
-                *component_index,
-                comp.type_index,
-            ),
-        ),
+                &DescribeAbiContext {
+                    abi_type_name,
+                    contract_ref_def_tokens: build_instance_component_ref_def_tokens(
+                        source_contract,
+                        &ref_name,
+                        &compact_addr,
+                        comp.type_index,
+                    ),
+                },
+            );
+            (
+                (*instance_name).to_string(),
+                ContractRefKind::InstanceComponent {
+                    contract: GvmContract::new(
+                        **deployer_entity,
+                        GvmComponentIndex::Specified(*component_index),
+                    ),
+                    component_type_index: comp.type_index,
+                },
+                generate_instance_component_type(
+                    &type_name,
+                    instance_name,
+                    deployer_entity,
+                    *component_index,
+                    comp.type_index,
+                ),
+                describe_abi_impl,
+            )
+        }
         ComponentSubmoduleKind::Implementation {
             contract_name,
             pusher_entity,
             push_index,
-        } => (
-            "implementation".to_string(),
-            ContractRefKind::ImplementationComponent {
-                code_id: GvmContractCodeId::new(**pusher_entity, *push_index),
-                component_type_index: comp.type_index,
-            },
-            generate_implementation_component_type(
+        } => {
+            let code_id_str = compute_compact_address(pusher_entity, (*push_index).into());
+            let abi_type_name = format!("{source_module}::implementation::{type_name_str}");
+            let describe_abi_impl = generate_describe_abi_impl(
                 &type_name,
-                contract_name,
-                pusher_entity,
-                *push_index,
-                comp.type_index,
-            ),
-        ),
+                &DescribeAbiContext {
+                    abi_type_name,
+                    contract_ref_def_tokens: build_implementation_component_ref_def_tokens(
+                        contract_name,
+                        &code_id_str,
+                        comp.type_index,
+                    ),
+                },
+            );
+            (
+                "implementation".to_string(),
+                ContractRefKind::ImplementationComponent {
+                    code_id: GvmContractCodeId::new(**pusher_entity, *push_index),
+                    component_type_index: comp.type_index,
+                },
+                generate_implementation_component_type(
+                    &type_name,
+                    contract_name,
+                    pusher_entity,
+                    *push_index,
+                    comp.type_index,
+                ),
+                describe_abi_impl,
+            )
+        }
     };
+
+    let tokens = quote! { #type_tokens #describe_abi };
 
     // Use unprefixed path as type_name; ABI generator adds source contract prefix
     // e.g., "alpha::Root" - becomes "token_mock::alpha::Root" in ABI
@@ -909,6 +1126,279 @@ fn generate_implementation_components_submodule(
         generated_refs,
         source_contract,
     )
+}
+
+// =============================================================================
+// Provider-side component reference types
+// =============================================================================
+
+/// Generate a component type that validates only the component type index.
+///
+/// Used when no code_id is configured for the provider contract.
+fn generate_type_index_only_component_type(
+    type_name: &Ident,
+    component_name: &str,
+    component_type_index: u32,
+) -> TokenStream2 {
+    let doc_comment = format!(
+        "Validated reference to a {component_name} component (type index {component_type_index}).\n\n\
+         Validates the component type index."
+    );
+    let common_traits = generate_common_wrapper_traits(type_name, "Component");
+
+    quote! {
+        #[doc = #doc_comment]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ::borsh::BorshSerialize)]
+        pub struct #type_name(::genie::GvmComponentId);
+
+        impl #type_name {
+            /// The expected component type index.
+            pub const fn expected_component_type_index() -> u32 {
+                #component_type_index
+            }
+
+            /// Create a new validated component reference.
+            ///
+            /// # Arguments
+            ///
+            /// * `id` - The component ID to validate.
+            ///
+            /// # Returns
+            ///
+            /// Returns `Ok(Self)` if the component type index matches,
+            /// `Err(ContractRefError::ComponentTypeMismatch)` otherwise.
+            ///
+            /// # Errors
+            ///
+            /// Returns `ContractRefError::ComponentTypeMismatch` if the component type
+            /// index does not match the expected value.
+            pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
+                let expected = Self::expected_component_type_index();
+                let actual = id.header().component_code_id().component_type_index().as_u32();
+                if actual != expected {
+                    return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
+                        expected,
+                        actual,
+                    });
+                }
+                ::core::result::Result::Ok(Self(id))
+            }
+
+            /// Get the underlying component ID.
+            pub fn component_id(&self) -> &::genie::GvmComponentId {
+                &self.0
+            }
+        }
+
+        #common_traits
+    }
+}
+
+/// Convert `SelfRefComponentInfo` list to `ParsedComponentType` list.
+fn self_ref_infos_to_parsed_components(
+    components: &[SelfRefComponentInfo],
+) -> Vec<ParsedComponentType> {
+    components
+        .iter()
+        .map(|c| ParsedComponentType {
+            type_index: c.component_type_index(),
+            type_name: c.name().to_string(),
+        })
+        .collect()
+}
+
+/// Generate provider-side component reference types.
+///
+/// This generates a `pub mod component_refs` containing:
+/// - An `implementation` submodule with per-component types (Root, Holder)
+///   that validate code_id + component_type_index
+/// - An `Implementation` type (if code_id declared)
+/// - Instance types (Alpha, Beta) from `[package.metadata.genie.instances]`
+/// - Per-instance component submodules (alpha::Root, alpha::Holder)
+///
+/// All types include DescribeAbi implementations.
+///
+/// # Arguments
+///
+/// * `components` - The contract's component info (names and type indices).
+/// * `code_id` - Optional parsed code_id from the provider's own Cargo.toml.
+/// * `instances` - Instance declarations from the provider's Cargo.toml.
+///
+/// # Returns
+///
+/// Token stream containing the `component_refs` module.
+pub(crate) fn generate_provider_component_refs(
+    components: &[SelfRefComponentInfo],
+    code_id: Option<&ParsedCodeId>,
+    instances: &BTreeMap<String, InstanceConfig>,
+) -> TokenStream2 {
+    if components.is_empty() && instances.is_empty() && code_id.is_none() {
+        return quote! {};
+    }
+
+    let package_name = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
+    let parsed_components = self_ref_infos_to_parsed_components(components);
+
+    let mut module_items = Vec::new();
+    // Dummy vec for generated_refs (not used for ABI registration on provider side,
+    // but required by the shared submodule generation functions).
+    let mut generated_refs = Vec::new();
+
+    // -------------------------------------------------------------------------
+    // Implementation submodule: per-component types that validate code_id + type_index
+    // -------------------------------------------------------------------------
+    if let Some(parsed_code_id) = code_id {
+        let submodule = generate_implementation_components_submodule(
+            &package_name,
+            &parsed_code_id.pusher_entity,
+            parsed_code_id.push_index,
+            &parsed_components,
+            &mut generated_refs,
+            &package_name,
+        );
+        module_items.push(submodule);
+    } else if !components.is_empty() {
+        // Without code_id, generate type-index-only component types in an
+        // implementation submodule.
+        let mut impl_component_items = Vec::new();
+        for component in components {
+            let type_name = format_ident!("{}", AsPascalCase(component.name()).to_string());
+            let type_name_str = type_name.to_string();
+            let component_type_index = component.component_type_index();
+
+            let type_tokens = generate_type_index_only_component_type(
+                &type_name,
+                component.name(),
+                component_type_index,
+            );
+
+            let abi_type_name = format!("component_refs::implementation::{type_name_str}");
+            let describe_abi = generate_describe_abi_impl(
+                &type_name,
+                &DescribeAbiContext {
+                    abi_type_name,
+                    contract_ref_def_tokens: quote! {
+                        ::genie::_describe_abi::AbiContractRefDef::implementation_component(
+                            #package_name,
+                            ::core::option::Option::<::alloc::string::String>::None,
+                            #component_type_index,
+                        )
+                    },
+                },
+            );
+
+            impl_component_items.push(quote! { #type_tokens #describe_abi });
+        }
+
+        let submodule_doc = format!(
+            "Component types for the `{package_name}` implementation.\n\n\
+             Each type validates the component type index."
+        );
+        module_items.push(quote! {
+            #[doc = #submodule_doc]
+            pub mod implementation {
+                #(#impl_component_items)*
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Implementation type (only if code_id is present)
+    // -------------------------------------------------------------------------
+    if let Some(parsed_code_id) = code_id {
+        let type_name = format_ident!("Implementation");
+
+        let impl_tokens = generate_implementation_type_tokens(
+            &type_name,
+            &package_name,
+            &parsed_code_id.pusher_entity,
+            parsed_code_id.push_index,
+        );
+
+        let code_id_str = compute_compact_address(
+            &parsed_code_id.pusher_entity,
+            parsed_code_id.push_index.into(),
+        );
+        let abi_type_name = "component_refs::Implementation".to_string();
+        let describe_abi = generate_describe_abi_impl(
+            &type_name,
+            &DescribeAbiContext {
+                abi_type_name,
+                contract_ref_def_tokens: build_implementation_ref_def_tokens(
+                    &package_name,
+                    &code_id_str,
+                ),
+            },
+        );
+
+        module_items.push(quote! { #impl_tokens #describe_abi });
+    }
+
+    // -------------------------------------------------------------------------
+    // Instance types and their component submodules
+    // -------------------------------------------------------------------------
+    for (instance_name, config) in instances {
+        let Some(parsed) = config.parse_contract() else {
+            let error_msg = format!(
+                "Invalid instance configuration for '{instance_name}': \
+                 {INVALID_INSTANCE_CONFIG_MSG}"
+            );
+            module_items.push(quote! { compile_error!(#error_msg); });
+            continue;
+        };
+
+        let type_name = format_ident!("{}", AsPascalCase(instance_name).to_string());
+        let type_name_str = type_name.to_string();
+
+        // Generate instance type
+        let instance_type = generate_single_instance_type(
+            &type_name,
+            &parsed.deployer_entity,
+            parsed.component_index,
+        );
+
+        // Generate DescribeAbi for the instance type
+        let abi_type_name = format!("component_refs::{type_name_str}");
+        let compact_addr =
+            compute_compact_address(&parsed.deployer_entity, parsed.component_index.into());
+        let describe_abi = generate_describe_abi_impl(
+            &type_name,
+            &DescribeAbiContext {
+                abi_type_name,
+                contract_ref_def_tokens: build_instance_ref_def_tokens(
+                    &package_name,
+                    instance_name,
+                    &compact_addr,
+                ),
+            },
+        );
+
+        module_items.push(quote! { #instance_type #describe_abi });
+
+        // Generate instance component submodule using the provider's own
+        // component structure (no need for modules.json -- we already know it).
+        if !parsed_components.is_empty() {
+            let component_submodule = generate_instance_components_submodule(
+                instance_name,
+                &parsed.deployer_entity,
+                parsed.component_index,
+                &parsed_components,
+                &mut generated_refs,
+                &package_name,
+            );
+            module_items.push(component_submodule);
+        }
+    }
+
+    quote! {
+        /// Provider-side component reference types for this contract.
+        ///
+        /// These types can be imported by consumer contracts to reference
+        /// specific components and instances of this contract.
+        pub mod component_refs {
+            #(#module_items)*
+        }
+    }
 }
 
 // =============================================================================
@@ -1063,6 +1553,19 @@ fn generate_self_ref_type_with_routers(
         &remote_router_name,
     );
 
+    let type_name_str = type_name.to_string();
+    let abi_type_name = format!("self_refs::{type_name_str}");
+    let describe_abi = generate_describe_abi_impl(
+        type_name,
+        &DescribeAbiContext {
+            abi_type_name,
+            contract_ref_def_tokens: build_self_ref_def_tokens(
+                component_name,
+                component_type_index,
+            ),
+        },
+    );
+
     quote! {
         #[doc = #doc_comment]
         ///
@@ -1095,6 +1598,7 @@ fn generate_self_ref_type_with_routers(
         }
 
         #common_traits
+        #describe_abi
     }
 }
 
@@ -1112,6 +1616,19 @@ fn generate_self_ref_type_without_routers(
 
     let validation_logic = generate_self_ref_validation_logic(component_type_index);
     let common_traits = generate_self_ref_wrapper_traits_without_routers(type_name);
+
+    let type_name_str = type_name.to_string();
+    let abi_type_name = format!("self_refs::{type_name_str}");
+    let describe_abi = generate_describe_abi_impl(
+        type_name,
+        &DescribeAbiContext {
+            abi_type_name,
+            contract_ref_def_tokens: build_self_ref_def_tokens(
+                component_name,
+                component_type_index,
+            ),
+        },
+    );
 
     quote! {
         #[doc = #doc_comment]
@@ -1135,6 +1652,7 @@ fn generate_self_ref_type_without_routers(
         }
 
         #common_traits
+        #describe_abi
     }
 }
 

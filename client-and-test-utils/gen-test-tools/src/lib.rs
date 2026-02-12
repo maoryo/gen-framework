@@ -30,9 +30,9 @@ pub use context::{TestContext, VALIDATOR_RPC_URL_ENV_VAR};
 pub use entity_factory::EntityFactory;
 
 pub use fixture::{
-    GEN_CLI_PATH_ENV_VAR, GEN_CONTAINER_IMAGE_ENV_VAR, GEN_CONTAINER_TAG_ENV_VAR,
-    GEN_VALIDATOR_CONFIG_ENV_VAR, GEN_VALIDATOR_MODE_ENV_VAR, ValidatorMode, build_test_context,
-    create_external_context, create_test_container_context,
+    DEFAULT_IMAGE_NAME, DEFAULT_IMAGE_TAG, GEN_CLI_PATH_ENV_VAR, GEN_CONTAINER_IMAGE_ENV_VAR,
+    GEN_CONTAINER_TAG_ENV_VAR, GEN_VALIDATOR_CONFIG_ENV_VAR, GEN_VALIDATOR_MODE_ENV_VAR,
+    ValidatorMode, build_test_context, create_external_context, create_test_container_context,
     create_test_container_context_with_volumes, create_test_context, test_context,
 };
 pub use seed::{TEST_SEED_ENV_VAR, TestSeed};

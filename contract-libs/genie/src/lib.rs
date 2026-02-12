@@ -133,6 +133,21 @@ pub use vm_primitives::{IndexMap, IndexSet};
 /// ```
 pub use vm_primitives::{HashMap, HashSet};
 
-/// Re-export alloc collections for no_std support with Borsh serialization.
+/// Re-export core alloc types for no_std smart contracts.
+///
+/// Contracts should prefer importing these through `genie::` rather than using
+/// `alloc::` directly, keeping imports consistent with other genie-provided types.
 pub use alloc::collections::{BTreeMap, VecDeque};
+pub use alloc::string::{String, ToString};
 pub use alloc::vec::Vec;
+
+/// Hidden re-exports for generated DescribeAbi implementations in contract ref types.
+/// Not part of the public API.
+#[doc(hidden)]
+pub mod _describe_abi {
+    pub use gen_contract_metadata::_private::{AbiTypeInfo, BTreeMap, TypeName, Vec};
+    pub use gen_contract_metadata::DescribeAbi;
+    pub use gen_contract_metadata::abi::abi_v1::{
+        AbiContractRefDef, AbiTypeDefinition, AbiValueType,
+    };
+}

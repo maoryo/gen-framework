@@ -12,7 +12,7 @@ use gen_contract_metadata::DescribeAbi;
 use strum::VariantArray;
 use strum_macros::{AsRefStr, EnumString, VariantArray as VariantArrayDerive};
 
-use gen_contract_metadata::abi::abi_v1::{AbiValueType, CONTRACT_REF_SEPARATOR};
+use gen_contract_metadata::abi::abi_v1::{AbiTypeDefinition, AbiValueType, CONTRACT_REF_SEPARATOR};
 use gen_types::{AmountInSubunits, CallerIdentity, EntityId, GenieError, GvmContract, GvmError};
 use vm_primitives::gvm::{
     ComponentTypeIndex, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
@@ -77,28 +77,92 @@ impl SystemType {
         format!("{}{}", GENIE_PREFIX, self.name())
     }
 
+    /// Returns the ABI type definition for this system type, or `None` for generic types.
+    ///
+    /// The definition contains both the type name and its structural layout.
+    /// Field types within the layout use `Named(...)` references rather than
+    /// inlining nested layouts — consumers should use [`collect_definitions`]
+    /// to gather all transitively referenced definitions.
+    ///
+    /// `GenieResult` is generic (`Result<T, GenieError>`) and has no fixed definition.
+    ///
+    /// [`collect_definitions`]: gen_contract_metadata::DescribeAbi::collect_definitions
+    pub fn definition(&self) -> Option<AbiTypeDefinition> {
+        match self {
+            SystemType::AmountInSubunits => AmountInSubunits::describe().definition,
+            SystemType::EntityId => EntityId::describe().definition,
+            SystemType::GvmComponentId => GvmComponentId::describe().definition,
+            SystemType::GvmComponentHeader => GvmComponentHeader::describe().definition,
+            SystemType::GvmComponentIndex => GvmComponentIndex::describe().definition,
+            SystemType::GvmPushIndex => GvmPushIndex::describe().definition,
+            SystemType::GvmContract => GvmContract::describe().definition,
+            SystemType::GvmContractCodeId => GvmContractCodeId::describe().definition,
+            SystemType::GvmContractVersion => GvmContractVersion::describe().definition,
+            SystemType::GvmComponentCodeId => GvmComponentCodeId::describe().definition,
+            SystemType::ComponentTypeIndex => ComponentTypeIndex::describe().definition,
+            SystemType::CallerIdentity => CallerIdentity::describe().definition,
+            SystemType::DefaultGvmOrigin => DefaultGvmOrigin::describe().definition,
+            SystemType::GenieError => GenieError::describe().definition,
+            SystemType::GenieResult => None, // Generic type, no fixed definition
+            SystemType::GvmError => GvmError::describe().definition,
+        }
+    }
+
+    /// Returns the fully-expanded ABI layout for this system type, or `None` for
+    /// generic types.
+    ///
+    /// All `Named(...)` references are recursively inlined so the returned layout
+    /// is self-contained down to primitives. This is used by `builtin-component-macros`
+    /// and `dynamic-codecs` to produce ABI descriptions that do not require external
+    /// type resolution.
+    pub fn expanded_layout(&self) -> Option<AbiValueType> {
+        let def = self.definition()?;
+        let all_definitions = self.collect_all_definitions();
+        Some(def.def.resolve_named_types(&all_definitions))
+    }
+
     /// Returns the ABI layout for this system type, or `None` for generic types.
     ///
-    /// `GenieResult` is generic (`Result<T, GenieError>`) and has no fixed layout.
+    /// This is a convenience that extracts the `def` field from [`definition`](Self::definition).
+    /// The layout may contain `Named(...)` references to other types.
     pub fn layout(&self) -> Option<AbiValueType> {
+        self.definition().map(|d| d.def)
+    }
+
+    /// Collects all type definitions transitively referenced by this system type.
+    fn collect_all_definitions(&self) -> Vec<AbiTypeDefinition> {
+        let mut collector = std::collections::BTreeMap::new();
         match self {
-            SystemType::AmountInSubunits => Some(AmountInSubunits::describe()),
-            SystemType::EntityId => Some(EntityId::describe()),
-            SystemType::GvmComponentId => Some(GvmComponentId::describe()),
-            SystemType::GvmComponentHeader => Some(GvmComponentHeader::describe()),
-            SystemType::GvmComponentIndex => Some(GvmComponentIndex::describe()),
-            SystemType::GvmPushIndex => Some(GvmPushIndex::describe()),
-            SystemType::GvmContract => Some(GvmContract::describe()),
-            SystemType::GvmContractCodeId => Some(GvmContractCodeId::describe()),
-            SystemType::GvmContractVersion => Some(GvmContractVersion::describe()),
-            SystemType::GvmComponentCodeId => Some(GvmComponentCodeId::describe()),
-            SystemType::ComponentTypeIndex => Some(ComponentTypeIndex::describe()),
-            SystemType::CallerIdentity => Some(CallerIdentity::describe()),
-            SystemType::DefaultGvmOrigin => Some(DefaultGvmOrigin::describe()),
-            SystemType::GenieError => Some(GenieError::describe()),
-            SystemType::GenieResult => None, // Generic type, no fixed layout
-            SystemType::GvmError => Some(GvmError::describe()),
+            SystemType::AmountInSubunits => AmountInSubunits::collect_definitions(&mut collector),
+            SystemType::EntityId => EntityId::collect_definitions(&mut collector),
+            SystemType::GvmComponentId => GvmComponentId::collect_definitions(&mut collector),
+            SystemType::GvmComponentHeader => {
+                GvmComponentHeader::collect_definitions(&mut collector);
+            }
+            SystemType::GvmComponentIndex => {
+                GvmComponentIndex::collect_definitions(&mut collector);
+            }
+            SystemType::GvmPushIndex => GvmPushIndex::collect_definitions(&mut collector),
+            SystemType::GvmContract => GvmContract::collect_definitions(&mut collector),
+            SystemType::GvmContractCodeId => {
+                GvmContractCodeId::collect_definitions(&mut collector);
+            }
+            SystemType::GvmContractVersion => {
+                GvmContractVersion::collect_definitions(&mut collector);
+            }
+            SystemType::GvmComponentCodeId => {
+                GvmComponentCodeId::collect_definitions(&mut collector);
+            }
+            SystemType::ComponentTypeIndex => {
+                ComponentTypeIndex::collect_definitions(&mut collector);
+            }
+            SystemType::CallerIdentity => CallerIdentity::collect_definitions(&mut collector),
+            SystemType::DefaultGvmOrigin => DefaultGvmOrigin::collect_definitions(&mut collector),
+            SystemType::GenieError => GenieError::collect_definitions(&mut collector),
+            SystemType::GenieResult => {}
+            SystemType::GvmError => GvmError::collect_definitions(&mut collector),
         }
+        collector.into_values().collect()
     }
 
     /// Returns whether this system type has an ABI layout.
@@ -234,19 +298,19 @@ mod tests {
     }
 
     #[test]
-    fn layout_returns_some_for_non_generic_types() {
+    fn definition_returns_some_for_non_generic_types() {
         for system_type in SystemType::VARIANTS {
-            let layout = system_type.layout();
+            let def = system_type.definition();
             if *system_type == SystemType::GenieResult {
                 assert!(
-                    layout.is_none(),
-                    "GenieResult should not have a layout (it's generic)"
+                    def.is_none(),
+                    "GenieResult should not have a definition (it's generic)"
                 );
                 assert!(!system_type.has_layout());
             } else {
                 assert!(
-                    layout.is_some(),
-                    "System type {system_type:?} should have a layout"
+                    def.is_some(),
+                    "System type {system_type:?} should have a definition"
                 );
                 assert!(system_type.has_layout());
             }
@@ -254,67 +318,63 @@ mod tests {
     }
 
     #[test]
-    fn layout_returns_correct_types() {
+    fn definition_returns_correct_types() {
         // AmountInSubunits is a newtype wrapping u128
-        let layout = SystemType::AmountInSubunits.layout();
-        if let Some(AbiValueType::Tuple(elements)) = layout {
+        let def = SystemType::AmountInSubunits
+            .definition()
+            .expect("should have definition");
+        assert_eq!(def.name.as_ref(), "AmountInSubunits");
+        if let AbiValueType::Tuple(elements) = def.def {
             assert_eq!(elements.len(), 1);
             assert!(matches!(
                 elements[0],
                 AbiValueType::Primitive(PrimitiveType::U128)
             ));
         } else {
-            panic!("Expected Tuple for AmountInSubunits");
+            panic!("Expected Tuple def for AmountInSubunits, got {:?}", def.def);
         }
 
         // ComponentTypeIndex is a newtype wrapping u32
-        let layout = SystemType::ComponentTypeIndex.layout();
-        if let Some(AbiValueType::Tuple(elements)) = layout {
+        let def = SystemType::ComponentTypeIndex
+            .definition()
+            .expect("should have definition");
+        assert_eq!(def.name.as_ref(), "ComponentTypeIndex");
+        if let AbiValueType::Tuple(elements) = def.def {
             assert_eq!(elements.len(), 1);
             assert!(matches!(
                 elements[0],
                 AbiValueType::Primitive(PrimitiveType::U32)
             ));
         } else {
-            panic!("Expected Tuple for ComponentTypeIndex");
+            panic!(
+                "Expected Tuple def for ComponentTypeIndex, got {:?}",
+                def.def
+            );
         }
 
-        // EntityId is a newtype wrapping H256 (which wraps PTH256 wrapping [u8; 32]).
-        //
-        // All three are tuple structs, and tuple structs are represented as ABI tuples (including
-        // single-field new-types). That means we expect three nested tuples:
-        // EntityId -> (H256) -> (PTH256) -> ([u8; 32]).
-        let layout = SystemType::EntityId.layout();
-        fn unwrap_singleton_tuples(mut ty: AbiValueType) -> AbiValueType {
-            while let AbiValueType::Tuple(elements) = ty {
-                if elements.len() != 1 {
-                    return AbiValueType::Tuple(elements);
-                }
-                ty = elements
-                    .into_iter()
-                    .next()
-                    .expect("len == 1 implies one element");
-            }
-            ty
-        }
-
-        let unwrapped = match layout {
-            Some(ty) => unwrap_singleton_tuples(ty),
-            None => panic!("Expected layout for EntityId"),
-        };
-
-        if let AbiValueType::Array { inner, length } = unwrapped {
-            assert_eq!(length, 32);
-            assert!(matches!(*inner, AbiValueType::Primitive(PrimitiveType::U8)));
+        // EntityId is a newtype wrapping H256.
+        // With Named references, the definition's layout is Tuple([Named("H256")])
+        // rather than deeply-nested inline tuples.
+        let def = SystemType::EntityId
+            .definition()
+            .expect("should have definition");
+        assert_eq!(def.name.as_ref(), "EntityId");
+        if let AbiValueType::Tuple(elements) = &def.def {
+            assert_eq!(elements.len(), 1);
+            assert!(
+                matches!(&elements[0], AbiValueType::Named(name) if name.as_ref() == "H256"),
+                "Expected Named(\"H256\"), got {:?}",
+                elements[0]
+            );
         } else {
-            panic!("Expected Array after unwrapping singleton tuples for EntityId");
+            panic!("Expected Tuple def for EntityId, got {:?}", def.def);
         }
 
         // CallerIdentity is an enum
-        assert!(matches!(
-            SystemType::CallerIdentity.layout(),
-            Some(AbiValueType::Enum(_))
-        ));
+        let def = SystemType::CallerIdentity
+            .definition()
+            .expect("should have definition");
+        assert!(matches!(def.def, AbiValueType::Enum(_)));
     }
 
     #[test]
@@ -339,6 +399,112 @@ mod tests {
         assert!(get_layout("AmountInSubunits").is_some());
         assert!(get_layout("GenieResult").is_none());
         assert!(get_layout("UnknownType").is_none());
+    }
+
+    #[test]
+    fn expanded_layout_returns_some_for_non_generic_types() {
+        for system_type in SystemType::VARIANTS {
+            let expanded = system_type.expanded_layout();
+            if *system_type == SystemType::GenieResult {
+                assert!(
+                    expanded.is_none(),
+                    "GenieResult should not have an expanded layout"
+                );
+            } else {
+                assert!(
+                    expanded.is_some(),
+                    "System type {system_type:?} should have an expanded layout"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn expanded_layout_contains_no_named_refs() {
+        fn assert_no_named(ty: &AbiValueType, context: &str) {
+            match ty {
+                AbiValueType::Named(name) => {
+                    panic!(
+                        "Found Named(\"{}\") in expanded layout of {context}",
+                        name.as_ref()
+                    );
+                }
+                AbiValueType::Primitive(_) => {}
+                AbiValueType::Array { inner, .. } => assert_no_named(inner, context),
+                AbiValueType::Vector(inner)
+                | AbiValueType::Option(inner)
+                | AbiValueType::Set(inner) => {
+                    assert_no_named(inner, context);
+                }
+                AbiValueType::Map { key, value } => {
+                    assert_no_named(key, context);
+                    assert_no_named(value, context);
+                }
+                AbiValueType::Tuple(elements) => {
+                    for e in elements {
+                        assert_no_named(e, context);
+                    }
+                }
+                AbiValueType::Struct(s) => {
+                    for f in &s.fields {
+                        assert_no_named(&f.r#type, context);
+                    }
+                }
+                AbiValueType::Enum(e) => {
+                    for v in &e.variants {
+                        if let Some(fields) = &v.fields {
+                            match fields {
+                                gen_contract_metadata::abi::abi_v1::AbiVariantFields::Tuple(
+                                    types,
+                                ) => {
+                                    for t in types {
+                                        assert_no_named(t, context);
+                                    }
+                                }
+                                gen_contract_metadata::abi::abi_v1::AbiVariantFields::Named(
+                                    named,
+                                ) => {
+                                    for f in named {
+                                        assert_no_named(&f.r#type, context);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                AbiValueType::Imported(_) | AbiValueType::ContractRef(_) => {}
+            }
+        }
+
+        for system_type in SystemType::VARIANTS {
+            if let Some(layout) = system_type.expanded_layout() {
+                assert_no_named(&layout, system_type.name());
+            }
+        }
+    }
+
+    #[test]
+    fn expanded_layout_entity_id_is_fully_resolved() {
+        let layout = SystemType::EntityId
+            .expanded_layout()
+            .expect("EntityId should have expanded layout");
+        // EntityId is a newtype chain that ultimately wraps [u8; 32].
+        // The expanded layout must be a nested Tuple structure ending in Array(U8, 32).
+        // Find the leaf Array by unwrapping Tuple layers.
+        fn find_leaf_array(ty: &AbiValueType) -> Option<(&AbiValueType, u32)> {
+            match ty {
+                AbiValueType::Tuple(elems) if elems.len() == 1 => find_leaf_array(&elems[0]),
+                AbiValueType::Array { inner, length } => Some((inner.as_ref(), *length)),
+                _ => None,
+            }
+        }
+        let (inner, length) = find_leaf_array(&layout)
+            .unwrap_or_else(|| panic!("Expected nested Tuple→Array for EntityId, got {layout:?}"));
+        assert_eq!(length, 32);
+        assert!(
+            matches!(inner, AbiValueType::Primitive(PrimitiveType::U8)),
+            "Expected Primitive(U8), got {inner:?}"
+        );
     }
 
     #[test]

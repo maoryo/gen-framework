@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     io::ErrorKind,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use crate::generator::{
@@ -56,6 +56,7 @@ type ComponentClientSubmodules = (
 pub(crate) fn expand_generate_contract_client(
     manifest_path: LitStr,
     module: ModuleConfig,
+    base_dir: &Path,
 ) -> Result<TokenStream2> {
     let existing_items = require_empty_inline_module("#[generate_contract_client]", &module)?;
 
@@ -64,7 +65,7 @@ pub(crate) fn expand_generate_contract_client(
     let module_ident = module.ident;
     let span = manifest_path.span();
 
-    let manifest_path_on_disk = resolve_manifest_path(&manifest_path)?;
+    let manifest_path_on_disk = resolve_manifest_path(&manifest_path, base_dir)?;
     let manifest = read_and_parse_manifest(&manifest_path_on_disk, span)?;
     validate_manifest(&manifest, span)?;
 
@@ -74,7 +75,7 @@ pub(crate) fn expand_generate_contract_client(
         role_count,
         protocol_contract_ref_registry,
         protocol_self_ref_registry,
-    ) = generate_component_client_submodules(&manifest_path, &manifest, span)?;
+    ) = generate_component_client_submodules(&manifest_path, &manifest, span, base_dir)?;
 
     // Generate contract ref modules at the contract level (outside role modules)
     let protocol_contract_ref_modules = protocol_contract_ref_registry.generate_modules();
@@ -218,6 +219,7 @@ fn generate_component_client_submodules(
     manifest_path: &LitStr,
     manifest: &ContractArtifactsManifest,
     span: Span,
+    base_dir: &Path,
 ) -> Result<ComponentClientSubmodules> {
     use gen_contract_metadata::abi::abi_v1::AbiValueType;
 
@@ -255,6 +257,7 @@ fn generate_component_client_submodules(
             &abi_lit,
             module_artifacts.component_type_index(),
             &submodule_ident,
+            base_dir,
         )?;
 
         // Collect contract ref types from this ABI for protocol-level generation

@@ -18,3 +18,15 @@ pub mod hex;
 pub mod lifecycle;
 
 pub use describe_abi::DescribeAbi;
+
+/// Hidden re-exports for use by generated code from proc macros.
+/// Not part of the public API.
+#[doc(hidden)]
+pub mod _private {
+    #[cfg(not(feature = "std"))]
+    pub use alloc::{collections::BTreeMap, vec::Vec};
+    #[cfg(feature = "std")]
+    pub use std::{collections::BTreeMap, vec::Vec};
+
+    pub use crate::abi::abi_v1::{AbiTypeInfo, TypeName};
+}

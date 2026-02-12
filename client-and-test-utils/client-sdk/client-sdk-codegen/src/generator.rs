@@ -3,7 +3,11 @@
 //! This module contains the core logic that is shared between the proc-macro
 //! and the snapshot regeneration binary.
 
-use std::{collections::HashSet, env, fs, io, path::PathBuf};
+use std::{
+    collections::HashSet,
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use crate::type_conversion::{
     ContractRefRegistry, SelfRefRegistry, contract_ref_path_to_tokens, generate_storage_struct,
@@ -22,35 +26,24 @@ use syn::{
     parse::{Parse, ParseStream},
 };
 
-fn resolve_path_relative_to_manifest_dir(lit: &LitStr) -> Result<PathBuf> {
-    let manifest_dir = env::var("CARGO_MANIFEST_DIR").map_err(|err| {
-        syn::Error::new(
-            lit.span(),
-            format!("missing CARGO_MANIFEST_DIR env var: {err}"),
-        )
-    })?;
-
-    let mut path = PathBuf::from(manifest_dir);
+/// Resolve a path literal relative to a given base directory.
+///
+/// This is the shared implementation used by both the proc-macro (with `CARGO_MANIFEST_DIR`)
+/// and the CLI tool (with an explicit base directory).
+pub(crate) fn resolve_path_relative_to_base(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+    let mut path = base_dir.to_path_buf();
     path.push(lit.value());
     Ok(path)
 }
 
-pub(crate) fn resolve_abi_path(lit: &LitStr) -> Result<PathBuf> {
-    resolve_path_relative_to_manifest_dir(lit)
+/// Resolve an ABI path literal relative to a base directory.
+pub(crate) fn resolve_abi_path(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+    resolve_path_relative_to_base(lit, base_dir)
 }
 
-/// Resolve a manifest path literal (from `#[generate_contract_client]`) to an on-disk path.
-///
-/// The literal is interpreted as a path relative to the invoking crate's `CARGO_MANIFEST_DIR`.
-///
-/// # Example
-///
-/// ```ignore
-/// // Inside a proc-macro expansion.
-/// let on_disk = resolve_manifest_path(&LitStr::new("target/.../modules.json", Span::call_site()))?;
-/// ```
-pub(crate) fn resolve_manifest_path(lit: &LitStr) -> Result<PathBuf> {
-    resolve_path_relative_to_manifest_dir(lit)
+/// Resolve a manifest path literal relative to a base directory.
+pub(crate) fn resolve_manifest_path(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+    resolve_path_relative_to_base(lit, base_dir)
 }
 
 /// Read and parse an ABI contract JSON file at macro expansion time.
@@ -62,10 +55,14 @@ pub(crate) fn resolve_manifest_path(lit: &LitStr) -> Result<PathBuf> {
 ///
 /// ```ignore
 /// // Inside a proc-macro expansion.
-/// let abi: AbiContract = read_abi_contract(&LitStr::new("contracts/counter.abi.json", Span::call_site()))?;
+/// let base_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+/// let abi: AbiContract = read_abi_contract(
+///     &LitStr::new("contracts/counter.abi.json", Span::call_site()),
+///     base_dir,
+/// )?;
 /// ```
-pub(crate) fn read_abi_contract(abi_path: &LitStr) -> Result<AbiContract> {
-    let abi_path_on_disk = resolve_abi_path(abi_path)?;
+pub(crate) fn read_abi_contract(abi_path: &LitStr, base_dir: &Path) -> Result<AbiContract> {
+    let abi_path_on_disk = resolve_abi_path(abi_path, base_dir)?;
     let abi_json = fs::read_to_string(&abi_path_on_disk).map_err(|err| {
         let help = if err.kind() == io::ErrorKind::NotFound {
             "\nhelp: ensure the ABI JSON exists.\n\
@@ -162,7 +159,7 @@ fn validate_abi_method_name(name: &str, abi_span: Span) -> Result<()> {
 /// `ModuleConfig` keeps parsing costs low, avoids enabling `syn`'s heavy `"full"` feature, and
 /// gives us deterministic spans for UI tests.
 #[derive(Clone)]
-pub(crate) struct ModuleConfig {
+pub struct ModuleConfig {
     pub attrs: Vec<Attribute>,
     pub vis: Visibility,
     pub ident: Ident,
@@ -170,7 +167,7 @@ pub(crate) struct ModuleConfig {
 }
 
 impl ModuleConfig {
-    pub(crate) fn inline_body(&self) -> Option<&TokenStream2> {
+    pub fn inline_body(&self) -> Option<&TokenStream2> {
         self.inline_body.as_ref()
     }
 }
@@ -398,6 +395,7 @@ fn expand_client_from_abi_path_impl(
     module: ModuleConfig,
     allow_existing_items: bool,
     has_parent_self_refs: bool,
+    base_dir: &Path,
 ) -> Result<(TokenStream2, AbiContract)> {
     let existing_items = if allow_existing_items {
         module.inline_body().cloned().unwrap_or_default()
@@ -409,7 +407,7 @@ fn expand_client_from_abi_path_impl(
     let vis = module.vis;
     let module_ident = module.ident;
 
-    let abi = read_abi_contract(abi_path)?;
+    let abi = read_abi_contract(abi_path, base_dir)?;
     let expanded = expand_generate_component_client_from_contract(
         abi.clone(),
         &abi_path.value(),
@@ -437,8 +435,9 @@ pub(crate) fn expand_generate_component_client_from_abi_path(
     abi_path: &LitStr,
     module: ModuleConfig,
     has_parent_self_refs: bool,
+    base_dir: &Path,
 ) -> Result<(TokenStream2, AbiContract)> {
-    expand_client_from_abi_path_impl(abi_path, module, false, has_parent_self_refs)
+    expand_client_from_abi_path_impl(abi_path, module, false, has_parent_self_refs, base_dir)
 }
 
 /// Per-role/module metadata needed by `#[generate_contract_client]`.
@@ -465,11 +464,12 @@ pub(crate) fn generate_protocol_submodule_from_abi_path(
     abi_path: &LitStr,
     role_index: u32,
     submodule_ident: &Ident,
+    base_dir: &Path,
 ) -> Result<(TokenStream2, ProtocolModuleMeta)> {
     let submodule_cfg: ModuleConfig = syn::parse2(quote!(pub mod #submodule_ident {}))?;
     // Manifest mode - parent will have self_refs module
     let (expanded_submodule, abi) =
-        expand_generate_component_client_from_abi_path(abi_path, submodule_cfg, true)?;
+        expand_generate_component_client_from_abi_path(abi_path, submodule_cfg, true, base_dir)?;
 
     let struct_name = derive_struct_name(&abi, submodule_ident);
     let client_struct_ident = format_ident!("{struct_name}");
@@ -486,13 +486,14 @@ pub(crate) fn generate_protocol_submodule_from_abi_path(
 }
 
 /// Expand a generate_component_client macro invocation.
-pub(crate) fn expand_generate_component_client(
+pub fn expand_generate_component_client(
     abi_path: LitStr,
     module: ModuleConfig,
+    base_dir: &Path,
 ) -> Result<TokenStream2> {
     // Standalone mode - no parent self_refs module
     let (expanded, _abi) =
-        expand_generate_component_client_from_abi_path(&abi_path, module, false)?;
+        expand_generate_component_client_from_abi_path(&abi_path, module, false, base_dir)?;
     Ok(expanded)
 }
 
@@ -501,22 +502,26 @@ pub(crate) fn expand_generate_component_client(
 /// Unlike `expand_generate_component_client`, this allows additional items in the module body
 /// which are preserved after the generated code. This is useful for builtin components that
 /// need custom constructors or helper methods.
-pub(crate) fn expand_generate_builtin_client(
+pub fn expand_generate_builtin_client(
     abi_path: LitStr,
     module: ModuleConfig,
+    base_dir: &Path,
 ) -> Result<TokenStream2> {
-    let (expanded, _abi) = expand_client_from_abi_path_impl(&abi_path, module, true, false)?;
+    let (expanded, _abi) =
+        expand_client_from_abi_path_impl(&abi_path, module, true, false, base_dir)?;
     Ok(expanded)
 }
 
-pub(crate) fn expand_generate_contract_client(
+/// Expand a generate_contract_client macro invocation.
+pub fn expand_generate_contract_client(
     manifest_path: LitStr,
     module: ModuleConfig,
+    base_dir: &Path,
 ) -> Result<TokenStream2> {
-    crate::manifest::expand_generate_contract_client(manifest_path, module)
+    crate::manifest::expand_generate_contract_client(manifest_path, module, base_dir)
 }
 
-pub(crate) fn derive_struct_name(abi: &AbiContract, module_ident: &Ident) -> String {
+pub fn derive_struct_name(abi: &AbiContract, module_ident: &Ident) -> String {
     let contract_name = abi.contract_name.as_ref().trim();
     let module_name = abi.module_name.as_ref().trim();
 
@@ -533,7 +538,7 @@ pub(crate) fn derive_struct_name(abi: &AbiContract, module_ident: &Ident) -> Str
     base.to_upper_camel_case()
 }
 
-pub(crate) fn generate_functions(
+pub fn generate_functions(
     abi: &AbiContract,
     abi_span: Span,
     contract_ref_registry: &ContractRefRegistry,
@@ -715,7 +720,7 @@ fn strip_installation_return_value_param(params: &[AbiParam]) -> &[AbiParam] {
     params.split_first().map(|(_, rest)| rest).unwrap_or(params)
 }
 
-pub(crate) fn generate_function(
+pub fn generate_function(
     func: &AbiMethod,
     used_method_names: &mut HashSet<String>,
     abi_span: Span,
@@ -786,9 +791,9 @@ pub(crate) fn generate_function(
     })
 }
 
-pub(crate) struct Argument {
-    pub(crate) ident: Ident,
-    pub(crate) ty: TokenStream2,
+pub struct Argument {
+    pub ident: Ident,
+    pub ty: TokenStream2,
 }
 
 /// Format ABI arguments into signature tokens and identifier list.
@@ -840,8 +845,7 @@ pub(crate) fn too_many_args_attr(total_param_count: usize) -> TokenStream2 {
 /// * `fields` - The list of ABI parameters to convert.
 /// * `abi_span` - The proc-macro span for error reporting.
 /// * `method_name` - The name of the method (for diagnostics).
-#[cfg(test)]
-pub(crate) fn generate_arguments(
+pub fn generate_arguments(
     fields: &[AbiParam],
     abi_span: Span,
     method_name: &str,
@@ -911,6 +915,16 @@ fn type_to_tokens_with_registries(
         return Ok(contract_ref_path_to_tokens(name.as_ref(), false));
     }
 
+    // Check if this is a Named type that references a contract ref type.
+    // Method parameters reference contract refs via Named types (e.g., "Alpha",
+    // "alpha::Holder") rather than ContractRef variants. The registry resolves
+    // these to fully-qualified paths like `token_mock::Alpha`.
+    if !contract_ref_registry.is_empty()
+        && let Some(tokens) = contract_ref_registry.resolve_contract_ref_type(ty)
+    {
+        return Ok(tokens);
+    }
+
     // Default conversion
     value_type_to_tokens(ty, abi_span)
 }
@@ -978,7 +992,7 @@ where
 /// # Returns
 /// - On success: Rust type as a `TokenStream2` suitable for use in function signature codegen.
 /// - On failure: A [`syn::Error`] describing the validation or conversion issue.
-pub(crate) fn generate_return_type(
+pub fn generate_return_type(
     returns: &[AbiParam],
     abi_span: Span,
     method_name: &str,
@@ -1010,7 +1024,7 @@ pub(crate) fn generate_return_type(
     }
 }
 
-pub(crate) fn make_tuple<T: ToTokens>(items: &[T]) -> TokenStream2 {
+pub fn make_tuple<T: ToTokens>(items: &[T]) -> TokenStream2 {
     match items.len() {
         0 => quote!(()),
         1 => {
@@ -1022,7 +1036,7 @@ pub(crate) fn make_tuple<T: ToTokens>(items: &[T]) -> TokenStream2 {
 }
 
 /// Normalizes an arbitrary string into a valid, unique Rust identifier using a fallback when needed.
-pub(crate) fn sanitize_ident(name: &str, fallback: &str, taken: &mut HashSet<String>) -> String {
+pub fn sanitize_ident(name: &str, fallback: &str, taken: &mut HashSet<String>) -> String {
     let base = if name.trim().is_empty() {
         fallback
     } else {
@@ -1067,7 +1081,7 @@ pub(crate) fn sanitize_ident(name: &str, fallback: &str, taken: &mut HashSet<Str
     }
 }
 
-pub(crate) fn is_view_method(method: &AbiMethod) -> bool {
+pub fn is_view_method(method: &AbiMethod) -> bool {
     matches!(method.access_modifier, AccessModifier::View)
 }
 
@@ -1407,8 +1421,8 @@ pub(crate) fn is_runtime_only_method(method: &AbiMethod) -> bool {
     matches!(method.access_modifier, AccessModifier::RuntimeOnly)
 }
 
-#[cfg(test)]
-pub(crate) fn render_tokens(tokens: &TokenStream2) -> String {
+/// Render a token stream as formatted Rust source code using `prettyplease`.
+pub fn render_tokens(tokens: &TokenStream2) -> String {
     // Parse the token stream into a syntax tree
     let file = match syn::parse2::<syn::File>(tokens.clone()) {
         Ok(file) => file,
