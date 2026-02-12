@@ -20,7 +20,7 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
 2. Download the latest **gen** and **cargo-genie** binaries from this repository’s releases:
 
    ```bash
-   gh release download -R gen-bc/eyal-gen-framework -D ~/bin -p "*"
+   gh release download -R gen-bc/gen-framework-preview -D ~/bin -p "*"
    chmod +x ~/bin/gen
    chmod +x ~/bin/cargo-genie
    cp ~/bin/cargo-genie ~/.cargo/bin/
@@ -47,7 +47,7 @@ Use `cargo genie install-env --install` to install missing dependencies non-inte
 Run:
 
 ```bash
-cargo genie init-contract --gen-framework-path https://github.com/gen-bc/eyal-gen-framework
+cargo genie init-contract --gen-framework-path https://github.com/gen-bc/gen-framework-preview
 ```
 
 You will be prompted for the contract name and number of components. Or pass them directly:
