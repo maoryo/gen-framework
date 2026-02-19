@@ -101,7 +101,7 @@ pub(crate) fn contract_macro_impl(attr: TokenStream2, item: TokenStream2) -> Tok
     if !attr.is_empty() {
         return Error::new(
             Span::call_site(),
-            "#[contract] does not accept any attributes. Error types are auto-discovered by cargo-genie.",
+            "#[contract] does not accept any attributes. Error types are auto-discovered by genie.",
         )
         .to_compile_error();
     }

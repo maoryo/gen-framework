@@ -4,6 +4,11 @@ expression: pretty.trim()
 ---
 pub mod tuple_structs_empty {
     ///Generated from ABI file `tests/fixtures/tuple_structs_empty.abi.json`.
+    #[doc(hidden)]
+    const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/",
+        "tests/fixtures/tuple_structs_empty.abi.json")
+    );
     /// zero element tuple
     #[derive(
         Debug,

@@ -275,8 +275,8 @@ pub(crate) struct ComponentInfo {
 /// - `name`: Contract name derived from module identifier
 /// - `original_module`: The original `ItemMod` for preserving attributes
 /// - `components`: All extracted component information
-/// - `error_types`: Error type identifiers from cargo-genie manifest
-/// - `event_types`: Event type identifiers from cargo-genie manifest
+/// - `error_types`: Error type identifiers from genie manifest
+/// - `event_types`: Event type identifiers from genie manifest
 #[derive(Clone)]
 pub(crate) struct ParsedContract {
     /// Contract name (from module identifier, e.g., `"fungible_token"`).
@@ -288,9 +288,9 @@ pub(crate) struct ParsedContract {
     /// All component information extracted from submodules.
     pub components: Vec<ComponentInfo>,
 
-    /// Error type identifiers discovered by cargo-genie.
+    /// Error type identifiers discovered by genie.
     pub error_types: Vec<syn::Ident>,
 
-    /// Event type identifiers discovered by cargo-genie.
+    /// Event type identifiers discovered by genie.
     pub event_types: Vec<syn::Ident>,
 }

@@ -10,7 +10,7 @@ use syn::{Attribute, Data, DeriveInput, parse_quote, parse2};
 /// Implementation of the #[event_type] attribute macro
 ///
 /// This macro:
-/// 1. Marks the struct as an event type (for ABI generation via cargo-genie scanning)
+/// 1. Marks the struct as an event type (for ABI generation via genie scanning)
 /// 2. Automatically derives `BorshSerialize`
 /// 3. Generates `EventTypeName` implementation for the struct
 /// 4. Generates an inherent `emit()` method for convenience (no trait import needed)

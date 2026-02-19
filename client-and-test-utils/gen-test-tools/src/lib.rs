@@ -52,4 +52,4 @@ pub use cli_executor::{
 /// Default RPC port used by the validator config.
 pub(crate) const DEFAULT_RPC_PORT: u16 = 30001;
 /// Default timeout for waiting for the validator to become ready.
-pub(crate) const DEFAULT_READY_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const DEFAULT_READY_TIMEOUT: Duration = Duration::from_secs(15);

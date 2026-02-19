@@ -212,8 +212,8 @@ mod tests {
         AbacAttribute, AbacAttributes, DelegatedAccessModifier, EntityId, GrantScope,
         VmComponentIndex,
         gvm::{
-            ComponentTypeIndex, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex,
-            GvmContract, GvmContractVersion, GvmPushIndex,
+            ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
+            GvmComponentIndex, GvmContract, GvmPushIndex,
         },
     };
 
@@ -236,7 +236,7 @@ mod tests {
         GvmComponentId::new(
             entity_id,
             GvmComponentHeader::builder()
-                .version(GvmContractVersion::Latest)
+                .version(ContractVersion::Latest)
                 .index(GvmComponentIndex::Specified(VmComponentIndex::new(index)))
                 .contract(root)
                 .component_code_id(code_id)

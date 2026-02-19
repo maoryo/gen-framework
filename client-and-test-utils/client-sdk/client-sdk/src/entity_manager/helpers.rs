@@ -1,7 +1,7 @@
 use ecalls::types::NewComponent;
 use gen_rpc_client::types::ActivationInfo;
 use vm_primitives::EntityId;
-use vm_primitives::gvm::{GvmComponentHeader, GvmComponentId, GvmContract, GvmContractVersion};
+use vm_primitives::gvm::{ContractVersion, GvmComponentHeader, GvmComponentId, GvmContract};
 
 use crate::activation_result::{TraceReceipt, TracedComponent};
 use crate::contract::Contract;
@@ -32,7 +32,7 @@ pub fn component_id_from_new_component_entity_id(
     new_component: &NewComponent,
 ) -> GvmComponentId {
     let header = GvmComponentHeader::builder()
-        .version(GvmContractVersion::Latest)
+        .version(ContractVersion::Latest)
         .index(new_component.new_component_index)
         .contract(root)
         .component_code_id(new_component.component_code_id)

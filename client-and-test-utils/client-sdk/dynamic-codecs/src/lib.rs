@@ -308,7 +308,6 @@ mod tests {
             .component_type_index(gen_contract_metadata::abi::abi_v1::ComponentTypeIndex::new(
                 0,
             ))
-            .contract_version("1.0.0".into())
             .methods(vec![make_multi_param_method()])
             .types(vec![])
             .build()

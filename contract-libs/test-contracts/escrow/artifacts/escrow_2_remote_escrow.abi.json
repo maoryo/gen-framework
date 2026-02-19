@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "remote_escrow",
   "component_type_index": 2,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "burn",

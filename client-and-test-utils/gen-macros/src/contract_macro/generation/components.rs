@@ -1017,7 +1017,6 @@ fn generate_component_abi(
         encoding: AbiEncoding::Borsh,
         module_name: component_info.name.clone().into(),
         component_type_index: component_type_index.into(),
-        contract_version: "1.0".into(),
         methods: abi_output.methods,
         types: abi_output.types,
         errors: abi_output.errors,

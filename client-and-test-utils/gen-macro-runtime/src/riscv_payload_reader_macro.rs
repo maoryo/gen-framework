@@ -1,7 +1,7 @@
 //! # RISC-V Payload Reader Macro
 //!
 //! This macro generates functions to extract JSON data from RISC-V ELF binaries
-//! that contain embedded ABI sections (e.g., created by cargo-genie during contract builds).
+//! that contain embedded ABI sections (e.g., created by genie during contract builds).
 //!
 //! ## Usage
 //!

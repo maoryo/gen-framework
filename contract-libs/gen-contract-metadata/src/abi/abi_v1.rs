@@ -90,8 +90,6 @@ define_abi_newtype! {
     ContractName,
     /// Newtype for module names
     ModuleName,
-    /// Newtype for contract versions
-    ContractVersion,
     /// Newtype for method names
     MethodName,
     /// Newtype for parameter names
@@ -239,8 +237,6 @@ pub struct AbiContract {
     pub module_name: ModuleName,
     /// Role index assigned to this module
     pub component_type_index: ComponentTypeIndex,
-    /// Contract version
-    pub contract_version: ContractVersion,
     /// List of all methods in this module
     pub methods: Vec<AbiMethod>,
     /// List of user-defined/imported types referenced by entry points
@@ -2080,7 +2076,6 @@ mod tests {
             .encoding(AbiEncoding::Borsh)
             .module_name("system".into())
             .component_type_index(ComponentTypeIndex::new(0))
-            .contract_version("1.0.0".into())
             .methods(vec![
                 AbiMethod::builder()
                     .name("noop".into())
@@ -2123,7 +2118,6 @@ mod tests {
             .encoding(AbiEncoding::Borsh)
             .module_name("holder".into())
             .component_type_index(ComponentTypeIndex::new(2))
-            .contract_version("1.0.0".into())
             .methods(vec![
                 AbiMethod::builder()
                     .name("noop".into())
@@ -2231,7 +2225,6 @@ mod tests {
             "encoding": "Borsh",
             "module_name": "issuer",
             "component_type_index": 1,
-            "contract_version": "2.0.0",
             "methods": [],
             "types": [
                 {
@@ -2296,7 +2289,6 @@ mod tests {
             "encoding": "Borsh",
             "module_name": "issuer",
             "component_type_index": 1,
-            "contract_version": "2.0.0",
             "methods": []
         });
 

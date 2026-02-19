@@ -16,6 +16,7 @@ use sha2::Sha256;
 use strum::IntoDiscriminant;
 use strum_macros::EnumDiscriminants;
 use thiserror::Error;
+use zerocopy::byteorder::{LittleEndian, U32};
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 /// HRP for bech32m encoding of GVM component IDs (Display format).
@@ -118,17 +119,26 @@ impl UserEvent {
 #[repr(u8)]
 #[borsh(use_discriminant = true)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum GvmContractVersion {
+pub enum ContractVersion {
     /// Use the latest deployed contract implementation.
     Latest = 0,
     /// Use a specific contract implementation version.
     Specific(u32) = 1,
 }
 
-impl HashDigest for GvmContractVersion {
+impl ContractVersion {
+    pub fn is_latest(&self) -> bool {
+        match self {
+            ContractVersion::Latest => true,
+            ContractVersion::Specific(version_id) => version_id == &0,
+        }
+    }
+}
+
+impl HashDigest for ContractVersion {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
         state.update((self.discriminant() as u8).to_le_bytes());
-        if let GvmContractVersion::Specific(version) = self {
+        if let ContractVersion::Specific(version) = self {
             state.update(version.to_le_bytes());
         }
     }
@@ -337,6 +347,69 @@ impl fmt::Display for ComponentTypeIndex {
     }
 }
 
+/// Number of component types in a contract bundle.
+///
+/// This represents how many distinct component type artifacts (Root, Issuer, Holder, etc.)
+/// are included in a single contract deployment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, FromBytes, IntoBytes, KnownLayout, Immutable)]
+#[repr(transparent)]
+pub struct ContractComponentTypeCount(U32<LittleEndian>);
+
+impl ContractComponentTypeCount {
+    /// Creates a new contract component type count.
+    pub const fn new(value: u32) -> Self {
+        Self(U32::new(value))
+    }
+
+    /// Returns `true` when this bundle contains the given component type index.
+    pub fn contains_component_type_index(self, component_type_index: ComponentTypeIndex) -> bool {
+        component_type_index.as_u32() < self.0.get()
+    }
+
+    /// Returns `true` when component type count is zero.
+    pub fn is_zero(self) -> bool {
+        self.0.get() == 0
+    }
+
+    /// Returns the max valid component type index for this bundle.
+    ///
+    /// For empty bundles this saturates to `ComponentTypeIndex::ROOT`.
+    pub fn max_component_type_index(self) -> ComponentTypeIndex {
+        ComponentTypeIndex::new(self.0.get().saturating_sub(1))
+    }
+}
+
+impl From<u32> for ContractComponentTypeCount {
+    fn from(value: u32) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<ContractComponentTypeCount> for u32 {
+    fn from(count: ContractComponentTypeCount) -> Self {
+        count.0.get()
+    }
+}
+
+impl HashDigest for ContractComponentTypeCount {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update(self.0.get().to_le_bytes());
+    }
+}
+
+impl BorshSerialize for ContractComponentTypeCount {
+    fn serialize<W: borsh::io::Write>(&self, writer: &mut W) -> Result<(), borsh::io::Error> {
+        self.0.get().serialize(writer)
+    }
+}
+
+impl BorshDeserialize for ContractComponentTypeCount {
+    fn deserialize_reader<R: borsh::io::Read>(reader: &mut R) -> Result<Self, borsh::io::Error> {
+        let value = u32::deserialize_reader(reader)?;
+        Ok(Self::new(value))
+    }
+}
+
 /// Length in bytes of the serialized `GvmContract` representation (288 bits = 32 bytes for entity id + 4 bytes for component index).
 pub const GVM_ROOT_BYTES_LEN: usize = size_of::<EntityId>() + size_of::<VmComponentIndex>();
 
@@ -455,7 +528,7 @@ impl GvmContract {
         // Use root role variant of the component_code_id
         let component_code_id = component_code_id.root_component_code_id();
         let header =
-            GvmComponentHeader::new(GvmContractVersion::Latest, index, *self, component_code_id);
+            GvmComponentHeader::new(ContractVersion::Latest, index, *self, component_code_id);
         GvmComponentId {
             component_entity_id: component_entity,
             header,
@@ -620,6 +693,17 @@ impl GvmContractCodeId {
         Self {
             pusher_entity,
             push_index,
+        }
+    }
+
+    /// Creates a [`GvmComponentCodeId`] for a specific component type within this contract code.
+    pub const fn component_code_id(
+        self,
+        component_type_index: ComponentTypeIndex,
+    ) -> GvmComponentCodeId {
+        GvmComponentCodeId {
+            contract_code_id: self,
+            component_type_index,
         }
     }
 
@@ -798,7 +882,7 @@ impl fmt::Display for GvmComponentCodeId {
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmComponentHeader {
-    version: GvmContractVersion,
+    version: ContractVersion,
     index: GvmComponentIndex,
     contract: GvmContract,
     component_code_id: GvmComponentCodeId,
@@ -806,7 +890,7 @@ pub struct GvmComponentHeader {
 
 impl GvmComponentHeader {
     pub(crate) fn new(
-        version: GvmContractVersion,
+        version: ContractVersion,
         index: GvmComponentIndex,
         root: GvmContract,
         component_code_id: GvmComponentCodeId,
@@ -827,7 +911,7 @@ impl GvmComponentHeader {
         &self.contract
     }
 
-    pub fn version(&self) -> &GvmContractVersion {
+    pub fn version(&self) -> &ContractVersion {
         &self.version
     }
 
@@ -918,7 +1002,7 @@ impl GvmComponentId {
         Self {
             component_entity_id: entity_id,
             header: GvmComponentHeader::new(
-                GvmContractVersion::Latest,
+                ContractVersion::Latest,
                 GvmComponentIndex::ENTITY_MANAGER,
                 GvmContract::default(),
                 GvmComponentCodeId::default(),
@@ -1055,7 +1139,7 @@ impl FromStr for GvmComponentId {
             component_type_index,
         );
         let header = GvmComponentHeader::new(
-            GvmContractVersion::Latest,
+            ContractVersion::Latest,
             header_index,
             contract,
             component_code_id,
@@ -1182,13 +1266,6 @@ impl<S: Signer> HashDigest for GvmOrigin<S> {
 
 pub type DefaultGvmOrigin = GvmOrigin<EntityIdSigner>;
 
-/// Response payload returned by the entity manager `get_entity_info` entry point.
-#[derive(Debug, Clone, BorshSerialize, BorshDeserialize)]
-pub struct GvmGetEntityInfo {
-    pub components: Vec<GvmComponentId>,
-    pub owner: DefaultGvmOrigin,
-}
-
 /// Status of a component installation.
 ///
 /// Tracks whether a component is still being installed or is ready for use.
@@ -1245,7 +1322,7 @@ impl InstalledComponentInfo {
         component_index: VmComponentIndex,
     ) -> GvmComponentId {
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(component_index))
             .contract(self.gvm_contract)
             .component_code_id(self.component_code_id)
@@ -1326,7 +1403,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1352,7 +1429,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1409,7 +1486,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1438,7 +1515,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1466,7 +1543,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1495,7 +1572,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1532,7 +1609,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
@@ -1573,7 +1650,7 @@ mod tests {
             GvmComponentIndex::Specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
             .contract(contract)
             .component_code_id(component_code_id)

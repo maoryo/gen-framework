@@ -238,7 +238,6 @@ mod tests {
             encoding: AbiEncoding::Borsh,
             module_name: "test_module".into(),
             component_type_index: ComponentTypeIndex::new(0),
-            contract_version: "1.0.0".into(),
             methods: vec![method1, method2],
             types: vec![],
             errors: vec![],

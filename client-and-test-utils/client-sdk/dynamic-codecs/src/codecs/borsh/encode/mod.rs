@@ -354,7 +354,6 @@ mod tests {
             .encoding(AbiEncoding::Borsh)
             .module_name("default".into())
             .component_type_index(ComponentTypeIndex::new(0))
-            .contract_version("1.0.0".into())
             .methods(vec![
                 AbiMethod::builder()
                     .name("set_nested".into())

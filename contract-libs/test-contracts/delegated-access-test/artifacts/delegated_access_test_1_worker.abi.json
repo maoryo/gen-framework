@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "worker",
   "component_type_index": 1,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "burn_from_holder",

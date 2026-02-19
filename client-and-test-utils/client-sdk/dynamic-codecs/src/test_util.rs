@@ -25,7 +25,6 @@ pub(crate) fn make_test_contract(
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(methods)
         .types(types)
         .build()
@@ -140,7 +139,6 @@ pub(crate) fn make_primitives_abi() -> AbiContract {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             // Setter methods (for encode tests)
             make_param_method("set_bool", PrimitiveType::Bool),
@@ -260,7 +258,6 @@ pub(crate) fn make_status_abi() -> AbiContract {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("set_status".into())
@@ -333,7 +330,6 @@ pub(crate) fn make_containers_abi() -> AbiContract {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             // Vector
             AbiMethod::builder()

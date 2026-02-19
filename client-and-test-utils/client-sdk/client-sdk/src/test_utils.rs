@@ -1,8 +1,8 @@
 use crate::types::{EntityId, GvmComponentId};
 use vm_primitives::VmComponentIndex;
 use vm_primitives::gvm::{
-    GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex, GvmContract, GvmContractCodeId,
-    GvmContractVersion, GvmPushIndex,
+    ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex, GvmContract,
+    GvmContractCodeId, GvmPushIndex,
 };
 
 /// Builds an RPC `Event` that represents a GVM kernel async entrypoint call result (Ok bytes).
@@ -42,7 +42,7 @@ pub fn test_component_id() -> GvmComponentId {
         GvmComponentIndex::Specified(VmComponentIndex::new(1)),
     );
     let header = GvmComponentHeader::builder()
-        .version(GvmContractVersion::Latest)
+        .version(ContractVersion::Latest)
         .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
         .contract(gvm_root)
         .component_code_id(component_code_id)

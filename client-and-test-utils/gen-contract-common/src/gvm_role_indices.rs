@@ -1,7 +1,7 @@
 //! Common utilities for contract module handling
 //!
 //! This crate provides shared functionality for both the `#[contract]` macro
-//! and the `cargo-genie` build tool to ensure consistent role index assignment.
+//! and the `genie` build tool to ensure consistent role index assignment.
 
 /// Name of the root module that always gets role index 0
 pub const ROOT_MODULE_NAME: &str = "root";

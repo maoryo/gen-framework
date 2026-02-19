@@ -66,9 +66,8 @@ pub(crate) fn read_abi_contract(abi_path: &LitStr, base_dir: &Path) -> Result<Ab
     let abi_json = fs::read_to_string(&abi_path_on_disk).map_err(|err| {
         let help = if err.kind() == io::ErrorKind::NotFound {
             "\nhelp: ensure the ABI JSON exists.\n\
-help: if this ABI is produced by cargo-genie, build the contracts to regenerate ABIs:\n\
-help:   cargo genie build-all gen-framework\n\
-help:   (install cargo-genie with: cargo install --path tools/cargo-genie)"
+help: if this ABI is produced by genie, build the contracts to regenerate ABIs:\n\
+help:   gen genie build-all gen-framework"
         } else {
             ""
         };
@@ -205,6 +204,7 @@ impl Parse for ModuleConfig {
 pub(crate) fn expand_generate_component_client_from_contract(
     abi: AbiContract,
     abi_source_label: &str,
+    abi_dependency_rel_path: &LitStr,
     attrs: Vec<Attribute>,
     vis: Visibility,
     module_ident: Ident,
@@ -302,6 +302,13 @@ pub(crate) fn expand_generate_component_client_from_contract(
             #self_refs_reexport
 
             #[doc = #abi_source_comment]
+            // Keep a real rustc-tracked dependency on the ABI file so proc-macro output
+            // is regenerated when ABI JSON changes (prevents stale cached return types).
+            // Use CARGO_MANIFEST_DIR + relative ABI path to keep generated code deterministic
+            // across machines (snapshot tests should not embed host-specific absolute paths).
+            #[doc(hidden)]
+            const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str =
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", #abi_dependency_rel_path));
 
             #(#type_definitions)*
 
@@ -411,6 +418,7 @@ fn expand_client_from_abi_path_impl(
     let expanded = expand_generate_component_client_from_contract(
         abi.clone(),
         &abi_path.value(),
+        abi_path,
         attrs,
         vis,
         module_ident,

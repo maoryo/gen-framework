@@ -1,9 +1,13 @@
 ---
-source: client-sdk/client-sdk-macros/src/tests.rs
+source: gen-framework/client-and-test-utils/client-sdk/client-sdk-macros/src/tests.rs
 expression: pretty.trim()
 ---
 pub mod multi_param {
     ///Generated from ABI file `tests/fixtures/multi_param.abi.json`.
+    #[doc(hidden)]
+    const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/multi_param.abi.json")
+    );
     /// Event types and enum for this component.
     pub mod events {
         use super::*;

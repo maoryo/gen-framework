@@ -393,7 +393,7 @@ mod tests {
             &self,
             _entity_id: gen_rpc_client::types::EntityId,
             _expanded_info: bool,
-        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::EntityInfo> {
+        ) -> jsonrpsee::core::RpcResult<rpc_types::GetEntityResponse> {
             Err(jsonrpsee::types::ErrorObjectOwned::owned(
                 -32601,
                 "not implemented",

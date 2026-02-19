@@ -130,9 +130,8 @@ fn read_and_parse_manifest(path: &PathBuf, span: Span) -> Result<ContractArtifac
     let json = fs::read_to_string(path).map_err(|err| {
         let help = if err.kind() == ErrorKind::NotFound {
             "\nhelp: ensure the artifacts manifest exists.\n\
-help: if this manifest is produced by cargo-genie, build the contracts to regenerate artifacts:\n\
-help:   cargo genie build-all gen-framework\n\
-help:   (install cargo-genie with: cargo install --path tools/cargo-genie)"
+help: if this manifest is produced by genie, build the contracts to regenerate artifacts:\n\
+help:   gen genie build-all gen-framework"
         } else {
             ""
         };
@@ -148,7 +147,7 @@ help:   (install cargo-genie with: cargo install --path tools/cargo-genie)"
         syn::Error::new(
             span,
             format!(
-                "failed to parse artifacts manifest JSON `{}`: {err}\nhelp: regenerate the manifest (e.g. via cargo-genie build) or fix the file contents",
+                "failed to parse artifacts manifest JSON `{}`: {err}\nhelp: regenerate the manifest (e.g. via `gen genie build`) or fix the file contents",
                 path.display(),
             ),
         )

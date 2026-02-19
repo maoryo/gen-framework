@@ -113,7 +113,6 @@ fn resolve_imported_type_prefers_local_definition() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("get_amount".into())
@@ -169,7 +168,6 @@ fn resolve_unknown_imported_type_fails() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("test".into())
@@ -205,7 +203,6 @@ fn resolve_nested_types() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("complex".into())
@@ -260,7 +257,6 @@ fn resolve_array_type() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("with_array".into())
@@ -300,7 +296,6 @@ fn resolve_tuple_type() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("with_tuple".into())
@@ -344,7 +339,6 @@ fn resolve_complex_system_type() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("get_caller".into())
@@ -379,7 +373,6 @@ fn resolve_method_type_tree_expands_named() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("get_player".into())
@@ -468,7 +461,6 @@ fn resolve_imported_named_type_prevents_recursive_resolution() {
         .encoding(AbiEncoding::Borsh)
         .module_name("default".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![
             AbiMethod::builder()
                 .name("get_amount".into())

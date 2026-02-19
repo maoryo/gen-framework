@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "account",
   "component_type_index": 2,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "get_account_orders_count",

@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "root",
   "component_type_index": 0,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "call_private_on_helper",

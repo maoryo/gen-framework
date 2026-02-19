@@ -148,7 +148,6 @@ fn errors_on_lifecycle_install_with_no_params_in_abi() {
         .encoding(AbiEncoding::Borsh)
         .module_name("remote_component".into())
         .component_type_index(ComponentTypeIndex::new(1))
-        .contract_version("1.0.0".into())
         .methods(vec![install_method])
         .types(Vec::new())
         .errors(Vec::new())
@@ -564,7 +563,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("root".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -576,7 +574,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("issuer".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -588,7 +585,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("holder".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -600,7 +596,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -615,7 +610,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("issuer".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -627,7 +621,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("holder".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -639,7 +632,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -654,7 +646,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("   ".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();
@@ -669,7 +660,6 @@ fn derive_struct_name() {
         .encoding(AbiEncoding::Borsh)
         .module_name("some_module".into())
         .component_type_index(ComponentTypeIndex::new(0))
-        .contract_version("1.0.0".into())
         .methods(vec![])
         .types(vec![])
         .build();

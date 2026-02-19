@@ -280,10 +280,10 @@
       ],
       "result": {
         "name": "result",
-        "summary": "EntityInfo",
-        "description": "Entity details including owner, balance, and components",
+        "summary": "GetEntityResponse",
+        "description": "Entity details including owner and components",
         "schema": {
-          "$ref": "#/components/schemas/EntityInfo"
+          "$ref": "#/components/schemas/GetEntityResponse"
         }
       }
     },
@@ -419,7 +419,6 @@
         "required": [
           "component_type_index",
           "contract_name",
-          "contract_version",
           "encoding",
           "methods",
           "module_name"
@@ -438,14 +437,6 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ContractName"
-              }
-            ]
-          },
-          "contract_version": {
-            "description": "Contract version",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ContractVersion"
               }
             ]
           },
@@ -1709,8 +1700,31 @@
         "type": "string"
       },
       "ContractVersion": {
-        "description": "Newtype for contract versions",
-        "type": "string"
+        "description": "Version of a GVM system implementation.",
+        "oneOf": [
+          {
+            "description": "Use the latest deployed contract implementation.",
+            "type": "string",
+            "enum": [
+              "Latest"
+            ]
+          },
+          {
+            "description": "Use a specific contract implementation version.",
+            "type": "object",
+            "required": [
+              "Specific"
+            ],
+            "properties": {
+              "Specific": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
       },
       "EntityId": {
         "description": "Unique identifier for entities inside the Gen VM.\n\nThe type is a thin wrapper around [`H256`] that adds helpers contract authors rely on (`from_str_id`, hashing helpers, and deref to `H256`) while remaining `no_std`.",
@@ -1734,27 +1748,6 @@
             "$ref": "#/components/schemas/EntityId"
           }
         ]
-      },
-      "EntityInfo": {
-        "description": "Entity metadata returned by the API.",
-        "type": "object",
-        "required": [
-          "components",
-          "owner"
-        ],
-        "properties": {
-          "components": {
-            "description": "Component ids attached to this entity.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "owner": {
-            "description": "Entity owner address (hex).",
-            "type": "string"
-          }
-        }
       },
       "Event": {
         "description": "Domain-specific event emitted during activation execution.\n\n`payload` is the base64-encoded Borsh bytes of the *concrete* payload type for the event's `event_type`: - `Gvm` / `GvmKernel`: `borsh(GvmEventPayload)` - `Gss`: `borsh(GssCodeData)`\n\n# Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { \"Gvm\" | \"GvmKernel\" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } \"Gss\" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!(\"unsupported event_type {other}\"), } ```",
@@ -1936,6 +1929,31 @@
           }
         }
       },
+      "GetEntityResponse": {
+        "description": "Response payload returned by the GetEntity RPC.\n\nContains the entity owner and installed components.",
+        "type": "object",
+        "required": [
+          "components",
+          "owner"
+        ],
+        "properties": {
+          "components": {
+            "description": "Components installed on the entity.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GvmComponentId"
+            }
+          },
+          "owner": {
+            "description": "Owner of the entity.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GvmOrigin_for_EntityIdSigner"
+              }
+            ]
+          }
+        }
+      },
       "GvmComponentCodeId": {
         "description": "Uniquely represents a single code artifact.\n\nA code artifact is identified by the push that uploaded it and the role index within that push. This is used to identify executable code in the GVM.",
         "type": "object",
@@ -1972,7 +1990,7 @@
             "$ref": "#/components/schemas/GvmComponentIndex"
           },
           "version": {
-            "$ref": "#/components/schemas/GvmContractVersion"
+            "$ref": "#/components/schemas/ContractVersion"
           }
         }
       },
@@ -2029,33 +2047,6 @@
         "maxLength": 74,
         "minLength": 74,
         "pattern": "^0x[0-9a-fA-F]{72}$"
-      },
-      "GvmContractVersion": {
-        "description": "Version of a GVM system implementation.",
-        "oneOf": [
-          {
-            "description": "Use the latest deployed contract implementation.",
-            "type": "string",
-            "enum": [
-              "Latest"
-            ]
-          },
-          {
-            "description": "Use a specific contract implementation version.",
-            "type": "object",
-            "required": [
-              "Specific"
-            ],
-            "properties": {
-              "Specific": {
-                "type": "integer",
-                "format": "uint32",
-                "minimum": 0.0
-              }
-            },
-            "additionalProperties": false
-          }
-        ]
       },
       "GvmOrigin_for_EntityIdSigner": {
         "description": "The owner of a component in GVM context.",

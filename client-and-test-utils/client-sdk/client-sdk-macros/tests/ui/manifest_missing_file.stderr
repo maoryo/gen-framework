@@ -1,8 +1,7 @@
 error: failed to read artifacts manifest file `$WORKSPACE/target/tests/trybuild/client-sdk-macros/tests/fixtures/does_not_exist_modules.json`: No such file or directory (os error 2)
        help: ensure the artifacts manifest exists.
-       help: if this manifest is produced by cargo-genie, build the contracts to regenerate artifacts:
-       help:   cargo genie build-all gen-framework
-       help:   (install cargo-genie with: cargo install --path tools/cargo-genie)
+       help: if this manifest is produced by genie, build the contracts to regenerate artifacts:
+       help:   gen genie build-all gen-framework
  --> tests/ui/manifest_missing_file.rs:3:28
   |
 3 | #[generate_contract_client("tests/fixtures/does_not_exist_modules.json")]

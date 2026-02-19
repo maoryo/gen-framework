@@ -18,7 +18,7 @@ It provides:
 | Layer | Responsibility |
 | --- | --- |
 | Runtime SDK | Core `Contract<T>` logic + transport abstraction |
-| Procedural Macros | Generates typed Rust clients from ABI JSON (`#[generate_component_client]`) or a cargo-genie artifacts manifest (`#[generate_contract_client]`). |
+| Procedural Macros | Generates typed Rust clients from ABI JSON (`#[generate_component_client]`) or a genie artifacts manifest (`#[generate_contract_client]`). |
 | Codegen CLI (optional) | Generates TS bindings or Rust outside the compiler |
 | CLI Tool (runtime) | Executes contracts dynamically via ABI fetches from RPC |
 
@@ -286,7 +286,7 @@ When the ABI changes, recompilation regenerates the client automatically.
 
 ## 8. Protocol Macro (`#[generate_contract_client]`)
 
-This macro sits above `#[generate_component_client]` and targets multi-module protocols built with cargo-genie.
+This macro sits above `#[generate_component_client]` and targets multi-module protocols built with genie.
 Given a `ContractArtifactsManifest` (`*_modules.json`), it generates:
 - One typed client submodule per role/module (equivalent to repeated `#[generate_component_client]` invocations)
 - A `push_contract` helper derived from the manifest (runtime-agnostic file reading)
@@ -312,7 +312,7 @@ Flow
 Example Output
 
 ```shell
-$ cg view 0xabc... get
+$ gen genie view 0xabc... get
 {
   "value": 42
 }
@@ -452,12 +452,12 @@ async fn main() {
 💻 CLI User
 
 ```shell
-$ cg view 0xabc... get
+$ gen genie view 0xabc... get
 {
   "value": 42
 }
 
-$ cg call 0xabc... set '{"value":99}'
+$ gen genie call 0xabc... set '{"value":99}'
 {
   "tx_hash": "0xdeadbeef..."
 }

@@ -59,7 +59,7 @@
 //! # File Output
 //!
 //! ABI files are written to the directory specified by the `GENIE_ABI_DIR` environment variable,
-//! which is set by `cargo-genie` during contract builds. The files use the naming convention:
+//! which is set by `genie` during contract builds. The files use the naming convention:
 //! `{contract_name}_{module_name}.abi.json`
 //!
 //! If `GENIE_ABI_DIR` is not set (e.g., during `cargo check` or `cargo clippy`), ABI generation
@@ -1833,7 +1833,7 @@ pub(crate) struct TypeMetadata<'a> {
     pub contract_components_enum: Option<ComponentsEnumMetadata>,
     /// Error type names from `#[protocol(errors = [...])]` attribute
     pub error_type_names: &'a [syn::Ident],
-    /// Event type names from cargo-genie manifest
+    /// Event type names from genie manifest
     pub event_type_names: &'a [syn::Ident],
     /// Contract reference types generated from consumer declarations
     pub contract_ref_types: &'a [GeneratedContractRef],
@@ -1925,7 +1925,7 @@ pub(crate) fn generate_module_abi(
     // Sort methods by name for deterministic ABI output
     methods.sort_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
 
-    // Process error types from #[protocol(errors = [...])] attribute or cargo-genie manifest.
+    // Process error types from #[protocol(errors = [...])] attribute or genie manifest.
     // Each module only includes error types that it actually imports - modules that don't
     // import a particular error type will not have it in their ABI.
     let mut errors = Vec::with_capacity(type_metadata.error_type_names.len());
@@ -1942,7 +1942,7 @@ pub(crate) fn generate_module_abi(
     // Sort errors by name for deterministic ABI output
     errors.sort_by(|a, b| a.name.as_ref().cmp(b.name.as_ref()));
 
-    // Process event types from cargo-genie manifest.
+    // Process event types from genie manifest.
     // Each module only includes event types that it actually imports - modules that don't
     // import a particular event type will not have it in their ABI.
     let mut events = Vec::with_capacity(type_metadata.event_type_names.len());

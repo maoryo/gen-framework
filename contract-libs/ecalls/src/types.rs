@@ -11,8 +11,8 @@ use strum_macros::EnumDiscriminants;
 use thiserror::Error;
 pub use vm_primitives::VmComponentIndex;
 pub use vm_primitives::gvm::{
-    ComponentTypeIndex, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex, GvmContract,
-    GvmContractCodeId, GvmContractVersion, GvmPushIndex, UserEvent,
+    ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex,
+    GvmContract, GvmContractCodeId, GvmPushIndex, UserEvent,
 };
 use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
 pub use vm_primitives::{
@@ -381,7 +381,6 @@ pub const ENTITY_MANAGER_PUSH_FUNC: &str = "push";
 pub const ENTITY_MANAGER_DEPLOY_FUNC: &str = "deploy";
 pub const ENTITY_MANAGER_INSTALL_FUNC: &str = "install";
 pub const ENTITY_MANAGER_CREATE_ENTITY_FUNC: &str = "create_entity";
-pub const ENTITY_MANAGER_GET_ENTITY_INFO_FUNC: &str = "get_entity_info";
 pub const ENTITY_MANAGER_GET_INSTALLED_COMPONENT_FUNC: &str = "get_installed_component";
 pub const ENTITY_MANAGER_SET_DEFAULT_ROUTE_FUNC: &str = "set_default_route";
 pub const ENTITY_MANAGER_GET_DEFAULT_ROUTE_FUNC: &str = "get_default_route";

@@ -96,7 +96,6 @@ mod tests {
             .encoding(AbiEncoding::Borsh)
             .module_name("test_module".into())
             .component_type_index(0.into())
-            .contract_version("1.0.0".into())
             .methods(vec![method])
             .build()
     }

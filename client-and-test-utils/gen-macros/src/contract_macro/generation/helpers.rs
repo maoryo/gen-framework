@@ -112,7 +112,7 @@ pub(crate) fn role_discriminant_u8(
 /// genie_contract = []
 /// ```
 ///
-/// This feature is automatically enabled by `cargo-genie` when building the
+/// This feature is automatically enabled by genie when building the
 /// contract binary. Module selection is controlled via custom `--cfg` flags
 /// passed through `RUSTFLAGS` (e.g., `--cfg build_module="root"`).
 ///

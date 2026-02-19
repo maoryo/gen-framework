@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod tuple_structs {
     ///Generated from ABI file `tests/fixtures/tuple_structs.abi.json`.
+    #[doc(hidden)]
+    const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/tuple_structs.abi.json")
+    );
     /// 2D point
     #[derive(
         Debug,

@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "root",
   "component_type_index": 0,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "deploy",
@@ -92,7 +91,7 @@
       "docs": [
         "A typed event for simple counter increments.",
         "",
-        "This event is defined in a separate file to test that `cargo-genie`",
+        "This event is defined in a separate file to test that genie",
         "correctly scans for `#[event_type]` attributes across all source files."
       ],
       "def": {

@@ -17,8 +17,8 @@ use tokio::fs::read;
 use vm_primitives::{
     BlockIndex, EntityId, EntityNonce,
     gvm::{
-        ComponentTypeIndex, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
-        GvmComponentIndex, GvmContract, GvmContractCodeId, GvmContractVersion, GvmPushIndex,
+        ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
+        GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
     },
 };
 
@@ -36,7 +36,7 @@ const ENTITY_ID_STR_LENGTH: usize = 66;
 pub enum PushError {
     /// File does not exist.
     #[error(
-        "file does not exist: {0}\nhelp: check the path and ensure the file is generated (e.g. via cargo-genie build)\nhelp: if this is a manifest path from a generated protocol module, verify `MANIFEST_PATH` is correct for the crate"
+        "file does not exist: {0}\nhelp: check the path and ensure the file is generated (e.g. via `gen genie build`)\nhelp: if this is a manifest path from a generated protocol module, verify `MANIFEST_PATH` is correct for the crate"
     )]
     FileNotFound(PathBuf),
 
@@ -52,7 +52,7 @@ pub enum PushError {
 
     /// Failed to parse the manifest JSON.
     #[error(
-        "failed to parse manifest JSON from {0}: {1}\nhelp: regenerate the manifest (e.g. with cargo-genie build) or fix the file contents"
+        "failed to parse manifest JSON from {0}: {1}\nhelp: regenerate the manifest (e.g. with `gen genie build`) or fix the file contents"
     )]
     ParseManifestFailed(PathBuf, serde_json::Error),
 
@@ -119,7 +119,7 @@ pub enum PushError {
     /// Failed to read ABI file.
     #[error(
         "failed to read ABI file '{abi_path}' for module '{module_name}': {source}\n\
-         help: rebuild the contract with `cargo genie build`"
+         help: rebuild the contract with `gen genie build`"
     )]
     ReadAbiFileFailed {
         module_name: String,
@@ -130,7 +130,7 @@ pub enum PushError {
     /// ABI file is not valid UTF-8.
     #[error(
         "ABI file '{abi_path}' for module '{module_name}' is not valid UTF-8: {source}\n\
-         help: regenerate the ABI file with `cargo genie build`"
+         help: regenerate the ABI file with `gen genie build`"
     )]
     AbiFileNotUtf8 {
         module_name: String,
@@ -141,7 +141,7 @@ pub enum PushError {
     /// ABI mismatch between embedded ABI and ABI file.
     #[error(
         "ABI verification failed for module '{module_name}' (object: {object_path}, abi: {abi_path}): {source}\n\
-         help: rebuild the contract with `cargo genie build`"
+         help: rebuild the contract with `gen genie build`"
     )]
     AbiMismatch {
         module_name: String,
@@ -220,7 +220,7 @@ where
     let json_content = String::from_utf8(json_bytes)
         .map_err(|e| PushError::ManifestNotUtf8(manifest_path.to_path_buf(), e))?;
 
-    // Parse JSON as ContractArtifactsManifest (matches cargo-genie manifest format)
+    // Parse JSON as ContractArtifactsManifest (matches genie manifest format)
     let manifest: ContractArtifactsManifest = serde_json::from_str(&json_content)
         .map_err(|e| PushError::ParseManifestFailed(manifest_path.to_path_buf(), e))?;
 
@@ -291,7 +291,7 @@ where
     Ok(code_artifacts)
 }
 
-/// Push all contract artifacts described by a cargo-genie artifacts manifest via the entity-manager.
+/// Push all contract artifacts described by a genie artifacts manifest via the entity-manager.
 ///
 /// This is runtime-agnostic: the caller provides the async file reader.
 ///
@@ -398,7 +398,7 @@ pub async fn push_payload_from_manifest(
     let entity_manager_component_id = GvmComponentId::new(
         entity_id,
         GvmComponentHeader::builder()
-            .version(GvmContractVersion::Latest)
+            .version(ContractVersion::Latest)
             .index(GvmComponentIndex::ENTITY_MANAGER)
             .contract(GvmContract::new(
                 entity_id,

@@ -12,8 +12,8 @@ pub use gen_riscv_artifact::RiscvCodeArtifact;
 pub use vm_primitives::ActivationId;
 pub use vm_primitives::EntityId;
 pub use vm_primitives::gvm::{
-    ComponentTypeIndex, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
-    GvmComponentIndex, GvmContract, GvmContractCodeId, GvmContractVersion, GvmPushIndex,
+    ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader,
+    GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
     InstalledComponentInfo,
 };
 
@@ -28,7 +28,6 @@ pub use std::collections::{BTreeMap, BTreeSet, VecDeque};
 // Builtin component types (used by EntityManager and other builtin component clients)
 // These are implementation types that need to be accessible for generated clients
 pub use ecalls::types::NewComponent;
-pub use vm_primitives::gvm::GvmGetEntityInfo;
 
 // Types from gen-types
 pub use gen_types::Result as GenieResult;
@@ -83,8 +82,8 @@ mod tests {
                 SystemType::GvmContractCodeId => {
                     assert_type_exported!(super::GvmContractCodeId);
                 }
-                SystemType::GvmContractVersion => {
-                    assert_type_exported!(super::GvmContractVersion);
+                SystemType::ContractVersion => {
+                    assert_type_exported!(super::ContractVersion);
                 }
                 SystemType::GvmComponentCodeId => {
                     assert_type_exported!(super::GvmComponentCodeId);

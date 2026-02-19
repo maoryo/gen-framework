@@ -14,8 +14,8 @@ const ABI_FILENAME_SEPARATOR: &str = "_";
 /// `.abi.unresolved.json` file for post-build resolution by cargo-genie.
 ///
 /// # Path Resolution
-/// The output directory is determined by the `GENIE_ABI_DIR` env var (set by cargo-genie).
-/// If not set, ABI generation is skipped (allows cargo check/clippy/build without cargo-genie).
+/// The output directory is determined by the `GENIE_ABI_DIR` env var (set by genie).
+/// If not set, ABI generation is skipped (allows cargo check/clippy/build without genie).
 ///
 /// # Errors
 /// Returns `syn::Error` if directory creation, serialization, or file writing fails.
@@ -25,8 +25,8 @@ pub(crate) fn write_abi_to_target(
     module_name: &str,
     unresolved_types: &[UnresolvedAbiType],
 ) -> Result<(), syn::Error> {
-    // Only generate ABI files when GENIE_ABI_DIR is set (i.e., when building via cargo-genie)
-    // This allows cargo check/clippy/build to work without cargo-genie
+    // Only generate ABI files when GENIE_ABI_DIR is set (i.e., when building via genie)
+    // This allows cargo check/clippy/build to work without genie
     let abi_dir = if let Ok(genie_abi_dir) = env::var(GENIE_ABI_DIR_ENV) {
         PathBuf::from(genie_abi_dir)
     } else {

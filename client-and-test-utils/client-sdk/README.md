@@ -106,7 +106,7 @@ The macro reads the ABI JSON and generates:
 
 ### 3) Generate Clients From a Manifest (`#[generate_contract_client]`)
 
-When you have a `cargo-genie` artifacts manifest (`*_modules.json`), generate a full protocol module:
+When you have a genie artifacts manifest (`*_modules.json`), generate a full protocol module:
 - one typed submodule per component-type module (equivalent to applying `#[generate_component_client]` repeatedly)
 - `push_contract` (runtime-agnostic: caller supplies the async reader)
 - optional `deploy_contract` / `install_*` helpers derived from ABI lifecycle methods

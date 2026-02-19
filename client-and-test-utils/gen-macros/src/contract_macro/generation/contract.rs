@@ -159,7 +159,7 @@ pub(crate) fn generate_roles_enum(
         .filter(|info| !info.is_root)
         .collect();
 
-    // Use shared role assignment logic to ensure consistency with cargo-genie
+    // Use shared role assignment logic to ensure consistency with genie
     let RoleAssignmentArtifacts {
         role_map,
         components_enum_metadata: _,
@@ -643,7 +643,7 @@ pub(crate) fn generate_root_deployer(
             let gvm_contract = genie::GvmContract::new(deployed_on_entity, new_component.new_component_index);
 
             let new_component_header = genie::GvmComponentHeader::builder()
-                .version(genie::GvmContractVersion::Latest)
+                .version(genie::ContractVersion::Latest)
                 .index(new_component.new_component_index)
                 .contract(gvm_contract)
                 .component_code_id(new_component.component_code_id)

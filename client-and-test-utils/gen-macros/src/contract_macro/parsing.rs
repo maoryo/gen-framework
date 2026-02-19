@@ -69,7 +69,8 @@ use super::validation::{
 /// A [`ParsedContract`] containing:
 /// - Contract name
 /// - All component information
-/// - Error types from cargo-genie manifest
+/// - Error types from genie manifest
+/// - Event types from genie manifest
 ///
 /// # Errors
 ///
@@ -107,10 +108,10 @@ pub(crate) fn parse_contract_module(module: ItemMod) -> Result<ParsedContract, s
         }
     }
 
-    // Read error types from cargo-genie manifest
+    // Read error types from genie manifest
     let error_types = read_error_types_from_manifest()?;
 
-    // Read event types from cargo-genie manifest
+    // Read event types from genie manifest
     let event_types = read_event_types_from_manifest()?;
 
     Ok(ParsedContract {
@@ -831,7 +832,7 @@ fn has_error_type_attribute(attrs: &[syn::Attribute]) -> bool {
 // Type Manifest Reading (shared by error_types and event_types)
 // =============================================================================
 
-/// Manifest structure for reading type names from cargo-genie generated files.
+/// Manifest structure for reading type names from genie generated files.
 /// Supports both `error_types` and `event_types` field names via serde aliases.
 #[derive(serde::Deserialize)]
 struct TypeManifest {
@@ -839,7 +840,7 @@ struct TypeManifest {
     type_names: Vec<String>,
 }
 
-/// Reads type names from a cargo-genie manifest file.
+/// Reads type names from a genie manifest file.
 ///
 /// # Arguments
 ///
@@ -887,9 +888,9 @@ fn read_types_from_manifest(env_var: &str, kind: &str) -> Result<Vec<syn::Ident>
         .collect())
 }
 
-/// Reads error types from the cargo-genie manifest file.
+/// Reads error types from the genie manifest file.
 ///
-/// Error types are discovered by cargo-genie during the build process and
+/// Error types are discovered by genie during the build process and
 /// written to a manifest file. This function reads that manifest to get
 /// the list of error type identifiers.
 ///
@@ -904,9 +905,9 @@ pub(crate) fn read_error_types_from_manifest() -> Result<Vec<syn::Ident>, syn::E
     read_types_from_manifest(gen_contract_common::GENIE_ERRORS_FILE_ENV, "errors")
 }
 
-/// Reads event type names from the cargo-genie events manifest.
+/// Reads event type names from the genie events manifest.
 ///
-/// cargo-genie scans source files for `#[event_type]` attributes and writes
+/// genie scans source files for `#[event_type]` attributes and writes
 /// a manifest file with the discovered event type names. This function reads
 /// that manifest and returns the event type names as identifiers.
 ///

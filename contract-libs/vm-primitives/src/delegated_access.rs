@@ -403,8 +403,8 @@ impl<Granter: HashDigest> HashDigest for DelegatedAccessModifierContainer<Grante
 mod tests {
     use super::*;
     use crate::gvm::{
-        ComponentTypeIndex, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex, GvmContract,
-        GvmContractVersion, GvmPushIndex,
+        ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
+        GvmComponentIndex, GvmContract, GvmPushIndex,
     };
     use crate::{EntityId, VmComponentIndex};
 
@@ -423,7 +423,7 @@ mod tests {
         GvmComponentId::new(
             entity_id,
             GvmComponentHeader::builder()
-                .version(GvmContractVersion::Latest)
+                .version(ContractVersion::Latest)
                 .index(GvmComponentIndex::Specified(VmComponentIndex::new(index)))
                 .contract(root)
                 .component_code_id(code_id)

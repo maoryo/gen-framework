@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "",
   "component_type_index": 0,
-  "contract_version": "1.0.0",
   "methods": [
     {
       "name": "push",
@@ -1131,28 +1130,26 @@
           "name": "return",
           "type": {
             "imported": {
-              "path": "genie::NewComponent",
+              "path": "genie::EntityId",
               "layout": {
-                "primitive": "u64"
-              }
-            }
-          }
-        }
-      ],
-      "is_async": true
-    },
-    {
-      "name": "get_entity_info",
-      "access_modifier": "view",
-      "params": [],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "imported": {
-              "path": "genie::GvmGetEntityInfo",
-              "layout": {
-                "primitive": "u64"
+                "tuple": [
+                  {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "array": {
+                              "inner": {
+                                "primitive": "u8"
+                              },
+                              "length": 32
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
               }
             }
           }

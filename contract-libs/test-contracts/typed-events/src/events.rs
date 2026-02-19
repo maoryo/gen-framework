@@ -6,7 +6,7 @@ use genie::event_type;
 
 /// A typed event for simple counter increments.
 ///
-/// This event is defined in a separate file to test that `cargo-genie`
+/// This event is defined in a separate file to test that genie
 /// correctly scans for `#[event_type]` attributes across all source files.
 #[event_type]
 pub(crate) struct CounterIncremented {

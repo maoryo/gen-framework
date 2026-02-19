@@ -11,7 +11,7 @@ mod riscv_payload_reader_macro;
 /// Generates a function to read JSON data from a specific rodata section in a RISC-V ELF binary.
 ///
 /// This procedural macro creates a function that can parse RISC-V ELF binaries and extract
-/// JSON data that was embedded with ABI headers (e.g., by cargo-genie during contract builds).
+/// JSON data that was embedded with ABI headers (e.g., by genie during contract builds).
 ///
 /// # Usage
 ///

@@ -4,6 +4,10 @@ expression: pretty.trim()
 ---
 pub mod user_types {
     ///Generated from ABI file `tests/fixtures/user_types.abi.json`.
+    #[doc(hidden)]
+    const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/user_types.abi.json")
+    );
     #[derive(
         Debug,
         Clone,

@@ -1,9 +1,14 @@
 ---
-source: client-sdk/client-sdk-macros/src/tests.rs
+source: gen-framework/client-and-test-utils/client-sdk/client-sdk-macros/src/tests.rs
 expression: pretty.trim()
 ---
 pub mod imported_types {
     ///Generated from ABI file `tests/fixtures/imported_types.abi.json`.
+    #[doc(hidden)]
+    const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/",
+        "tests/fixtures/imported_types.abi.json")
+    );
     /// Event types and enum for this component.
     pub mod events {
         use super::*;

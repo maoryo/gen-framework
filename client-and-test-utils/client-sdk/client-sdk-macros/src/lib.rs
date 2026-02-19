@@ -133,9 +133,9 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
     })
 }
 
-/// Generates typed clients for all protocol modules described in a cargo-genie artifacts manifest.
+/// Generates typed clients for all protocol modules described in a genie artifacts manifest.
 ///
-/// The manifest format matches `ContractArtifactsManifest` produced by `cargo genie build`:
+/// The manifest format matches `ContractArtifactsManifest` produced by `gen genie build`:
 /// `*_modules.json` files under the contract's `artifacts/` directory.
 ///
 /// # Syntax

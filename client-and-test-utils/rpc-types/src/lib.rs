@@ -7,6 +7,7 @@
 mod get_abi;
 mod get_component;
 mod get_contract;
+mod get_entity;
 
 pub use get_abi::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
@@ -14,3 +15,4 @@ pub use get_abi::{
 };
 pub use get_component::{GetComponentRequest, GetComponentResponse};
 pub use get_contract::{ContractDetails, GetContractRequest, GetContractResponse};
+pub use get_entity::{GetEntityRequest, GetEntityResponse};

@@ -1,8 +1,7 @@
 error: failed to read ABI file `$WORKSPACE/target/tests/trybuild/client-sdk-macros/../fixtures/does_not_exist.abi.json`: No such file or directory (os error 2)
        help: ensure the ABI JSON exists.
-       help: if this ABI is produced by cargo-genie, build the contracts to regenerate ABIs:
-       help:   cargo genie build-all gen-framework
-       help:   (install cargo-genie with: cargo install --path tools/cargo-genie)
+       help: if this ABI is produced by genie, build the contracts to regenerate ABIs:
+       help:   gen genie build-all gen-framework
  --> tests/ui/missing_file.rs:4:29
   |
 4 | #[generate_component_client("../fixtures/does_not_exist.abi.json")]

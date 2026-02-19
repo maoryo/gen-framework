@@ -197,7 +197,6 @@ investigate server for application errors, adjust timeouts for polling errors.
 
 - Unit tests cover `Contract` decoding behavior, HTTP transport encoding/decoding
   paths, `Client` polling behavior, and mock transport queues (all under `tokio::test`).
-- The `http_counter` example demonstrates end-to-end usage with `wiremock`.
 - The macro crate adds snapshot tests (`insta`) and UI tests (`trybuild`) to
   prevent regressions in generated code.
 

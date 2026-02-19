@@ -15,8 +15,8 @@ use strum_macros::{AsRefStr, EnumString, VariantArray as VariantArrayDerive};
 use gen_contract_metadata::abi::abi_v1::{AbiTypeDefinition, AbiValueType, CONTRACT_REF_SEPARATOR};
 use gen_types::{AmountInSubunits, CallerIdentity, EntityId, GenieError, GvmContract, GvmError};
 use vm_primitives::gvm::{
-    ComponentTypeIndex, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
-    GvmComponentIndex, GvmContractCodeId, GvmContractVersion, GvmPushIndex,
+    ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader,
+    GvmComponentId, GvmComponentIndex, GvmContractCodeId, GvmPushIndex,
 };
 
 /// All system types available to contracts via the `genie` crate.
@@ -43,8 +43,8 @@ pub enum SystemType {
     GvmContract,
     /// GVM contract code identifier (pusher_entity + push_index).
     GvmContractCodeId,
-    /// GVM contract version (latest or specific).
-    GvmContractVersion,
+    /// contract version (latest or specific).
+    ContractVersion,
     /// Code identifier (32-byte array).
     GvmComponentCodeId,
     /// Role index (u32).
@@ -97,7 +97,7 @@ impl SystemType {
             SystemType::GvmPushIndex => GvmPushIndex::describe().definition,
             SystemType::GvmContract => GvmContract::describe().definition,
             SystemType::GvmContractCodeId => GvmContractCodeId::describe().definition,
-            SystemType::GvmContractVersion => GvmContractVersion::describe().definition,
+            SystemType::ContractVersion => ContractVersion::describe().definition,
             SystemType::GvmComponentCodeId => GvmComponentCodeId::describe().definition,
             SystemType::ComponentTypeIndex => ComponentTypeIndex::describe().definition,
             SystemType::CallerIdentity => CallerIdentity::describe().definition,
@@ -147,8 +147,8 @@ impl SystemType {
             SystemType::GvmContractCodeId => {
                 GvmContractCodeId::collect_definitions(&mut collector);
             }
-            SystemType::GvmContractVersion => {
-                GvmContractVersion::collect_definitions(&mut collector);
+            SystemType::ContractVersion => {
+                ContractVersion::collect_definitions(&mut collector);
             }
             SystemType::GvmComponentCodeId => {
                 GvmComponentCodeId::collect_definitions(&mut collector);

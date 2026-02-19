@@ -3,7 +3,6 @@
   "encoding": "Borsh",
   "module_name": "balance_manager",
   "component_type_index": 1,
-  "contract_version": "1.0",
   "methods": [
     {
       "name": "deposit",

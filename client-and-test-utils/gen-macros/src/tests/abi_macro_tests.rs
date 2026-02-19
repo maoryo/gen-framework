@@ -2588,7 +2588,6 @@ pub(crate) mod tests {
             .encoding(gen_contract_metadata::abi::abi_v1::AbiEncoding::Borsh)
             .module_name("gas_test".into())
             .component_type_index(1.into())
-            .contract_version("1.0".into())
             .methods(abi.methods)
             .types(abi.types)
             .build();
@@ -2838,7 +2837,6 @@ pub(crate) mod tests {
             .encoding(gen_contract_metadata::abi::abi_v1::AbiEncoding::Borsh)
             .module_name("type_json".into())
             .component_type_index(0.into())
-            .contract_version("1.0".into())
             .methods(abi.methods)
             .types(abi.types)
             .build();
@@ -2891,7 +2889,6 @@ pub(crate) mod tests {
             .encoding(gen_contract_metadata::abi::abi_v1::AbiEncoding::Borsh)
             .module_name("empty_types".into())
             .component_type_index(0.into())
-            .contract_version("1.0".into())
             .methods(abi.methods)
             .types(abi.types)
             .build();

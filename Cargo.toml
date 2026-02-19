@@ -34,6 +34,7 @@ members = [
     "contract-libs/poc-contracts/balance-manager",
     "contract-libs/poc-contracts/clob-system-component",
     "contract-libs/poc-contracts/safe-swap",
+    "test-examples",
     "client-and-test-utils/open-rpc-schema-generator/open-rpc",
     "contract-libs/test-contracts/collection-storage",
     "contract-libs/test-contracts/contract-refs",
@@ -202,6 +203,9 @@ path = "contract-libs/gen-serialization"
 
 [workspace.dependencies.gen-system-types]
 path = "contract-libs/gen-system-types"
+
+[workspace.dependencies.gen-test-tools]
+path = "client-and-test-utils/gen-test-tools"
 
 [workspace.dependencies.gen-types]
 default-features = false
