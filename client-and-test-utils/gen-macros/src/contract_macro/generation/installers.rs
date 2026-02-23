@@ -162,7 +162,6 @@ pub(crate) fn generate_component_installer(
                 input_bytes,
             ).await?;
 
-            // Construct GvmComponentId from the new component index
             let new_component_header = genie::GvmComponentHeader::builder()
                 .version(genie::ContractVersion::Latest)
                 .index(new_component.new_component_index)

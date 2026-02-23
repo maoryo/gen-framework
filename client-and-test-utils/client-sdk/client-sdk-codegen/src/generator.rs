@@ -668,7 +668,12 @@ fn generate_entity_manager_lifecycle_function(
                         .map_err(|err| ::client_sdk::errors::SdkError::Encode(err.to_string()))?;
 
                     entity_manager
-                        .deploy(contract_code_id, None, deploy_input)
+                        .deploy(
+                            contract_code_id,
+                            None,
+                            deploy_input,
+                            ::client_sdk::types::ContractVersion::Latest,
+                        )
                         .await
                 },
                 quote!(

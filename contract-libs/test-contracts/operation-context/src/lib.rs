@@ -90,10 +90,18 @@ pub mod operation_context {
                 let new_entity_id = Component::create_new_entity(GvmOrigin::Component(me)).await?;
                 Debug::log(format!("Created new entity: {new_entity_id:?}"));
 
+                // Cross-entity installs require owner to belong to the target entity.
+                let new_entity_manager_component_id =
+                    GvmComponentId::entity_manager_for(new_entity_id);
+
                 // Install the worker component on the new entity
                 let installation_result = OperationContextClient::installer()
                     .worker
-                    .install_with_options(my_contract, new_entity_id, me)
+                    .install_with_options(
+                        my_contract,
+                        new_entity_id,
+                        new_entity_manager_component_id,
+                    )
                     .await?;
 
                 let worker_component_id = installation_result.installed_component;
@@ -112,9 +120,17 @@ pub mod operation_context {
                     "get_context_after_async_call: calling worker {worker_component_id:?}"
                 ));
 
-                // Make an async call to the worker - trigger call_response handler on our side
+                // Make an async call to the worker - trigger call_response handler on our side.
+                // For cross-entity workers, use a public entrypoint (owner checks are entity-local).
+                let caller_component_id = Component::current_operation_context().to;
+                let worker_is_cross_entity = worker_component_id.component_entity_id()
+                    != caller_component_id.component_entity_id();
                 let client = OperationContextClient::new(worker_component_id);
-                client.worker.remote.ping().await?;
+                if worker_is_cross_entity {
+                    client.worker.remote.ping_public().await?;
+                } else {
+                    client.worker.remote.ping().await?;
+                }
 
                 // After resuming from the async call, capture OUR context
                 let ctx = Component::current_operation_context();
@@ -236,7 +252,7 @@ pub mod operation_context {
         use alloc::format;
         use borsh::{BorshDeserialize, BorshSerialize};
         use genie::prelude::Debug;
-        use genie::{CallerIdentity, GvmComponentId, Result, install, owner};
+        use genie::{CallerIdentity, GvmComponentId, Result, install, owner, public};
 
         /// Context information struct for validating execution context.
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -260,6 +276,13 @@ pub mod operation_context {
             #[owner]
             pub fn ping() -> Result<()> {
                 Debug::log("Worker: Pong!");
+                Ok(())
+            }
+
+            /// Public ping for cross-entity async call testing.
+            #[public]
+            pub fn ping_public() -> Result<()> {
+                Debug::log("Worker: Public Pong!");
                 Ok(())
             }
 

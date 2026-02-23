@@ -31,11 +31,11 @@ members = [
     "contract-libs/genie",
     "contract-libs/genie/src/gen-types",
     "contract-libs/libg",
+    "client-and-test-utils/open-rpc-schema-generator/open-rpc",
+    "client-and-test-utils/test-examples",
     "contract-libs/poc-contracts/balance-manager",
     "contract-libs/poc-contracts/clob-system-component",
     "contract-libs/poc-contracts/safe-swap",
-    "test-examples",
-    "client-and-test-utils/open-rpc-schema-generator/open-rpc",
     "contract-libs/test-contracts/collection-storage",
     "contract-libs/test-contracts/contract-refs",
     "contract-libs/test-contracts/create-entity",
@@ -441,4 +441,4 @@ homepage = "<TBD>"
 license = "<TBD>"
 publish = false
 repository = "<TBD>"
-rust-version = "1.91.1"
+rust-version = "1.93.1"

@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 use tracing::info;
 
 #[generate_contract_client(
-    "../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json"
+    "../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json"
 )]
 pub mod fungible_token {}
 

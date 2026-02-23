@@ -7931,29 +7931,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "loader_x86"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "clap",
- "gen-errors",
- "gen-types-macros",
- "int-enum",
- "itertools 0.14.0",
- "libc",
- "riscv32",
- "strum",
- "strum_macros",
- "tempfile",
- "thiserror 2.0.17",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "user-code-runner",
- "with-std-deps",
-]
-
-[[package]]
 name = "local-sync"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8735,13 +8712,24 @@ dependencies = [
  "metrics-exporter-prometheus",
  "metrics-lib",
  "metrics-util",
+ "observability-macros",
  "parking_lot",
  "phf",
  "quanta",
  "serde",
  "thiserror 2.0.17",
  "tiny_http",
+ "vm-primitives",
  "with-std-deps",
+]
+
+[[package]]
+name = "observability-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.112",
 ]
 
 [[package]]
@@ -12767,30 +12755,6 @@ name = "transpiler-types"
 version = "0.1.0"
 dependencies = [
  "int-enum",
-]
-
-[[package]]
-name = "transpiler_x86"
-version = "0.1.0"
-dependencies = [
- "blockchain-core",
- "bon",
- "clap",
- "ctor",
- "defmt",
- "env_logger",
- "int-enum",
- "itertools 0.14.0",
- "log",
- "object 0.37.3",
- "observability",
- "riscv32",
- "strum",
- "strum_macros",
- "ternop",
- "thiserror 2.0.17",
- "with-std-deps",
- "x86_64",
 ]
 
 [[package]]

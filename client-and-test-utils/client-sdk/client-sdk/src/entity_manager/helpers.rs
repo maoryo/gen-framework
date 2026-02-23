@@ -26,6 +26,9 @@ pub fn component_id_from_new_component(
 }
 
 /// Build a `GvmComponentId` from an `EntityId`, root contract id, and entity-manager `NewComponent`.
+///
+/// Uses `Latest` as the version since `GvmComponentId::eq` treats `Latest` as a wildcard
+/// that matches any version, making this suitable for lookups and comparisons.
 pub fn component_id_from_new_component_entity_id(
     entity_id: EntityId,
     root: GvmContract,

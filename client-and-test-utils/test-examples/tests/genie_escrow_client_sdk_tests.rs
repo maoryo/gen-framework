@@ -6,11 +6,13 @@ use gen_test_tools::{ValidatorMode, create_test_context};
 use tracing::info;
 
 #[generate_contract_client(
-    "../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json"
+    "../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json"
 )]
 pub mod fungible_token {}
 
-#[generate_contract_client("../contract-libs/test-contracts/escrow/artifacts/escrow_modules.json")]
+#[generate_contract_client(
+    "../../contract-libs/test-contracts/escrow/artifacts/escrow_modules.json"
+)]
 pub mod escrow {}
 
 #[tokio::test]

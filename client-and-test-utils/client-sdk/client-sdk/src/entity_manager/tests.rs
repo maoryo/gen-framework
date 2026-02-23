@@ -20,8 +20,8 @@ use crate::errors::TracePollingError;
 use crate::test_utils::{activation_result_event_ok_bytes, test_component_id};
 use crate::transports::RecordedCall;
 use vm_primitives::gvm::{
-    ComponentTypeIndex, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentIndex, GvmContract,
-    GvmContractCodeId, GvmPushIndex,
+    ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentIndex,
+    GvmContract, GvmContractCodeId, GvmPushIndex,
 };
 use vm_primitives::{ActivationId, EntityId as VmEntityId, H256, VmComponentIndex};
 
@@ -111,8 +111,14 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         GvmContractCodeId::new(VmEntityId::from_bytes([1; 32]), GvmPushIndex::new(7));
     let owner = None::<DefaultGvmOrigin>;
     let deploy_input = vec![9u8, 8, 7];
-    let expected_args =
-        to_vec(&(contract_code_id, owner, deploy_input.clone())).expect("borsh encode args");
+    let requested_version = ContractVersion::Latest;
+    let expected_args = to_vec(&(
+        contract_code_id,
+        owner,
+        deploy_input.clone(),
+        requested_version,
+    ))
+    .expect("borsh encode args");
 
     let client = crate::Client::builder()
         .transport(transport.clone())
@@ -120,7 +126,12 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         .build();
     let em = EntityManagerClient::new_with_client(test_component_id(), client);
     let receipt = em
-        .deploy(contract_code_id, None, deploy_input)
+        .deploy(
+            contract_code_id,
+            None,
+            deploy_input,
+            ContractVersion::Latest,
+        )
         .await
         .expect("deploy");
     assert_eq!(
@@ -315,7 +326,12 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
     let contract_code_id =
         GvmContractCodeId::new(VmEntityId::from_bytes([3; 32]), GvmPushIndex::new(4));
     let receipt = em
-        .deploy(contract_code_id, None::<DefaultGvmOrigin>, vec![9, 8, 7])
+        .deploy(
+            contract_code_id,
+            None::<DefaultGvmOrigin>,
+            vec![9, 8, 7],
+            ContractVersion::Latest,
+        )
         .await
         .expect("deploy");
 

@@ -631,7 +631,7 @@ pub(crate) fn generate_root_deployer(
             let entity_manager_id = genie::GvmComponentId::entity_manager_for(deployed_on_entity);
             let owner = genie::DefaultGvmOrigin::Component(owner);
 
-            let input_bytes = borsh::to_vec(&(contract_code_id, Some(owner), deploy_params_bytes))
+            let input_bytes = borsh::to_vec(&(contract_code_id, Some(owner), deploy_params_bytes, genie::ContractVersion::Latest))
                 .map_err(|e| genie::GenieError::SerializationError(alloc::format!(#deployer_error_msg, e)))?;
 
             let new_component: genie::NewComponent = genie::ComponentCallFuture::<genie::NewComponent, ()>::new(
