@@ -38,6 +38,13 @@
       "params": [],
       "returns": [],
       "is_async": false
+    },
+    {
+      "name": "ping_public",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [],
+      "is_async": false
     }
   ],
   "types": [

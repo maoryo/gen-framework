@@ -437,6 +437,35 @@
               "primitive": "u8"
             }
           }
+        },
+        {
+          "name": "requested_version",
+          "type": {
+            "imported": {
+              "path": "genie::ContractVersion",
+              "layout": {
+                "enum": {
+                  "variants": [
+                    {
+                      "name": "Latest",
+                      "docs": []
+                    },
+                    {
+                      "name": "Specific",
+                      "fields": {
+                        "tuple": [
+                          {
+                            "primitive": "u32"
+                          }
+                        ]
+                      },
+                      "docs": []
+                    }
+                  ]
+                }
+              }
+            }
+          }
         }
       ],
       "returns": [

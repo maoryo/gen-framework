@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# Gen Framework installer
+# Downloads the gen CLI binary and sets up the development environment.
+#
+# Usage:
+#   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash
+#   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash -s -- --version 0.1.0
+
+set -euo pipefail
+
+# ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
+VERSION=""
+INSTALL_DIR="${HOME}/.local/bin"
+REPO="gen-bc/gen-framework-preview"
+
+# ---------------------------------------------------------------------------
+# Colors & helpers
+# ---------------------------------------------------------------------------
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+BOLD='\033[1m'
+NC='\033[0m' # No Color
+
+info()    { printf "${BLUE}ℹ${NC}  %s\n" "$*"; }
+success() { printf "${GREEN}✔${NC}  %s\n" "$*"; }
+warn()    { printf "${YELLOW}⚠${NC}  %s\n" "$*"; }
+error()   { printf "${RED}✖${NC}  %s\n" "$*" >&2; }
+
+# ---------------------------------------------------------------------------
+# Usage
+# ---------------------------------------------------------------------------
+usage() {
+    cat <<EOF
+${BOLD}Gen Framework Installer${NC}
+
+Downloads the gen CLI binary for your platform and sets up the RISC-V
+development environment.
+
+${BOLD}USAGE${NC}
+    install.sh [OPTIONS]
+
+${BOLD}OPTIONS${NC}
+    --version VERSION    Install a specific version (e.g. 0.1.0). Default: latest release.
+    --install-dir PATH   Directory to install the gen binary. Default: ~/.local/bin
+    --help               Show this help message.
+
+${BOLD}PREREQUISITES${NC}
+    - GitHub CLI (gh) installed and authenticated:
+        brew install gh   # or see https://cli.github.com
+        gh auth login
+
+${BOLD}EXAMPLES${NC}
+    # Install latest version
+    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash
+
+    # Install a specific version
+    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash -s -- --version 0.1.0
+
+    # Install to a custom directory
+    bash install.sh --install-dir ~/bin
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Parse arguments
+# ---------------------------------------------------------------------------
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --version)
+            VERSION="$2"
+            shift 2
+            ;;
+        --install-dir)
+            INSTALL_DIR="$2"
+            shift 2
+            ;;
+        --help)
+            usage
+            exit 0
+            ;;
+        *)
+            error "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+    esac
+done
+
+# ---------------------------------------------------------------------------
+# Step 1: Detect OS + architecture
+# ---------------------------------------------------------------------------
+detect_platform() {
+    local os arch
+    os="$(uname -s)"
+    arch="$(uname -m)"
+
+    case "${os}" in
+        Darwin)
+            case "${arch}" in
+                arm64) echo "gen-darwin-arm64" ;;
+                *)
+                    error "Unsupported macOS architecture: ${arch}"
+                    error "Only Apple Silicon (arm64) is supported."
+                    exit 1
+                    ;;
+            esac
+            ;;
+        Linux)
+            case "${arch}" in
+                x86_64)  echo "gen-linux-x86_64" ;;
+                aarch64) echo "gen-linux-arm64" ;;
+                *)
+                    error "Unsupported Linux architecture: ${arch}"
+                    error "Supported: x86_64, aarch64"
+                    exit 1
+                    ;;
+            esac
+            ;;
+        *)
+            error "Unsupported operating system: ${os}"
+            error "Supported: macOS (Darwin), Linux"
+            exit 1
+            ;;
+    esac
+}
+
+info "Detecting platform..."
+ASSET_NAME="$(detect_platform)"
+success "Platform: ${ASSET_NAME}"
+
+# ---------------------------------------------------------------------------
+# Step 2: Verify gh CLI is available and authenticated
+# ---------------------------------------------------------------------------
+if ! command -v gh &>/dev/null; then
+    error "GitHub CLI (gh) is required but not installed."
+    echo ""
+    echo "  Install instructions: https://cli.github.com"
+    echo ""
+    echo "  Then authenticate:"
+    echo "    gh auth login"
+    exit 1
+fi
+
+if ! gh auth status &>/dev/null; then
+    error "GitHub CLI is not authenticated."
+    echo ""
+    echo "  Run:"
+    echo "    gh auth login"
+    echo ""
+    echo "  The gen-framework-preview repo is private and requires authentication."
+    exit 1
+fi
+
+success "GitHub CLI authenticated"
+
+# ---------------------------------------------------------------------------
+# Step 3: Resolve version
+# ---------------------------------------------------------------------------
+if [[ -z "${VERSION}" ]]; then
+    info "Resolving latest release version..."
+    VERSION="$(gh release view --repo "${REPO}" --json tagName --jq '.tagName' | sed 's/^v//')"
+    if [[ -z "${VERSION}" ]]; then
+        error "Could not determine latest release version."
+        exit 1
+    fi
+fi
+
+TAG="v${VERSION}"
+success "Version: ${VERSION} (${TAG})"
+
+# ---------------------------------------------------------------------------
+# Step 4: Download gen binary
+# ---------------------------------------------------------------------------
+TARGET="${INSTALL_DIR}/gen"
+info "Creating install directory: ${INSTALL_DIR}"
+mkdir -p "${INSTALL_DIR}"
+
+info "Downloading ${ASSET_NAME} (${TAG})..."
+gh release download "${TAG}" \
+    --repo "${REPO}" \
+    --pattern "${ASSET_NAME}" \
+    --output "${TARGET}" \
+    --clobber
+
+chmod +x "${TARGET}"
+success "Installed gen to ${TARGET}"
+
+# ---------------------------------------------------------------------------
+# Step 5: Ensure install dir is on PATH
+# ---------------------------------------------------------------------------
+ensure_on_path() {
+    if echo "${PATH}" | tr ':' '\n' | grep -qx "${INSTALL_DIR}"; then
+        success "${INSTALL_DIR} is already on PATH"
+        return
+    fi
+
+    warn "${INSTALL_DIR} is not on your PATH."
+
+    # Detect shell rc file
+    local rc_file=""
+    local shell_name
+    shell_name="$(basename "${SHELL:-/bin/bash}")"
+    case "${shell_name}" in
+        zsh)  rc_file="${HOME}/.zshrc" ;;
+        bash)
+            if [[ -f "${HOME}/.bash_profile" ]]; then
+                rc_file="${HOME}/.bash_profile"
+            else
+                rc_file="${HOME}/.bashrc"
+            fi
+            ;;
+        *)    rc_file="${HOME}/.profile" ;;
+    esac
+
+    local export_line="export PATH=\"${INSTALL_DIR}:\$PATH\""
+
+    # Check if already in rc file
+    if [[ -f "${rc_file}" ]] && grep -qF "${INSTALL_DIR}" "${rc_file}"; then
+        info "PATH entry already exists in ${rc_file} (will take effect in a new shell)"
+        return
+    fi
+
+    echo ""
+    printf "  Add the following to ${BOLD}%s${NC}?\n" "${rc_file}"
+    printf "    %s\n\n" "${export_line}"
+    printf "  [Y/n] "
+    read -r answer </dev/tty || answer="y"
+
+    if [[ "${answer}" =~ ^[Yy]?$ ]]; then
+        {
+            echo ""
+            echo "# Added by Gen Framework installer"
+            echo "${export_line}"
+        } >> "${rc_file}"
+        success "Added to ${rc_file}"
+        info "Run 'source ${rc_file}' or open a new terminal for this to take effect."
+    else
+        warn "Skipped PATH modification."
+        info "Add this to your shell config manually:"
+        echo "    ${export_line}"
+    fi
+
+    # Export for current session so install-env works
+    export PATH="${INSTALL_DIR}:${PATH}"
+}
+
+ensure_on_path
+
+# ---------------------------------------------------------------------------
+# Step 6: Run gen genie install-env
+# ---------------------------------------------------------------------------
+echo ""
+info "Setting up development environment (Rust + RISC-V toolchain)..."
+"${TARGET}" genie install-env --install

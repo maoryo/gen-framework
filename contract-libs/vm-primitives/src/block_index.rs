@@ -59,6 +59,11 @@ impl BlockIndex {
         Ok(Self(self.0.checked_add(1).ok_or(BlockIndexOverflow)?))
     }
 
+    /// Returns the difference `self - other` as a `u128`, or `None` on underflow.
+    pub fn checked_sub(self, other: BlockIndex) -> Option<u128> {
+        self.0.checked_sub(other.0)
+    }
+
     /// Converts the block index to little-endian bytes.
     pub const fn to_le_bytes(&self) -> [u8; 16] {
         self.0.to_le_bytes()
@@ -169,5 +174,25 @@ mod tests {
     fn prev_block_saturates_at_zero() {
         let block = BlockIndex::new(0);
         assert_eq!(block.prev_block(), BlockIndex::new(0));
+    }
+
+    #[test]
+    fn checked_sub_returns_difference() {
+        let a = BlockIndex::new(10);
+        let b = BlockIndex::new(3);
+        assert_eq!(a.checked_sub(b), Some(7));
+    }
+
+    #[test]
+    fn checked_sub_returns_zero_for_equal() {
+        let a = BlockIndex::new(5);
+        assert_eq!(a.checked_sub(a), Some(0));
+    }
+
+    #[test]
+    fn checked_sub_returns_none_on_underflow() {
+        let a = BlockIndex::new(3);
+        let b = BlockIndex::new(10);
+        assert_eq!(a.checked_sub(b), None);
     }
 }

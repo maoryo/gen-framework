@@ -37,7 +37,8 @@ pub enum GrantScope {
 impl GrantScope {
     /// Returns true if this scope matches the given component ID.
     ///
-    /// `Everything` matches all components, `Specific` only matches the exact component.
+    /// `Everything` matches all components, `Specific` only matches the component.
+    /// Version comparison is handled by `GvmComponentId::eq` which treats `Latest` as a wildcard.
     pub fn matches(&self, component_id: &GvmComponentId) -> bool {
         match self {
             GrantScope::Everything => true,

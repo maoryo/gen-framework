@@ -1995,7 +1995,7 @@
         }
       },
       "GvmComponentId": {
-        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\n**Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.",
+        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\n**Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.\n\n# Equality and Hashing Semantics\n\n`GvmComponentId` uses custom equality, hashing, and ordering: if either component has `ContractVersion::Latest`, the version comparison is skipped. This allows `Latest` to act as a wildcard that matches any version, which is useful for checks where the exact version shouldn't matter.\n\n**Important**: The version field is NOT included in hashing or equality comparisons when `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.",
         "type": "object",
         "required": [
           "component_entity_id",

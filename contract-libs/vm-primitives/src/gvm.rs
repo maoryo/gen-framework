@@ -521,7 +521,7 @@ impl GvmContract {
         EntityComponentId::new(self.component_index.into(), VmId::Gvm)
     }
 
-    /// this is used to convert a gvm system to a gvm component id
+    /// This is used to convert a gvm contract to a gvm component id.
     pub fn to_gvm_component_id(&self, component_code_id: GvmComponentCodeId) -> GvmComponentId {
         let component_entity = self.deployer();
         let index = self.component_index();
@@ -928,6 +928,16 @@ impl GvmComponentHeader {
             component_code_id,
         }
     }
+
+    /// Returns a new header with the version replaced.
+    pub fn with_version(&self, version: ContractVersion) -> Self {
+        Self {
+            version,
+            index: self.index,
+            contract: self.contract,
+            component_code_id: self.component_code_id,
+        }
+    }
 }
 
 impl HashDigest for GvmComponentHeader {
@@ -944,25 +954,92 @@ impl HashDigest for GvmComponentHeader {
 ///
 /// **Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single
 /// bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.
+///
+/// # Equality and Hashing Semantics
+///
+/// `GvmComponentId` uses custom equality, hashing, and ordering: if either component has
+/// `ContractVersion::Latest`, the version comparison is skipped. This allows `Latest` to act
+/// as a wildcard that matches any version, which is useful for checks where the exact
+/// version shouldn't matter.
+///
+/// **Important**: The version field is NOT included in hashing or equality comparisons when
+/// `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.
 #[derive(
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    BorshSerialize,
-    BorshDeserialize,
-    DescribeAbi,
-    serde::Serialize,
-    serde::Deserialize,
+    Clone, Copy, BorshSerialize, BorshDeserialize, DescribeAbi, serde::Serialize, serde::Deserialize,
 )]
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmComponentId {
     component_entity_id: EntityId,
     header: GvmComponentHeader,
+}
+
+impl PartialEq for GvmComponentId {
+    /// Compares two `GvmComponentId` instances.
+    ///
+    /// If either component has `ContractVersion::Latest`, the version comparison is skipped.
+    /// This allows `Latest` to act as a wildcard that matches any version.
+    ///
+    /// Delegates to `Ord::cmp` to avoid duplicating comparison logic.
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == core::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for GvmComponentId {}
+
+impl core::hash::Hash for GvmComponentId {
+    /// Hashes a `GvmComponentId` without including the version field.
+    ///
+    /// This maintains the invariant that if `a == b`, then `hash(a) == hash(b)`,
+    /// which is required for correct HashMap/HashSet behavior when `Latest` is used.
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.component_entity_id.hash(state);
+        self.header.index.hash(state);
+        self.header.contract.hash(state);
+        self.header.component_code_id.hash(state);
+    }
+}
+
+impl PartialOrd for GvmComponentId {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for GvmComponentId {
+    /// Compares two `GvmComponentId` instances for ordering.
+    ///
+    /// Version is compared only if both are `Specific`. If either is `Latest`,
+    /// only the other fields are compared, maintaining consistency with `PartialEq`.
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        match self.component_entity_id.cmp(&other.component_entity_id) {
+            core::cmp::Ordering::Equal => {}
+            ord => return ord,
+        }
+        match self.header.index.cmp(&other.header.index) {
+            core::cmp::Ordering::Equal => {}
+            ord => return ord,
+        }
+        match self.header.contract.cmp(&other.header.contract) {
+            core::cmp::Ordering::Equal => {}
+            ord => return ord,
+        }
+        match self
+            .header
+            .component_code_id
+            .cmp(&other.header.component_code_id)
+        {
+            core::cmp::Ordering::Equal => {}
+            ord => return ord,
+        }
+        if matches!(self.header.version, ContractVersion::Latest)
+            || matches!(other.header.version, ContractVersion::Latest)
+        {
+            return core::cmp::Ordering::Equal;
+        }
+        self.header.version.cmp(&other.header.version)
+    }
 }
 
 impl GvmComponentId {
@@ -1023,6 +1100,18 @@ impl GvmComponentId {
         Self {
             component_entity_id: self.component_entity_id,
             header: self.header.with_code_id(component_code_id),
+        }
+    }
+
+    /// Returns a new GvmComponentId with the version set to `ContractVersion::Latest`.
+    ///
+    /// This is used when storing owners in `InstalledComponentInfo` to ensure that
+    /// owner checks are version-agnostic (the stored owner with `Latest` will match
+    /// any caller version via the custom `PartialEq` implementation).
+    pub fn with_latest_version(&self) -> Self {
+        Self {
+            component_entity_id: self.component_entity_id,
+            header: self.header.with_version(ContractVersion::Latest),
         }
     }
 
@@ -1252,6 +1341,25 @@ impl<S: Signer> GvmOrigin<S> {
         }
         EntityId::from_slice(&hasher.finalize())
     }
+
+    /// Returns a new GvmOrigin with version set to `ContractVersion::Latest` (for Component variant).
+    ///
+    /// For `Signer` variant, returns a copy unchanged (signers don't have versions).
+    /// For `Component` variant, returns a new origin with the component's version set to `Latest`.
+    ///
+    /// This is used when storing owners in `InstalledComponentInfo` to ensure that
+    /// owner checks are version-agnostic.
+    pub fn with_latest_version(&self) -> Self
+    where
+        S: Clone,
+    {
+        match self {
+            GvmOrigin::Signer(signer) => GvmOrigin::Signer(signer.clone()),
+            GvmOrigin::Component(component_id) => {
+                GvmOrigin::Component(component_id.with_latest_version())
+            }
+        }
+    }
 }
 
 impl<S: Signer> HashDigest for GvmOrigin<S> {
@@ -1301,28 +1409,32 @@ impl HashDigest for ComponentInstallationStatus {
 /// Information about an installed component.
 ///
 /// Contains the essential metadata needed to identify and verify a component:
-/// - `root`: The GvmContract this component belongs to. For root components (role 0),
+/// - `gvm_contract`: The GvmContract this component belongs to. For root components (role 0),
 ///   this equals the component's own identity. For role components, this is the parent root.
 /// - `component_code_id`: The unique identifier for the code running in this component.
 /// - `owner`: The origin that owns/controls this component.
 /// - `status`: The installation status of the component.
+/// - `installed_version`: The contract version at which this component was installed.
 #[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize, bon::Builder)]
 pub struct InstalledComponentInfo {
     pub gvm_contract: GvmContract,
     pub component_code_id: GvmComponentCodeId,
     pub owner: DefaultGvmOrigin,
     pub status: ComponentInstallationStatus,
+    pub installed_version: ContractVersion,
 }
 
 impl InstalledComponentInfo {
     /// Creates a `GvmComponentId` for this installed component at the given entity and index.
+    ///
+    /// The version in the returned component ID header is taken from `installed_version`.
     pub fn component_id(
         &self,
         entity_id: EntityId,
         component_index: VmComponentIndex,
     ) -> GvmComponentId {
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
+            .version(self.installed_version)
             .index(GvmComponentIndex::Specified(component_index))
             .contract(self.gvm_contract)
             .component_code_id(self.component_code_id)
@@ -1337,6 +1449,7 @@ impl HashDigest for InstalledComponentInfo {
         self.component_code_id.hash_digest(state);
         self.owner.hash_digest(state);
         self.status.hash_digest(state);
+        self.installed_version.hash_digest(state);
     }
 }
 

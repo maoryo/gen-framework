@@ -8712,13 +8712,24 @@ dependencies = [
  "metrics-exporter-prometheus",
  "metrics-lib",
  "metrics-util",
+ "observability-macros",
  "parking_lot",
  "phf",
  "quanta",
  "serde",
  "thiserror 2.0.17",
  "tiny_http",
+ "vm-primitives",
  "with-std-deps",
+]
+
+[[package]]
+name = "observability-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.112",
 ]
 
 [[package]]
@@ -13855,6 +13866,24 @@ dependencies = [
  "rusticata-macros",
  "thiserror 2.0.17",
  "time",
+]
+
+[[package]]
+name = "x86_64"
+version = "0.0.0"
+dependencies = [
+ "build-tools",
+ "defmt",
+ "genlib-macros",
+ "googletest",
+ "int-enum",
+ "observability",
+ "riscv32",
+ "strum",
+ "strum_macros",
+ "ternop",
+ "thiserror 2.0.17",
+ "with-std-deps",
 ]
 
 [[package]]

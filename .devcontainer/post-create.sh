@@ -4,7 +4,7 @@
 # Runs as the 'vscode' user (has sudo). gh auth is persisted via named volume.
 set -euo pipefail
 
-RUST_VERSION="1.91.1"
+RUST_VERSION="1.93.1"
 RISCV_TARGET="riscv32im-unknown-none-elf"
 GEN_FRAMEWORK_REPO="gen-bc/gen-framework-preview"
 

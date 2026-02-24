@@ -1,4 +1,4 @@
-error[E0658]: non-inline modules in proc macro input are unstable
+error[E0658]: file modules in proc macro input are unstable
  --> tests/ui/missing_literal.rs:5:1
   |
 5 | mod missing_literal_mod;
