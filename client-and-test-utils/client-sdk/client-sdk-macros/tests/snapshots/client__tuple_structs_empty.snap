@@ -25,7 +25,7 @@ pub mod tuple_structs_empty {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `tuple_structs_empty`::`` module.
+    ///Typed client for the `tuple_structs_empty`::`tuple_structs_empty` module.
     pub struct TupleStructsEmpty<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

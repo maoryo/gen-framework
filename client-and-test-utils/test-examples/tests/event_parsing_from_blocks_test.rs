@@ -61,7 +61,7 @@ struct DeployParams {
     decimals: u8,
     icon_uri: Option<String>,
     website_uri: Option<String>,
-    max_supply: Option<u128>,
+    max_supply: Option<AmountInSubunits>,
 }
 
 impl Default for DeployParams {
@@ -72,7 +72,7 @@ impl Default for DeployParams {
             decimals: 9,
             icon_uri: Some("https://gen.com/icon.png".to_owned()),
             website_uri: Some("https://gen.com".to_owned()),
-            max_supply: Some(1_000_000_000_000_000_000),
+            max_supply: Some(AmountInSubunits::new(1_000_000_000_000_000_000)),
         }
     }
 }
@@ -438,7 +438,7 @@ impl SimpleTokenSetup {
                 icon_uri: deploy_params.icon_uri.clone(),
                 website_uri: deploy_params.website_uri.clone(),
             },
-            deploy_params.max_supply.map(AmountInSubunits::new),
+            deploy_params.max_supply,
             None,
         )
         .await
@@ -517,7 +517,7 @@ impl FullTokenSetup {
                 icon_uri: deploy_params.icon_uri.clone(),
                 website_uri: deploy_params.website_uri.clone(),
             },
-            deploy_params.max_supply.map(AmountInSubunits::new),
+            deploy_params.max_supply,
             None,
         )
         .await

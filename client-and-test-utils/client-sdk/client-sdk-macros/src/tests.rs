@@ -131,7 +131,9 @@ fn errors_on_missing_file() {
 }
 
 #[test]
-fn errors_on_lifecycle_install_with_no_params_in_abi() {
+fn allows_lifecycle_install_with_no_params_in_abi() {
+    // When installation_request returns nothing useful (Result<()>), the install method
+    // has no parameters. This is valid and should succeed.
     let install_method = AbiMethod::builder()
         .name("install".into())
         .access_modifier(AccessModifier::RuntimeOnly)
@@ -144,7 +146,7 @@ fn errors_on_lifecycle_install_with_no_params_in_abi() {
         .expect("AbiMethod::builder().build");
 
     let abi = AbiContract::builder()
-        .contract_name("bad_install".into())
+        .contract_name("zero_param_install".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("remote_component".into())
         .component_type_index(ComponentTypeIndex::new(1))
@@ -155,20 +157,15 @@ fn errors_on_lifecycle_install_with_no_params_in_abi() {
 
     let contract_ref_registry = ContractRefRegistry::default();
     let self_ref_registry = SelfRefRegistry::default();
-    let err = generator::generate_functions(
+    let result = generator::generate_functions(
         &abi,
         Span::call_site(),
         &contract_ref_registry,
         &self_ref_registry,
-    )
-    .unwrap_err();
-    assert!(
-        err.to_string().contains("must have at least 1 parameter"),
-        "unexpected error: {err}"
     );
     assert!(
-        err.to_string().contains("install"),
-        "unexpected error: {err}"
+        result.is_ok(),
+        "install with no params should succeed: {result:?}"
     );
 }
 

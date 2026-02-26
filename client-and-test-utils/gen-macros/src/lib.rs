@@ -80,6 +80,8 @@ pub fn deploy(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// - Extracts `YourReturnType` from the return type Result<YourReturnType>
 /// - Validates that #[install] functions use `super::root::YourReturnType` or just `YourReturnType` as their first parameter
 ///   (the macro auto-generates `use super::root::YourReturnType;` for non-root components)
+/// - When `installation_request` returns `Result<()>`, the #[install] function's first parameter can be omitted entirely
+///   or explicitly declared as `()`. Both `fn install()` and `fn install(_data: ())` are valid.
 #[proc_macro_attribute]
 pub fn installation_request(attr: TokenStream, item: TokenStream) -> TokenStream {
     handle_entry_function(attr.into(), item.into(), INSTALLATION_REQUEST).into()

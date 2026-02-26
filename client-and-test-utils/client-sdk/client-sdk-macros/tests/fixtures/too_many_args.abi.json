@@ -1,7 +1,7 @@
 {
   "contract_name": "too_many_args",
   "encoding": "Borsh",
-  "module_name": "",
+  "module_name": "too_many_args",
   "component_type_index": 0,
   "contract_version": "1.0.0",
   "protocol_version": "1.0.0",

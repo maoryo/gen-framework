@@ -19,3 +19,9 @@ pub const GENIE_ERRORS_FILE_ENV: &str = "GENIE_ERRORS_FILE";
 /// Environment variable name for specifying the events manifest file
 /// genie sets this to tell gen-macros which event types to include in the ABI
 pub const GENIE_EVENTS_FILE_ENV: &str = "GENIE_EVENTS_FILE";
+
+/// Rust keywords for module-relative paths.
+///
+/// Paths that start with one of these keywords are local to the current crate/module
+/// and must not be treated as external crate paths during ABI/type resolution.
+pub const LOCAL_PATH_KEYWORDS: &[&str] = &["super", "self", "crate"];

@@ -10,9 +10,13 @@ use vm_primitives::gvm::GvmPushIndex;
 use vm_primitives::{EntityId, VmComponentIndex};
 
 use crate::contract_macro::generation::contract_refs::{
-    generate_implementation_type, generate_instance_types,
+    OuterScopeReexportContext, SelfRefComponentInfo, generate_implementation_type,
+    generate_instance_types, generate_outer_scope_reexports, generate_provider_component_refs,
+    generate_self_ref_types,
 };
 use crate::contract_macro::metadata::{GenieMetadata, ImplementationConfig, InstanceConfig};
+use crate::contract_macro::types::{FunctionInfo, SelfKind};
+use syn::{FnArg, ReturnType, parse_quote};
 
 /// Test entity ID (full 64 hex chars).
 const TEST_ENTITY_HEX: &str = "0x0000000000000000000000000000000000000000000000000000000000abc123";
@@ -436,5 +440,306 @@ fn borsh_deserialize_includes_validation() {
     assert!(
         code.contains("validation failed"),
         "Should have error message for deserialization failure"
+    );
+}
+
+fn create_entry_function(
+    name: &str,
+    is_async: bool,
+    inputs: Vec<FnArg>,
+    output: ReturnType,
+    self_kind: SelfKind,
+) -> FunctionInfo {
+    FunctionInfo::builder()
+        .name(syn::Ident::new(name, proc_macro2::Span::call_site()))
+        .inputs(inputs)
+        .output(output)
+        .is_async(is_async)
+        .attribute_kind("owner".to_string())
+        .self_kind(self_kind)
+        .build()
+}
+
+#[test]
+fn self_refs_module_is_crate_visible() {
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+    let tokens = generate_self_ref_types(&components);
+    let code = tokens.to_string();
+    assert!(
+        code.contains("pub (crate) mod self_refs"),
+        "self_refs module must be crate-visible only"
+    );
+}
+
+#[test]
+fn outer_scope_self_refs_reexport_is_crate_visible() {
+    let ctx = OuterScopeReexportContext::builder()
+        .module_ident(parse_quote!(token_mock))
+        .instance_names(Vec::new())
+        .has_implementation(false)
+        .component_names(Vec::new())
+        .build();
+    let tokens = generate_outer_scope_reexports(&ctx);
+    let code = tokens.to_string();
+    assert!(
+        code.contains("pub (crate) use token_mock :: self_refs"),
+        "self_refs re-export must be crate-visible only"
+    );
+    assert!(
+        !code.contains("pub use token_mock :: self_refs"),
+        "self_refs must not be publicly re-exported"
+    );
+}
+
+#[test]
+fn provider_component_refs_generate_adapter_routers_with_mapped_self_ref_types() {
+    let root_mint = create_entry_function(
+        "root_mint",
+        true,
+        vec![
+            parse_quote!(&mut self),
+            parse_quote!(amount: genie::AmountInSubunits),
+            parse_quote!(destination: Holder),
+        ],
+        parse_quote!(-> genie::Result<()>),
+        SelfKind::RefMut,
+    );
+    let transfer = create_entry_function(
+        "transfer",
+        true,
+        vec![
+            parse_quote!(&mut self),
+            parse_quote!(amount: genie::AmountInSubunits),
+            parse_quote!(destination: Holder),
+            parse_quote!(wait_for_confirmation: bool),
+        ],
+        parse_quote!(-> genie::Result<()>),
+        SelfKind::RefMut,
+    );
+
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(true)
+            .entry_functions(vec![root_mint])
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+        SelfRefComponentInfo::builder()
+            .name("holder".to_string())
+            .component_type_index(1)
+            .has_routers(true)
+            .entry_functions(vec![transfer])
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+
+    let parsed_code_id = crate::contract_macro::metadata::ParsedCodeId {
+        pusher_entity: EntityId::from_str(TEST_ENTITY_HEX).expect("valid pusher"),
+        push_index: GvmPushIndex::new(1),
+    };
+    let mut instances = BTreeMap::new();
+    instances.insert(
+        "alpha".to_string(),
+        instance_compact(&format!("{TEST_ENTITY_HEX}::7")),
+    );
+
+    let tokens = generate_provider_component_refs(&components, Some(&parsed_code_id), &instances);
+    let code = tokens.to_string();
+
+    assert!(
+        code.contains("RootContractRefRemoteRouter"),
+        "root component should generate adapter remote router"
+    );
+    assert!(
+        code.contains("HolderContractRefRemoteRouter"),
+        "holder component should generate adapter remote router"
+    );
+    assert!(
+        code.contains("destination : super :: Holder"),
+        "self-ref Holder parameters must map to sibling contract-ref Holder type"
+    );
+    assert!(
+        !code.contains("HolderEntryRemoteRouter"),
+        "provider component_refs should not reuse source self_ref router types"
+    );
+}
+
+#[test]
+fn provider_component_refs_do_not_rewrite_foreign_self_refs_to_local_types() {
+    let root_call_foreign = create_entry_function(
+        "call_foreign",
+        true,
+        vec![
+            parse_quote!(&mut self),
+            parse_quote!(destination: foreign_contract::self_refs::Holder),
+        ],
+        parse_quote!(-> genie::Result<()>),
+        SelfKind::RefMut,
+    );
+
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(true)
+            .entry_functions(vec![root_call_foreign])
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+        SelfRefComponentInfo::builder()
+            .name("holder".to_string())
+            .component_type_index(1)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+
+    let parsed_code_id = crate::contract_macro::metadata::ParsedCodeId {
+        pusher_entity: EntityId::from_str(TEST_ENTITY_HEX).expect("valid pusher"),
+        push_index: GvmPushIndex::new(1),
+    };
+    let mut instances = BTreeMap::new();
+    instances.insert(
+        "alpha".to_string(),
+        instance_compact(&format!("{TEST_ENTITY_HEX}::7")),
+    );
+
+    let tokens = generate_provider_component_refs(&components, Some(&parsed_code_id), &instances);
+    let code = tokens.to_string();
+
+    assert!(
+        code.contains("destination : foreign_contract :: self_refs :: Holder"),
+        "foreign self_refs path should remain unchanged in generated router signatures"
+    );
+    assert!(
+        !code.contains("destination : super :: Holder"),
+        "foreign self_refs path must not be rewritten to local self-ref type"
+    );
+}
+
+#[test]
+fn provider_component_refs_rewrite_local_self_ref_alias_to_local_type() {
+    let root_call_local_alias = create_entry_function(
+        "call_local_alias",
+        true,
+        vec![
+            parse_quote!(&mut self),
+            parse_quote!(destination: self_ref::Holder),
+        ],
+        parse_quote!(-> genie::Result<()>),
+        SelfKind::RefMut,
+    );
+
+    let mut local_alias_imports = BTreeMap::new();
+    local_alias_imports.insert("self_ref".to_string(), "super::self_refs".to_string());
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(true)
+            .entry_functions(vec![root_call_local_alias])
+            .local_type_names(Vec::new())
+            .imported_type_paths(local_alias_imports)
+            .build(),
+        SelfRefComponentInfo::builder()
+            .name("holder".to_string())
+            .component_type_index(1)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+
+    let parsed_code_id = crate::contract_macro::metadata::ParsedCodeId {
+        pusher_entity: EntityId::from_str(TEST_ENTITY_HEX).expect("valid pusher"),
+        push_index: GvmPushIndex::new(1),
+    };
+    let mut instances = BTreeMap::new();
+    instances.insert(
+        "alpha".to_string(),
+        instance_compact(&format!("{TEST_ENTITY_HEX}::7")),
+    );
+
+    let tokens = generate_provider_component_refs(&components, Some(&parsed_code_id), &instances);
+    let code = tokens.to_string();
+
+    assert!(
+        code.contains("destination : super :: Holder"),
+        "local self_ref alias should map to sibling local contract-ref type"
+    );
+}
+
+#[test]
+fn provider_component_refs_do_not_rewrite_foreign_self_ref_alias_to_local_type() {
+    let root_call_foreign_alias = create_entry_function(
+        "call_foreign_alias",
+        true,
+        vec![
+            parse_quote!(&mut self),
+            parse_quote!(destination: self_ref::Holder),
+        ],
+        parse_quote!(-> genie::Result<()>),
+        SelfKind::RefMut,
+    );
+
+    let mut foreign_alias_imports = BTreeMap::new();
+    foreign_alias_imports.insert(
+        "self_ref".to_string(),
+        "foreign_contract::self_refs".to_string(),
+    );
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(true)
+            .entry_functions(vec![root_call_foreign_alias])
+            .local_type_names(Vec::new())
+            .imported_type_paths(foreign_alias_imports)
+            .build(),
+        SelfRefComponentInfo::builder()
+            .name("holder".to_string())
+            .component_type_index(1)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+
+    let parsed_code_id = crate::contract_macro::metadata::ParsedCodeId {
+        pusher_entity: EntityId::from_str(TEST_ENTITY_HEX).expect("valid pusher"),
+        push_index: GvmPushIndex::new(1),
+    };
+    let mut instances = BTreeMap::new();
+    instances.insert(
+        "alpha".to_string(),
+        instance_compact(&format!("{TEST_ENTITY_HEX}::7")),
+    );
+
+    let tokens = generate_provider_component_refs(&components, Some(&parsed_code_id), &instances);
+    let code = tokens.to_string();
+
+    assert!(
+        code.contains("destination : foreign_contract :: self_refs :: Holder"),
+        "foreign self_ref alias should remain external after import expansion"
+    );
+    assert!(
+        !code.contains("destination : super :: Holder"),
+        "foreign self_ref alias must not map to local self-ref type"
     );
 }

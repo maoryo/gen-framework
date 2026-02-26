@@ -1,7 +1,7 @@
 {
   "contract_name": "user_types",
   "encoding": "Borsh",
-  "module_name": "",
+  "module_name": "user_types",
   "component_type_index": 0,
   "contract_version": "1.0.0",
   "protocol_version": "1.0.0",

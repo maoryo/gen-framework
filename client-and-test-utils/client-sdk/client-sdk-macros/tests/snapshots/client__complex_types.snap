@@ -12,7 +12,7 @@ pub mod complex_types {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `complex_types`::`` module.
+    ///Typed client for the `complex_types`::`complex_types` module.
     pub struct ComplexTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

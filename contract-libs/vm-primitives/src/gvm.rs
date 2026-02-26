@@ -19,6 +19,12 @@ use thiserror::Error;
 use zerocopy::byteorder::{LittleEndian, U32};
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
+mod storage_types;
+pub use storage_types::{
+    InstalledAccountInfo, InstalledAccountInfoConversionError, InstalledCompactComponentInfo,
+    InstalledCompactComponentInfoConversionError, InstalledCompactComponentInfoReconstructionError,
+};
+
 /// HRP for bech32m encoding of GVM component IDs (Display format).
 ///
 /// Encoded as four comma-separated bech32m parts:
@@ -127,6 +133,12 @@ pub enum ContractVersion {
 }
 
 impl ContractVersion {
+    /// The initial version assigned to code artifacts on first store.
+    ///
+    /// Starts at 1 because 0 is reserved for [`ContractVersion::Latest`]
+    /// and must not be used as an actual stored version number.
+    pub const INITIAL_CODE_VERSION: Self = Self::Specific(1);
+
     pub fn is_latest(&self) -> bool {
         match self {
             ContractVersion::Latest => true,
@@ -1344,17 +1356,14 @@ impl<S: Signer> GvmOrigin<S> {
 
     /// Returns a new GvmOrigin with version set to `ContractVersion::Latest` (for Component variant).
     ///
-    /// For `Signer` variant, returns a copy unchanged (signers don't have versions).
+    /// For `Signer` variant, returns it unchanged (signers don't have versions).
     /// For `Component` variant, returns a new origin with the component's version set to `Latest`.
     ///
     /// This is used when storing owners in `InstalledComponentInfo` to ensure that
     /// owner checks are version-agnostic.
-    pub fn with_latest_version(&self) -> Self
-    where
-        S: Clone,
-    {
+    pub fn with_latest_version(self) -> Self {
         match self {
-            GvmOrigin::Signer(signer) => GvmOrigin::Signer(signer.clone()),
+            GvmOrigin::Signer(signer) => GvmOrigin::Signer(signer),
             GvmOrigin::Component(component_id) => {
                 GvmOrigin::Component(component_id.with_latest_version())
             }

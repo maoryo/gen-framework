@@ -13,7 +13,7 @@ pub mod collisions {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `method_collisions`::`` module.
+    ///Typed client for the `method_collisions`::`method_collisions` module.
     pub struct MethodCollisions<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

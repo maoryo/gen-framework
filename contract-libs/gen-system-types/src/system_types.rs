@@ -8,6 +8,9 @@
 //! `gen-macros` (compile-time ABI generation) and `dynamic-codecs` (runtime
 //! encoding/decoding).
 
+use std::str::FromStr;
+
+use borsh::BorshDeserialize;
 use gen_contract_metadata::DescribeAbi;
 use strum::VariantArray;
 use strum_macros::{AsRefStr, EnumString, VariantArray as VariantArrayDerive};
@@ -183,6 +186,47 @@ impl SystemType {
     /// The system type if found, or `None` if not a known system type.
     pub fn from_path(path: &str) -> Option<SystemType> {
         path.strip_prefix(GENIE_PREFIX)?.parse().ok()
+    }
+
+    /// Returns whether this system type can be parsed from a human-readable string
+    /// (e.g., a bech32m address) instead of requiring the full nested JSON layout.
+    pub fn supports_string_parsing(&self) -> bool {
+        matches!(self, SystemType::GvmComponentId)
+    }
+
+    /// Parse a human-readable string into Borsh bytes.
+    /// Returns an error string if parsing or serialization fails.
+    ///
+    /// Example use case: the CLI receives a `grd@...` component address string from the user,
+    /// but contract calls require Borsh-encoded bytes on the wire.
+    pub fn parse_string_to_borsh(&self, s: &str) -> Result<Vec<u8>, String> {
+        match self {
+            SystemType::GvmComponentId => {
+                let id = GvmComponentId::from_str(s)
+                    .map_err(|e| format!("invalid GvmComponentId: {e}"))?;
+                borsh::to_vec(&id).map_err(|e| format!("Borsh serialization failed: {e}"))
+            }
+            _ => Err(format!("string parsing not supported for {}", self.name())),
+        }
+    }
+
+    /// Format Borsh bytes into a human-readable string.
+    /// Returns an error string if deserialization or formatting fails.
+    ///
+    /// Example use case: RPC/event payloads contain Borsh bytes, but the CLI/UI should display
+    /// a readable `grd@...` component address to users.
+    pub fn format_borsh_to_string(&self, bytes: &[u8]) -> Result<String, String> {
+        match self {
+            SystemType::GvmComponentId => {
+                let id = GvmComponentId::try_from_slice(bytes)
+                    .map_err(|e| format!("Borsh deserialization failed: {e}"))?;
+                Ok(id.to_string())
+            }
+            _ => Err(format!(
+                "string formatting not supported for {}",
+                self.name()
+            )),
+        }
     }
 }
 
@@ -515,5 +559,81 @@ mod tests {
         );
         assert_eq!(extract_type_name("foo::bar::Baz"), "Baz");
         assert_eq!(extract_type_name("SimpleType"), "SimpleType");
+    }
+
+    fn fixture_gvm_component_id_str() -> &'static str {
+        // Valid bech32m 4-part GvmComponentId fixture used across CLI tests.
+        // cspell:disable-next-line
+        "grd@17p8szdjrmfu28l74pap9hal8926q2jhld7jrmuay79dtxlnxpr7szqqqqq35tg8d,grd@17p8szdjrmfu28l74pap9hal8926q2jhld7jrmuay79dtxlnxpr7szqqqqq35tg8d,grd@17p8szdjrmfu28l74pap9hal8926q2jhld7jrmuay79dtxlnxpr7szqqqqq35tg8d,grd@1qqqqqqqrrzp3j"
+    }
+
+    #[test]
+    fn supports_string_parsing_is_correct() {
+        assert!(SystemType::GvmComponentId.supports_string_parsing());
+        assert!(!SystemType::EntityId.supports_string_parsing());
+    }
+
+    #[test]
+    fn parse_string_to_borsh_gvm_component_id_valid_returns_bytes() {
+        let value = fixture_gvm_component_id_str();
+        let bytes = SystemType::GvmComponentId
+            .parse_string_to_borsh(value)
+            .expect("valid GvmComponentId should parse to Borsh bytes");
+        assert!(!bytes.is_empty(), "Borsh bytes should not be empty");
+    }
+
+    #[test]
+    fn parse_string_to_borsh_gvm_component_id_invalid_returns_err() {
+        let result = SystemType::GvmComponentId.parse_string_to_borsh("invalid-component-id");
+        assert!(result.is_err(), "invalid GvmComponentId should fail");
+    }
+
+    #[test]
+    fn parse_string_to_borsh_unsupported_type_returns_err() {
+        let result = SystemType::EntityId.parse_string_to_borsh(fixture_gvm_component_id_str());
+        assert!(result.is_err(), "unsupported system type should fail");
+    }
+
+    #[test]
+    fn format_borsh_to_string_valid_bytes_returns_original_string() {
+        let original = fixture_gvm_component_id_str();
+        let component_id =
+            GvmComponentId::from_str(original).expect("fixture GvmComponentId should parse");
+        let bytes = borsh::to_vec(&component_id).expect("Borsh serialization should succeed");
+
+        let formatted = SystemType::GvmComponentId
+            .format_borsh_to_string(&bytes)
+            .expect("valid Borsh bytes should format");
+        assert_eq!(formatted, original);
+    }
+
+    #[test]
+    fn format_borsh_to_string_malformed_bytes_returns_err() {
+        let malformed_bytes = vec![1, 2, 3];
+        let result = SystemType::GvmComponentId.format_borsh_to_string(&malformed_bytes);
+        assert!(result.is_err(), "malformed Borsh bytes should fail");
+    }
+
+    #[test]
+    fn format_borsh_to_string_unsupported_type_returns_err() {
+        let original = fixture_gvm_component_id_str();
+        let component_id =
+            GvmComponentId::from_str(original).expect("fixture GvmComponentId should parse");
+        let bytes = borsh::to_vec(&component_id).expect("Borsh serialization should succeed");
+
+        let result = SystemType::EntityId.format_borsh_to_string(&bytes);
+        assert!(result.is_err(), "unsupported system type should fail");
+    }
+
+    #[test]
+    fn parse_and_format_round_trip_for_gvm_component_id() {
+        let original = fixture_gvm_component_id_str();
+        let bytes = SystemType::GvmComponentId
+            .parse_string_to_borsh(original)
+            .expect("parse_string_to_borsh should succeed");
+        let decoded = SystemType::GvmComponentId
+            .format_borsh_to_string(&bytes)
+            .expect("format_borsh_to_string should succeed");
+        assert_eq!(decoded, original);
     }
 }

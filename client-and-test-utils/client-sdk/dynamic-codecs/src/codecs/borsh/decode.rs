@@ -8,6 +8,7 @@
 
 use borsh::BorshDeserialize;
 use gen_contract_metadata::abi::abi_v1::{AbiContract, PrimitiveType};
+use vm_primitives::gvm::GvmComponentId;
 
 use crate::codecs::borsh::BorshError;
 use crate::config::DecodeConfig;
@@ -16,6 +17,8 @@ use crate::type_resolver::{
     ResolvedEnumFields, ResolvedEnumVariant, ResolvedStructField, ResolvedTypeTree, TypeResolver,
 };
 use crate::value::{DynamicValue, EnumFields};
+
+use gen_system_types::SystemType;
 
 // =============================================================================
 // Public API
@@ -194,6 +197,10 @@ fn decode_value(
             type_name,
             variants,
         } => decode_enum(type_name, variants, context, cursor, config, next_depth),
+        ResolvedTypeTree::StringParsable {
+            system_type,
+            type_name,
+        } => decode_string_parsable(system_type, type_name, context, cursor),
     }
 }
 
@@ -479,6 +486,44 @@ fn decode_enum_named_fields(
         decoded.push((field_name, value));
     }
     Ok(EnumFields::Named(decoded))
+}
+
+// =============================================================================
+// String-Parsable System Types
+// =============================================================================
+
+/// Decodes a string-parsable system type from Borsh bytes.
+///
+/// Decodes bytes using dedicated system-type logic and formats into a human-readable string.
+fn decode_string_parsable(
+    system_type: &SystemType,
+    type_name: &str,
+    context: &str,
+    cursor: &mut &[u8],
+) -> Result<DynamicValue> {
+    // Decode once for display, but keep the exact original consumed bytes as payload.
+    // This avoids redundant encode/decode while preserving wire-accurate raw bytes.
+    let before = *cursor;
+    let display = match system_type {
+        SystemType::GvmComponentId => {
+            let value = deserialize::<GvmComponentId>(context, cursor)?;
+            value.to_string()
+        }
+        _ => {
+            return Err(DynamicCodecError::from(BorshError::Decode(format!(
+                "string parsing not supported for {} at {context}",
+                system_type.name()
+            ))));
+        }
+    };
+    let consumed = before.len().saturating_sub(cursor.len());
+    let raw_bytes = before[..consumed].to_vec();
+
+    Ok(DynamicValue::OpaqueBytes {
+        type_name: type_name.to_string(),
+        display,
+        bytes: raw_bytes,
+    })
 }
 
 // =============================================================================

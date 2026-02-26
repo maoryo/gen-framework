@@ -13,7 +13,7 @@ pub mod collection_types {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `collection_types`::`` module.
+    ///Typed client for the `collection_types`::`collection_types` module.
     pub struct CollectionTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

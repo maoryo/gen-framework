@@ -3,6 +3,7 @@
 //! This module provides convenience functions that combine common patterns
 //! for encoding method arguments from JSON objects.
 
+use borsh::BorshSerialize;
 use dynamic_codecs::{DynamicCodecError, args_from_object, encode_args};
 use gen_contract_metadata::abi::abi_v1::AbiContract;
 use serde_json::{Map, Value as JsonValue};
@@ -58,4 +59,24 @@ pub fn encode_args_from_object(
 
     // Encode the ordered arguments
     encode_args(abi, method_name, &ordered_values)
+}
+
+/// Wrapper for pre-encoded Borsh bytes that implements `BorshSerialize` as a pass-through.
+///
+/// When using dynamic-codecs' `encode_args_from_object` or `encode_args`, the result is
+/// already Borsh-encoded. Wrapping in `PreEncodedArgs` prevents double-encoding when
+/// passing through the `Transport` trait's `send_call` / `send_view` methods.
+pub struct PreEncodedArgs(Vec<u8>);
+
+impl PreEncodedArgs {
+    /// Creates a new wrapper from pre-encoded Borsh bytes.
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+impl BorshSerialize for PreEncodedArgs {
+    fn serialize<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<()> {
+        writer.write_all(&self.0)
+    }
 }

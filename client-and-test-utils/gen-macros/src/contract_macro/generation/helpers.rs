@@ -276,7 +276,15 @@ pub(crate) fn generate_param_serialization(param_names: &[Ident]) -> TokenStream
 
 /// Generate parameter serialization code for remote methods.
 /// Always serializes as a tuple for consistency, regardless of parameter count.
-/// Uses `expect` since serialization of primitives should not fail.
+///
+/// SAFETY(contract-semantics): This intentionally uses `expect()` instead of `?`.
+/// Remote methods are called after the caller has already made optimistic storage
+/// changes (e.g. debiting tokens). If serialization fails as an `Err`, those changes
+/// are NOT rolled back (errors don't trigger rollback in GVM). Panicking via `expect`
+/// guarantees rollback to the last yield point, keeping the caller's state consistent.
+/// Borsh serialization of well-typed parameters cannot fail under normal conditions;
+/// a failure here indicates a critical system error (OOM, memory corruption) where
+/// rollback is the only safe outcome.
 pub(crate) fn generate_param_serialization_remote(param_names: &[Ident]) -> TokenStream2 {
     quote! { borsh::to_vec(&(#(#param_names),*)).expect("borsh serialization of primitive params should not fail") }
 }

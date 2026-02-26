@@ -53,6 +53,7 @@ pub(crate) use contract::{
     generate_component_type_names, generate_contract_infrastructure,
 };
 pub(crate) use contract_refs::{
-    SelfRefComponentInfo, generate_consumer_ref_types, generate_implementation_type,
-    generate_instance_types, generate_provider_component_refs, generate_self_ref_types,
+    OuterScopeReexportContext, SelfRefComponentInfo, generate_implementation_type,
+    generate_instance_types, generate_outer_scope_reexports, generate_provider_component_refs,
+    generate_self_ref_types,
 };

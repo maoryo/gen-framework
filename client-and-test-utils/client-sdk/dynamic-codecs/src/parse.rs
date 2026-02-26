@@ -19,8 +19,10 @@
 //! | Enum (unit)      | String with variant name        | `"Active"`                                      |
 //! | Enum (tuple)     | Object with variant → array     | `{"Move": [10, 20]}`                            |
 //! | Enum (named)     | Object with variant → object    | `{"Transfer": {"from": "a", "to": "b"}}`        |
+//! | System type      | Human-readable string           | `"grd@..."` (bech32m `GvmComponentId`)           |
 
 use gen_contract_metadata::abi::abi_v1::PrimitiveType;
+use gen_system_types::SystemType;
 use serde_json::Value as JsonValue;
 
 use crate::error::{DynamicCodecError, Result};
@@ -113,6 +115,10 @@ fn parse_json_internal(
             max_recursion_depth,
             next_depth,
         ),
+        ResolvedTypeTree::StringParsable {
+            system_type,
+            type_name,
+        } => parse_string_parsable(value, system_type, type_name, context),
     }
 }
 
@@ -541,6 +547,39 @@ fn parse_enum_named_fields(
 }
 
 // =============================================================================
+// String-Parsable System Types
+// =============================================================================
+
+/// Parses a JSON value for a system type that supports string input.
+///
+/// If the JSON value is a string, parses it using the system type's string parser
+/// (e.g., bech32m for `GvmComponentId`) and wraps the result in `DynamicValue::OpaqueBytes`.
+///
+/// String-parsable system types are now string-only on input.
+fn parse_string_parsable(
+    value: &JsonValue,
+    system_type: &SystemType,
+    type_name: &str,
+    context: &str,
+) -> Result<DynamicValue> {
+    if let Some(s) = value.as_str() {
+        let bytes =
+            system_type
+                .parse_string_to_borsh(s)
+                .map_err(|e| DynamicCodecError::JsonError {
+                    context: context.to_string(),
+                    message: e,
+                })?;
+        return Ok(DynamicValue::OpaqueBytes {
+            type_name: type_name.to_string(),
+            display: s.to_string(),
+            bytes,
+        });
+    }
+    Err(type_err(context, "string", &json_type_name(value)))
+}
+
+// =============================================================================
 // JSON Value Extractors
 // =============================================================================
 
@@ -709,6 +748,13 @@ mod tests {
         ResolvedTypeTree::Enum {
             type_name: name.to_string(),
             variants,
+        }
+    }
+
+    fn string_parsable_type() -> ResolvedTypeTree {
+        ResolvedTypeTree::StringParsable {
+            system_type: SystemType::GvmComponentId,
+            type_name: "GvmComponentId".to_string(),
         }
     }
 
@@ -1087,6 +1133,20 @@ mod tests {
         assert!(matches!(
             result,
             Err(DynamicCodecError::TypeMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn parse_string_parsable_rejects_object_input() {
+        let resolved = string_parsable_type();
+        let result = parse_json(&json!({"legacy": "object"}), &resolved, "test");
+        assert!(matches!(
+            result,
+            Err(DynamicCodecError::TypeMismatch {
+                expected,
+                actual,
+                ..
+            }) if expected == "string" && actual == "object"
         ));
     }
 

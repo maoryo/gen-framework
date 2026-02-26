@@ -45,7 +45,6 @@ use super::routers::{
     generate_remote_router_method, generate_router_structure,
 };
 
-use super::contract_refs::GeneratedContractRef;
 use crate::contract_macro::validation::ROLE_ASSIGNMENT_MISSING_MSG;
 
 fn parse_installation_request_return_type_path(
@@ -130,7 +129,6 @@ fn root_exports_type_name(root_component: &ComponentInfo, type_name: &str) -> bo
 /// * `component_type_names` - Set of component type names
 /// * `error_type_names` - List of error type identifiers
 /// * `event_type_names` - List of event type identifiers
-/// * `contract_ref_types` - Generated contract reference types for ABI resolution
 ///
 /// # Returns
 ///
@@ -142,7 +140,6 @@ pub(crate) fn generate_all_components(
     component_type_names: &HashSet<String>,
     error_type_names: &[syn::Ident],
     event_type_names: &[syn::Ident],
-    contract_ref_types: &[GeneratedContractRef],
 ) -> Result<Vec<TokenStream2>, syn::Error> {
     let mut generated_components = Vec::new();
 
@@ -161,7 +158,6 @@ pub(crate) fn generate_all_components(
                     component_type_names,
                     error_type_names,
                     event_type_names,
-                    contract_ref_types,
                 )?;
                 generated_components.push(generated);
             }
@@ -191,12 +187,10 @@ pub(crate) fn generate_all_components(
 /// * `component_type_names` - Set of all component type names
 /// * `error_type_names` - List of error type identifiers
 /// * `event_type_names` - List of event type identifiers
-/// * `contract_ref_types` - Generated contract reference types for ABI resolution
 ///
 /// # Returns
 ///
 /// Token stream containing the complete generated component module.
-#[expect(clippy::too_many_arguments)]
 pub(crate) fn generate_component_with_infrastructure(
     component_module: &ItemMod,
     component_info: &ComponentInfo,
@@ -205,7 +199,6 @@ pub(crate) fn generate_component_with_infrastructure(
     component_type_names: &HashSet<String>,
     error_type_names: &[syn::Ident],
     event_type_names: &[syn::Ident],
-    contract_ref_types: &[GeneratedContractRef],
 ) -> Result<TokenStream2, syn::Error> {
     let module_vis = &component_module.vis;
     let module_ident = &component_module.ident;
@@ -276,7 +269,6 @@ pub(crate) fn generate_component_with_infrastructure(
         component_type_names,
         error_type_names,
         event_type_names,
-        contract_ref_types,
     )?;
 
     // Generate client() method for component struct
@@ -940,7 +932,6 @@ fn generate_component_abi(
     component_type_names: &HashSet<String>,
     error_type_names: &[syn::Ident],
     event_type_names: &[syn::Ident],
-    contract_ref_types: &[GeneratedContractRef],
 ) -> Result<(), syn::Error> {
     let RoleAssignmentArtifacts {
         role_map,
@@ -1005,7 +996,6 @@ fn generate_component_abi(
             contract_components_enum: components_enum_metadata,
             error_type_names,
             event_type_names,
-            contract_ref_types,
             self_ref_types: &self_ref_types,
             struct_name: &component_info.struct_name,
             struct_fields: &component_info.struct_fields,

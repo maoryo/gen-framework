@@ -40,3 +40,6 @@ pub type TokenAmount = u64;
 
 /// Type alias that should resolve to String.
 pub type TokenName = String;
+
+/// Type alias to an external crate type, used to test unresolved ABI emission.
+pub type ExternalSystemTypeAlias = gen_system_types::SystemType;

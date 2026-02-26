@@ -4,7 +4,6 @@ pub(crate) mod tests {
         AbiGenerationOutput, ComponentsEnumMetadata, ComponentsEnumVariant, FunctionLists,
         InstallationContext, TypeCollector, TypeMetadata, generate_module_abi,
     };
-    use crate::contract_macro::generation::contract_refs::GeneratedContractRef;
     use crate::contract_macro::parsing::extract_component_info;
     use crate::contract_macro::types::{ComponentInfo, StructField};
     use crate::tests::contract_macro_tests::{create_root_test_module, create_user_test_module};
@@ -165,7 +164,6 @@ pub(crate) mod tests {
         contract_components_enum: Option<ComponentsEnumMetadata>,
         error_type_names: &'a [syn::Ident],
         event_type_names: &'a [syn::Ident],
-        contract_ref_types: &'a [GeneratedContractRef],
         self_ref_types: HashMap<String, u32>,
     }
 
@@ -179,7 +177,6 @@ pub(crate) mod tests {
                 contract_components_enum: None,
                 error_type_names: &[],
                 event_type_names: &[],
-                contract_ref_types: &[],
                 self_ref_types: HashMap::new(),
             }
         }
@@ -212,7 +209,6 @@ pub(crate) mod tests {
                     contract_components_enum: self.contract_components_enum,
                     error_type_names: self.error_type_names,
                     event_type_names: self.event_type_names,
-                    contract_ref_types: self.contract_ref_types,
                     self_ref_types: &self.self_ref_types,
                     struct_name: &self.info.struct_name,
                     struct_fields: self.struct_fields,
@@ -224,6 +220,7 @@ pub(crate) mod tests {
     mod type_collector_unit_tests {
         use super::{AbiValueType, HashMap, HashSet, PrimitiveType, TypeCollector};
         use gen_contract_metadata::abi::abi_v1::{AbiVariant, AbiVariantFields};
+        use proc_macro2::Span;
         use syn::{ItemStruct, parse_quote};
 
         fn assert_is_primitive_u64(value: &AbiValueType) {
@@ -292,9 +289,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector
                 .resolve_value_type(&parse_quote!(Player))
                 .expect("player should be collected");
@@ -350,9 +346,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let err = collector
                 .resolve_value_type(&parse_quote!(Wrapper))
                 .expect_err("Generic struct used in ABI should error");
@@ -364,9 +359,8 @@ pub(crate) mod tests {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
 
             let genie_result_err = collector
                 .resolve_value_type(&parse_quote!(genie::Result<String>))
@@ -390,9 +384,8 @@ pub(crate) mod tests {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector
                 .resolve_value_type(&parse_quote!(AmountInSubunits))
                 .expect("system imports should be collected");
@@ -414,9 +407,8 @@ pub(crate) mod tests {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
 
             // Types without a local definition or import path are tolerated as Named
             // placeholders. This covers cases like types propagated across modules
@@ -446,7 +438,7 @@ pub(crate) mod tests {
                 use some_crate::module::*;
             }];
 
-            let err = TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+            let err = TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                 .err()
                 .expect("wildcard imports should produce an error");
             assert!(
@@ -465,7 +457,7 @@ pub(crate) mod tests {
                 use token_mock::component_refs::alpha;
             }];
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
 
             let result = collector
@@ -508,9 +500,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector
                 .resolve_value_type(&parse_quote!(Inventory))
                 .expect("inventory should be collected");
@@ -544,9 +535,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let err = collector
                 .resolve_value_type(&parse_quote!(Borrowed))
                 .expect_err("structs with lifetimes should fail");
@@ -567,9 +557,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector
                 .resolve_value_type(&parse_quote!(BlobHolder))
                 .expect("arrays should be supported");
@@ -609,9 +598,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(Box<Player>))
                 .expect("Box wrapper should resolve");
@@ -634,9 +622,8 @@ pub(crate) mod tests {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(Vec<u8>))
                 .expect("primitive collections should be collected");
@@ -660,9 +647,8 @@ pub(crate) mod tests {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let value = collector
                 .resolve_value_type(&parse_quote!((u64, bool)))
                 .expect("tuples should be resolved");
@@ -696,9 +682,8 @@ pub(crate) mod tests {
 
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(Option<Vec<Receipt>>))
                 .expect("should resolve nested collections");
@@ -735,7 +720,7 @@ pub(crate) mod tests {
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(Metadata))
@@ -754,6 +739,156 @@ pub(crate) mod tests {
         }
 
         #[test]
+        fn resolves_structs_from_nested_inline_module_crate_imports() {
+            let imports = vec![parse_quote! {
+                use crate::tests::fixtures::nested_types::types::root::Metadata;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+            let value = collector
+                .resolve_value_type(&parse_quote!(Metadata))
+                .expect("nested root Metadata should resolve via crate imports");
+
+            match value {
+                AbiValueType::Named(name) => assert_eq!(name, "Metadata"),
+                other => panic!("expected named Metadata type, got {other:?}"),
+            }
+
+            let defs = collector.into_definitions_and_unresolved().0;
+            let metadata = defs
+                .iter()
+                .find(|def| def.name == "Metadata")
+                .expect("Metadata definition should be registered");
+            match &metadata.def {
+                AbiValueType::Struct(struct_def) => {
+                    assert_eq!(struct_def.fields.len(), 1);
+                    assert_eq!(struct_def.fields[0].name, "root_value");
+                }
+                other => panic!("expected struct definition, got {other:?}"),
+            }
+        }
+
+        #[test]
+        fn resolves_structs_from_nested_inline_module_with_colliding_names() {
+            let imports = vec![parse_quote! {
+                use crate::tests::fixtures::nested_types::types::holder::Metadata;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+            let value = collector
+                .resolve_value_type(&parse_quote!(Metadata))
+                .expect("nested holder Metadata should resolve via crate imports");
+
+            match value {
+                AbiValueType::Named(name) => assert_eq!(name, "Metadata"),
+                other => panic!("expected named Metadata type, got {other:?}"),
+            }
+
+            let defs = collector.into_definitions_and_unresolved().0;
+            let metadata = defs
+                .iter()
+                .find(|def| def.name == "Metadata")
+                .expect("Metadata definition should be registered");
+            match &metadata.def {
+                AbiValueType::Struct(struct_def) => {
+                    assert_eq!(struct_def.fields.len(), 1);
+                    assert_eq!(struct_def.fields[0].name, "holder_value");
+                }
+                other => panic!("expected struct definition, got {other:?}"),
+            }
+        }
+
+        #[test]
+        fn resolves_error_types_from_imported_module_aliases() {
+            let imports = vec![parse_quote! {
+                pub use crate::tests::fixtures::nested_error_event_modules::errors::holder as errors;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+            let resolved = collector
+                .resolve_error_type("HolderError", Span::call_site())
+                .expect("holder error should resolve from imported module alias");
+            let holder_error_def =
+                resolved.expect("holder error definition should be discovered via alias import");
+
+            assert_eq!(holder_error_def.name, "HolderError");
+            match holder_error_def.def {
+                AbiValueType::Enum(ref enum_def) => {
+                    assert_eq!(enum_def.variants.len(), 2);
+                    assert_eq!(enum_def.variants[0].name, "Denied");
+                    assert_eq!(enum_def.variants[1].name, "Overflow");
+                }
+                other => panic!("expected enum definition, got {other:?}"),
+            }
+        }
+
+        #[test]
+        fn resolves_event_types_from_imported_module_aliases() {
+            let imports = vec![parse_quote! {
+                pub use crate::tests::fixtures::nested_error_event_modules::events::holder as events;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+            let resolved = collector
+                .resolve_event_type("TransferCompletedEvent", Span::call_site())
+                .expect("event type should resolve from imported module alias");
+            let event_def =
+                resolved.expect("event type definition should be discovered via alias import");
+
+            assert_eq!(event_def.name, "TransferCompletedEvent");
+            match event_def.def {
+                AbiValueType::Struct(ref struct_def) => {
+                    assert_eq!(struct_def.fields.len(), 1);
+                    assert_eq!(struct_def.fields[0].name, "amount");
+                }
+                other => panic!("expected struct definition, got {other:?}"),
+            }
+        }
+
+        #[test]
+        fn does_not_resolve_unimported_event_from_direct_type_import() {
+            let imports = vec![parse_quote! {
+                use crate::tests::fixtures::token_store::Metadata;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+
+            let resolved = collector
+                .resolve_event_type("TokenStore", Span::call_site())
+                .expect("unimported event lookup should not error");
+
+            assert!(
+                resolved.is_none(),
+                "unimported event types must not be discovered via sibling scanning"
+            );
+        }
+
+        #[test]
         fn resolves_enums_from_crate_imports() {
             let imports = vec![parse_quote! {
                 use crate::tests::fixtures::token_store::TokenStatus;
@@ -763,7 +898,7 @@ pub(crate) mod tests {
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(TokenStatus))
@@ -801,7 +936,7 @@ pub(crate) mod tests {
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(TokenEvent))
@@ -846,7 +981,7 @@ pub(crate) mod tests {
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(TokenAmount))
@@ -862,6 +997,41 @@ pub(crate) mod tests {
         }
 
         #[test]
+        fn imported_type_alias_to_external_path_records_unresolved() {
+            let imports = vec![parse_quote! {
+                use crate::tests::fixtures::token_store::ExternalSystemTypeAlias;
+            }];
+
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("explicit imports");
+
+            let value = collector
+                .resolve_value_type(&parse_quote!(ExternalSystemTypeAlias))
+                .expect("external alias should resolve to named placeholder");
+
+            match value {
+                AbiValueType::Named(name) => assert_eq!(name, "SystemType"),
+                other => panic!("expected named SystemType type, got {other:?}"),
+            }
+
+            let (_, unresolved) = collector.into_definitions_and_unresolved();
+            assert_eq!(
+                unresolved.len(),
+                1,
+                "external alias target should be emitted as unresolved type"
+            );
+            assert_eq!(unresolved[0].abi_name(), "SystemType");
+            assert_eq!(
+                unresolved[0].rust_path(),
+                &["gen_system_types", "SystemType"]
+            );
+        }
+
+        #[test]
         fn resolves_local_type_aliases() {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
@@ -874,9 +1044,8 @@ pub(crate) mod tests {
                 ),
             );
 
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector.set_local_type_alias_definitions(&type_aliases);
             let value = collector
                 .resolve_value_type(&parse_quote!(LocalAmount))
@@ -911,9 +1080,8 @@ pub(crate) mod tests {
                 ),
             );
 
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector.set_local_type_alias_definitions(&type_aliases);
             let value = collector
                 .resolve_value_type(&parse_quote!(AliasType))
@@ -961,9 +1129,8 @@ pub(crate) mod tests {
                 ),
             );
 
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             collector.set_local_type_alias_definitions(&type_aliases);
             let err = collector
                 .resolve_value_type(&parse_quote!(AliasA))
@@ -984,7 +1151,7 @@ pub(crate) mod tests {
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
             let component_types = HashSet::new();
             let mut collector =
-                TypeCollector::new(&structs, &enums, &imports, &component_types, None, &[])
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
                     .expect("explicit imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(LocalStatus))
@@ -1024,9 +1191,8 @@ pub(crate) mod tests {
                 },
             );
             let component_types = HashSet::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
             let value = collector
                 .resolve_value_type(&parse_quote!(Node))
                 .expect("recursive enum should resolve");
@@ -1060,9 +1226,8 @@ pub(crate) mod tests {
 
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
-            let mut collector =
-                TypeCollector::new(&structs, &enums, &[], &component_types, None, &[])
-                    .expect("empty imports");
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
 
             let value = collector
                 .resolve_value_type(&parse_quote!(FungibleTokenHolderComponent))
@@ -1902,18 +2067,16 @@ pub(crate) mod tests {
 
         // Test that Result<T> is correctly unwrapped to T
         let result_type: ReturnType = parse_quote! { -> Result<String> };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let ty = extract_return_type(&result_type, "test_fn", Span::call_site(), &mut collector)
             .expect("Failed to extract Result<String>");
         assert_eq!(return_type_strings(&ty), vec!["String"]);
 
         // Test that Result<()> is correctly unwrapped to unit (empty vector)
         let result_unit_type: ReturnType = parse_quote! { -> Result<()> };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let ty = extract_return_type(
             &result_unit_type,
             "test_fn",
@@ -1925,9 +2088,8 @@ pub(crate) mod tests {
 
         // Test that Result<T, E> is correctly unwrapped to T (ignoring E)
         let result_with_error: ReturnType = parse_quote! { -> Result<u64, String> };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let ty = extract_return_type(
             &result_with_error,
             "test_fn",
@@ -1939,9 +2101,8 @@ pub(crate) mod tests {
 
         // Test that non-Result types produce an error
         let non_result: ReturnType = parse_quote! { -> String };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let result = extract_return_type(&non_result, "test_fn", Span::call_site(), &mut collector);
         assert!(result.is_err());
         assert!(
@@ -1953,9 +2114,8 @@ pub(crate) mod tests {
 
         // Test that bare unit type produces an error
         let unit_type: ReturnType = parse_quote! { -> () };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let result = extract_return_type(&unit_type, "test_fn", Span::call_site(), &mut collector);
         assert!(result.is_err());
         assert!(
@@ -1967,27 +2127,24 @@ pub(crate) mod tests {
 
         // Test that Result<()> is valid and returns empty array
         let result_unit: ReturnType = parse_quote! { -> Result<()> };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let ty = extract_return_type(&result_unit, "test_fn", Span::call_site(), &mut collector)
             .expect("Failed to extract Result<()> (duplicate)");
         assert!(return_type_strings(&ty).is_empty());
 
         // Test that Result with tuple is correctly unwrapped
         let result_tuple: ReturnType = parse_quote! { -> Result<(u32, String, bool)> };
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let ty = extract_return_type(&result_tuple, "test_fn", Span::call_site(), &mut collector)
             .expect("Failed to extract Result<(u32, String, bool)>");
         assert_eq!(return_type_strings(&ty), vec!["u32", "String", "bool"]);
 
         // Test that methods with no return type (default) produce an error
         let default_return: ReturnType = ReturnType::Default;
-        let mut collector =
-            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None, &[])
-                .expect("empty imports");
+        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+            .expect("empty imports");
         let result = extract_return_type(
             &default_return,
             "test_fn",

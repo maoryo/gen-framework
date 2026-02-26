@@ -160,13 +160,13 @@ Choose one top-level flow. They are independent.
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash
+   gh release download -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh
    ```
 
    To install a specific version:
 
    ```bash
-   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash -s -- --version 0.1.0
+   gh release download -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.1.0
    ```
 
 2. Create your contract repository directory (this is where you will run and test your contracts):

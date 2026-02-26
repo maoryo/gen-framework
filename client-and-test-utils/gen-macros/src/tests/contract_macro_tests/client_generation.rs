@@ -21,16 +21,19 @@ mod tests {
                 is_root: true,
                 struct_name: "Root".to_string(),
                 entry_functions: vec![],
-                private_functions: vec![FunctionInfo {
-                    name: parse_str("system_call").expect("Failed to parse system_call identifier"),
-                    inputs: vec![],
-                    output: parse_str("-> bool").expect("Failed to parse bool return type"),
-                    is_async: false,
-                    attribute_kind: Some("private".to_string()),
-                    min_gas: None,
-                    max_gas: None,
-                    self_kind: SelfKind::None,
-                }],
+                private_functions: vec![
+                    FunctionInfo::builder()
+                        .name(
+                            parse_str("system_call")
+                                .expect("Failed to parse system_call identifier"),
+                        )
+                        .inputs(vec![])
+                        .output(parse_str("-> bool").expect("Failed to parse bool return type"))
+                        .is_async(false)
+                        .attribute_kind("private".to_string())
+                        .self_kind(SelfKind::None)
+                        .build(),
+                ],
                 install_functions: vec![],
                 deploy_functions: vec![],
                 installation_request_function: None,
@@ -48,16 +51,16 @@ mod tests {
                 name: "worker".to_string(),
                 is_root: false,
                 struct_name: "Worker".to_string(),
-                entry_functions: vec![FunctionInfo {
-                    name: parse_str("work").expect("Failed to parse work identifier"),
-                    inputs: vec![],
-                    output: parse_str("-> String").expect("Failed to parse String return type"),
-                    is_async: false,
-                    attribute_kind: Some("entry".to_string()),
-                    min_gas: None,
-                    max_gas: None,
-                    self_kind: SelfKind::None,
-                }],
+                entry_functions: vec![
+                    FunctionInfo::builder()
+                        .name(parse_str("work").expect("Failed to parse work identifier"))
+                        .inputs(vec![])
+                        .output(parse_str("-> String").expect("Failed to parse String return type"))
+                        .is_async(false)
+                        .attribute_kind("entry".to_string())
+                        .self_kind(SelfKind::None)
+                        .build(),
+                ],
                 private_functions: vec![],
                 install_functions: vec![],
                 deploy_functions: vec![],
@@ -157,17 +160,19 @@ mod tests {
                 name: "root".to_string(),
                 is_root: true,
                 struct_name: "Root".to_string(),
-                entry_functions: vec![FunctionInfo {
-                    name: parse_str("install").expect("Failed to parse install identifier"),
-                    inputs: vec![],
-                    output: parse_str("-> genie::Result<()>")
-                        .expect("Failed to parse Result return type"),
-                    is_async: true,
-                    attribute_kind: Some("entry".to_string()),
-                    min_gas: None,
-                    max_gas: None,
-                    self_kind: SelfKind::None,
-                }],
+                entry_functions: vec![
+                    FunctionInfo::builder()
+                        .name(parse_str("install").expect("Failed to parse install identifier"))
+                        .inputs(vec![])
+                        .output(
+                            parse_str("-> genie::Result<()>")
+                                .expect("Failed to parse Result return type"),
+                        )
+                        .is_async(true)
+                        .attribute_kind("entry".to_string())
+                        .self_kind(SelfKind::None)
+                        .build(),
+                ],
                 private_functions: vec![],
                 install_functions: vec![],
                 deploy_functions: vec![],
@@ -186,16 +191,16 @@ mod tests {
                 name: "worker".to_string(),
                 is_root: false,
                 struct_name: "Worker".to_string(),
-                entry_functions: vec![FunctionInfo {
-                    name: parse_str("work").expect("Failed to parse work identifier"),
-                    inputs: vec![],
-                    output: parse_str("-> String").expect("Failed to parse String return type"),
-                    is_async: false,
-                    attribute_kind: Some("entry".to_string()),
-                    min_gas: None,
-                    max_gas: None,
-                    self_kind: SelfKind::None,
-                }],
+                entry_functions: vec![
+                    FunctionInfo::builder()
+                        .name(parse_str("work").expect("Failed to parse work identifier"))
+                        .inputs(vec![])
+                        .output(parse_str("-> String").expect("Failed to parse String return type"))
+                        .is_async(false)
+                        .attribute_kind("entry".to_string())
+                        .self_kind(SelfKind::None)
+                        .build(),
+                ],
                 private_functions: vec![],
                 install_functions: vec![],
                 deploy_functions: vec![],

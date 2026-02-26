@@ -115,9 +115,10 @@ use crate::abi::ast_utils::{
     extract_array_length, extract_doc_lines, type_error, type_to_string, unwrap_result_type,
 };
 use crate::attribute_names::{
-    DEFAULT_ROLE_ABI_TYPE, DEPLOY, INSTALL, INSTALLATION_REQUEST, PRIVATE,
+    DEFAULT_ROLE_ABI_TYPE, DEPLOY, INSTALL, INSTALLATION_REQUEST, PRIVATE, SELF_REFS_MODULE_NAME,
 };
 use crate::contract_macro::types::{FunctionInfo, StructField};
+use gen_contract_common::LOCAL_PATH_KEYWORDS;
 pub(crate) use gen_contract_common::UnresolvedAbiType;
 use gen_contract_metadata::abi::GENIE_SELF_STORAGE_KEY;
 use gen_contract_metadata::abi::abi_v1::{
@@ -141,10 +142,8 @@ use syn::{
 
 // Re-export ABI types from gen-permissions for use within this crate
 pub(crate) use gen_contract_metadata::abi::abi_v1::{
-    AbiContract, AbiContractRefDef, AbiMethod, AbiParam, format_compact_address,
+    AbiContract, AbiContractRefDef, AbiMethod, AbiParam,
 };
-
-use crate::contract_macro::generation::contract_refs::{ContractRefKind, GeneratedContractRef};
 
 pub(crate) use crate::abi::abi_writer::write_abi_to_target;
 
@@ -186,6 +185,25 @@ struct ResolvedCrateImport {
     source_ident: String,
     /// Resolved file path of the module containing the definition
     module_file: PathBuf,
+    /// Remaining nested inline module path inside `module_file` to reach the type scope.
+    module_scope_segments: Vec<String>,
+}
+
+impl ResolvedCrateImport {
+    fn scoped_items(&self, span: Span) -> Result<&[Item], Error> {
+        find_module_scope_items(&self.parsed_file.items, &self.module_scope_segments).ok_or_else(
+            || {
+                Error::new(
+                    span,
+                    format!(
+                        "Unable to locate nested module '{}' in {}",
+                        self.module_scope_segments.join(CONTRACT_REF_SEPARATOR),
+                        self.module_file.display()
+                    ),
+                )
+            },
+        )
+    }
 }
 
 /// Variant definition for the contract components enum metadata
@@ -215,9 +233,6 @@ pub(crate) struct TypeCollector<'a> {
     component_type_names: &'a HashSet<String>,
     contract_components_enum: Option<ComponentsEnumMetadata>,
     system_installation_return_type: Option<String>,
-    /// Contract reference types generated from consumer declarations, keyed by simple type name
-    /// (e.g., "Alpha", "alpha::Root"). The ABI generator adds the source contract module prefix.
-    contract_ref_types: HashMap<String, GeneratedContractRef>,
     /// Self-reference types for components within this contract, keyed by PascalCase type name.
     /// Maps type name (e.g., "Holder") to component type index.
     self_ref_types: HashMap<String, u32>,
@@ -227,21 +242,36 @@ pub(crate) struct TypeCollector<'a> {
 }
 
 impl<'a> TypeCollector<'a> {
+    fn is_local_module_path(segments: &[String]) -> bool {
+        segments
+            .first()
+            .is_some_and(|s| LOCAL_PATH_KEYWORDS.contains(&s.as_str()))
+    }
+
+    /// Returns true when `segments[..=self_refs_pos]` denotes this contract's own self_refs module.
+    ///
+    /// Local self-ref paths are one of:
+    /// - `self_refs::Type`
+    /// - `super::self_refs::Type`
+    /// - `self::self_refs::Type`
+    /// - `crate::...::self_refs::Type`
+    ///
+    /// External paths such as `fungible_token::self_refs::Holder` are NOT local.
+    fn is_local_self_ref_scope(segments: &[String], self_refs_pos: usize) -> bool {
+        if self_refs_pos == 0 {
+            return true;
+        }
+
+        Self::is_local_module_path(segments)
+    }
+
     pub(crate) fn new(
         struct_map: &'a HashMap<String, ItemStruct>,
         enum_map: &'a HashMap<String, ItemEnum>,
         imports: &'a [ItemUse],
         component_type_names: &'a HashSet<String>,
         contract_components_enum: Option<ComponentsEnumMetadata>,
-        contract_ref_types: &[GeneratedContractRef],
     ) -> Result<Self, Error> {
-        // Build a map of simple type name -> contract ref for lookup
-        // Keys are simple names like "Alpha" or "alpha::Root" (no source contract prefix)
-        let contract_ref_map: HashMap<String, GeneratedContractRef> = contract_ref_types
-            .iter()
-            .map(|ref_info| (ref_info.type_name.clone(), ref_info.clone()))
-            .collect();
-
         Ok(Self {
             struct_map,
             enum_map,
@@ -255,7 +285,6 @@ impl<'a> TypeCollector<'a> {
             component_type_names,
             contract_components_enum,
             system_installation_return_type: None,
-            contract_ref_types: contract_ref_map,
             self_ref_types: HashMap::new(),
             unresolved_types: Vec::new(),
         })
@@ -302,6 +331,29 @@ impl<'a> TypeCollector<'a> {
                 format!("Unsupported ABI type: {unsupported:?}"),
             )),
         }
+    }
+
+    /// Returns true if `segments` points to a foreign `self_refs::Type` path.
+    ///
+    /// Example: `fungible_token::self_refs::Holder` or aliased
+    /// `ft_self_refs::Holder` after import expansion.
+    fn is_foreign_self_ref_segments(segments: &[String]) -> bool {
+        let Some(self_refs_pos) = segments.iter().position(|s| s == SELF_REFS_MODULE_NAME) else {
+            return false;
+        };
+
+        // Must end at `...::self_refs::Type`.
+        let Some(type_name_pos) = self_refs_pos.checked_add(1) else {
+            return false;
+        };
+        let Some(last_index) = segments.len().checked_sub(1) else {
+            return false;
+        };
+        if type_name_pos != last_index {
+            return false;
+        }
+
+        !Self::is_local_self_ref_scope(segments, self_refs_pos)
     }
 
     pub(crate) fn resolve_method_value_type(
@@ -515,22 +567,6 @@ impl<'a> TypeCollector<'a> {
             return Ok(self_ref);
         }
 
-        // Check if this is a generated contract reference type.
-        // Keys are simple names like "Alpha" or path-style like "alpha::Root"
-        // First try simple ident lookup (e.g., "Alpha")
-        if let Some(ref_info) = self.contract_ref_types.get(ident).cloned() {
-            return Ok(self.register_contract_ref_type(&ref_info));
-        }
-
-        // Then try path lookup for nested component types (e.g., "alpha::Root")
-        // This handles cases like `use crate::contract::token_mock::alpha::Root`
-        if type_path.path.segments.len() >= 2 {
-            let lookup_key = self.build_contract_ref_lookup_key(type_path);
-            if let Some(ref_info) = self.contract_ref_types.get(&lookup_key).cloned() {
-                return Ok(self.register_contract_ref_type(&ref_info));
-            }
-        }
-
         if let Some(struct_item) = self.struct_map.get(ident) {
             self.collect_struct_definition(ident, struct_item)?;
             return Ok(AbiValueType::named(ident));
@@ -631,7 +667,22 @@ impl<'a> TypeCollector<'a> {
         //      (e.g., "alpha::Root") so that `alpha::Root` and
         //      `implementation::Root` don't collide.
         if let Some(entry) = self.import_map.get(ident) {
-            let candidate = UnresolvedAbiType::new(ident.to_string(), entry.segments.clone());
+            // Clone segments upfront to avoid borrow conflicts
+            let segments = entry.segments.clone();
+
+            // Check if this is a self_ref type imported via `use super::self_refs::TypeName;`
+            // The import path would be ["super", "self_refs", "TypeName"] or similar
+            if let Some(self_ref_type) = self.try_resolve_self_ref_from_segments(&segments) {
+                return Ok(self_ref_type);
+            }
+
+            // Foreign self_refs from another contract are plain wrappers for ABI purposes.
+            if Self::is_foreign_self_ref_segments(&segments) {
+                self.register_component_type(ident, span)?;
+                return Ok(AbiValueType::named(ident));
+            }
+
+            let candidate = UnresolvedAbiType::new(ident.to_string(), segments);
             if !self.unresolved_types.contains(&candidate) {
                 self.unresolved_types.push(candidate);
             }
@@ -659,6 +710,20 @@ impl<'a> TypeCollector<'a> {
                 for seg in type_path.path.segments.iter().skip(1) {
                     segments.push(seg.ident.to_string());
                 }
+
+                // Check if this is a self_ref type from the current contract
+                if let Some(self_ref_type) = self.try_resolve_self_ref_from_segments(&segments) {
+                    return Ok(self_ref_type);
+                }
+
+                // Foreign self_refs from another contract are plain wrappers for ABI purposes.
+                if Self::is_foreign_self_ref_segments(&segments) {
+                    self.register_component_type(&qualified_name, span)?;
+                    return Ok(AbiValueType::named(qualified_name));
+                }
+
+                // External type (including foreign self_refs). Emit as UnresolvedAbiType with
+                // the literal source path so cargo-genie can resolve definitions post-build.
                 let candidate = UnresolvedAbiType::new(qualified_name.clone(), segments);
                 if !self.unresolved_types.contains(&candidate) {
                     self.unresolved_types.push(candidate);
@@ -667,6 +732,32 @@ impl<'a> TypeCollector<'a> {
             }
         }
 
+        // Handle direct crate-qualified paths without an import-map alias, e.g.
+        // `fungible_token_interface::fungible_token_contract::instance::Alpha`.
+        // We keep the ABI surface as the simple terminal name (`Alpha`) while
+        // recording the full rust_path for post-build resolver lookup.
+        self.maybe_record_external_alias_target(ident, type_path);
+        if type_path.path.segments.len() >= 2 {
+            let segments: Vec<String> = type_path
+                .path
+                .segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .collect();
+
+            let first_segment = segments.first().map(String::as_str);
+            let should_resolve = !matches!(
+                first_segment,
+                Some("super" | "self" | "crate" | "genie" | "std" | "core" | "alloc")
+            );
+            if should_resolve {
+                let candidate = UnresolvedAbiType::new(ident.to_string(), segments);
+                if !self.unresolved_types.contains(&candidate) {
+                    self.unresolved_types.push(candidate);
+                }
+                return Ok(AbiValueType::named(ident));
+            }
+        }
         Ok(AbiValueType::named(ident))
     }
 
@@ -798,6 +889,42 @@ impl<'a> TypeCollector<'a> {
             .map(|entry| entry.segments.join(CONTRACT_REF_SEPARATOR))
     }
 
+    /// Record unresolved external type paths encountered while resolving a type alias.
+    ///
+    /// This covers aliases like:
+    /// `type FungibleTokenSystem = external_crate::contract::instance::Alpha;`
+    /// where the component module only imports the alias itself.
+    fn maybe_record_external_alias_target(&mut self, ident: &str, type_path: &TypePath) {
+        if self.resolving_type_aliases.is_empty() || type_path.path.segments.len() < 2 {
+            return;
+        }
+
+        let segments: Vec<String> = type_path
+            .path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect();
+
+        if Self::is_local_module_path(&segments) {
+            return;
+        }
+
+        // If first segment is imported in this module, one of the explicit unresolved
+        // discovery branches above already handles this path.
+        if segments
+            .first()
+            .is_some_and(|segment| self.import_map.contains_key(segment))
+        {
+            return;
+        }
+
+        let candidate = UnresolvedAbiType::new(ident.to_string(), segments);
+        if !self.unresolved_types.contains(&candidate) {
+            self.unresolved_types.push(candidate);
+        }
+    }
+
     fn path_has_multiple_segments(type_path: &TypePath) -> bool {
         type_path.path.leading_colon.is_some() || type_path.path.segments.len() > 1
     }
@@ -806,34 +933,6 @@ impl<'a> TypeCollector<'a> {
         path.segments
             .iter()
             .all(|segment| matches!(segment.arguments, PathArguments::None))
-    }
-
-    /// Build a lookup key for nested contract ref types from a type path.
-    ///
-    /// For paths like `alpha::Root` or `crate::contract::token_mock::alpha::Root`,
-    /// extracts the last two segments for lookup in the contract_ref_types map.
-    /// The submodule is kept as-is (e.g., "alpha", "implementation") while the
-    /// type name is converted to PascalCase (e.g., "Root").
-    fn build_contract_ref_lookup_key(&self, type_path: &TypePath) -> String {
-        use heck::ToUpperCamelCase;
-
-        let segments: Vec<_> = type_path
-            .path
-            .segments
-            .iter()
-            .map(|s| s.ident.to_string())
-            .collect();
-
-        // Take the last two segments (e.g., ["alpha", "Root"] from a longer path)
-        if segments.len() >= 2 {
-            let len = segments.len();
-            let submodule = &segments[len.saturating_sub(2)];
-            let type_name = &segments[len.saturating_sub(1)];
-            // Submodule is lowercase, type name is PascalCase (matching registration)
-            format!("{}::{}", submodule, type_name.to_upper_camel_case())
-        } else {
-            segments.last().cloned().unwrap_or_default()
-        }
     }
 
     /// Try to resolve a self-reference type (e.g., self_refs::Holder).
@@ -853,9 +952,12 @@ impl<'a> TypeCollector<'a> {
             .map(|s| s.ident.to_string())
             .collect();
 
-        // Look for pattern: [..., "self_refs", "ComponentName"]
+        // Look for pattern: [..., SELF_REFS_MODULE_NAME, "ComponentName"]
         // Find the position of "self_refs" in the path
-        let self_refs_pos = segments.iter().position(|s| s == "self_refs")?;
+        let self_refs_pos = segments.iter().position(|s| s == SELF_REFS_MODULE_NAME)?;
+        if !Self::is_local_self_ref_scope(&segments, self_refs_pos) {
+            return None;
+        }
 
         // The component name should be immediately after "self_refs" and must be the final segment
         let type_name_pos = self_refs_pos.checked_add(1)?;
@@ -869,7 +971,62 @@ impl<'a> TypeCollector<'a> {
         let component_type_index = *self.self_ref_types.get(type_name)?;
 
         // Build the ABI type name: "self_refs::TypeName"
-        let abi_type_name = format!("self_refs::{type_name}");
+        let abi_type_name = format!("{SELF_REFS_MODULE_NAME}::{type_name}");
+
+        // Early exit: if already registered, return a Named reference to it.
+        if self.definitions.contains_key(&abi_type_name) {
+            return Some(AbiValueType::named(abi_type_name.as_str()));
+        }
+
+        // Convert PascalCase type name to snake_case component name
+        let component_name = type_name.to_snake_case();
+
+        // Create a ContractRef with SelfRef variant
+        let self_ref_def =
+            AbiContractRefDef::self_ref(component_name.clone(), component_type_index);
+
+        // Register the type definition
+        self.definitions.insert(
+            abi_type_name.clone(),
+            AbiTypeDefinition {
+                name: abi_type_name.clone().into(),
+                docs: vec![format!("Self-reference to {component_name} component")],
+                def: AbiValueType::contract_ref(self_ref_def),
+            },
+        );
+
+        Some(AbiValueType::named(abi_type_name.as_str()))
+    }
+
+    /// Try to resolve a self-reference type from expanded import path segments.
+    ///
+    /// This handles cases where a self_ref type was imported via
+    /// `use super::self_refs::Holder;` and then used as bare `Holder`.
+    /// The expanded segments would be `["super", "self_refs", "Holder"]`.
+    ///
+    /// Returns `Some(AbiValueType)` if the path matches a self-ref pattern,
+    /// `None` otherwise.
+    fn try_resolve_self_ref_from_segments(&mut self, segments: &[String]) -> Option<AbiValueType> {
+        use heck::ToSnakeCase;
+
+        // Look for pattern: [..., SELF_REFS_MODULE_NAME, "ComponentName"]
+        let self_refs_pos = segments.iter().position(|s| s == SELF_REFS_MODULE_NAME)?;
+        if !Self::is_local_self_ref_scope(segments, self_refs_pos) {
+            return None;
+        }
+
+        // The component name should be immediately after "self_refs" and be the final segment
+        let type_name_pos = self_refs_pos.checked_add(1)?;
+        if type_name_pos != segments.len().checked_sub(1)? {
+            return None;
+        }
+        let type_name = segments.get(type_name_pos)?;
+
+        // Look up the component type index
+        let component_type_index = *self.self_ref_types.get(type_name)?;
+
+        // Build the ABI type name: "self_refs::TypeName"
+        let abi_type_name = format!("{SELF_REFS_MODULE_NAME}::{type_name}");
 
         // Early exit: if already registered, return a Named reference to it.
         if self.definitions.contains_key(&abi_type_name) {
@@ -942,95 +1099,6 @@ impl<'a> TypeCollector<'a> {
         );
 
         Ok(())
-    }
-
-    /// Register a contract reference type and return its ABI type.
-    ///
-    /// This creates an `AbiValueType::ContractRef` with all the validation metadata
-    /// and also registers it in the definitions table. Always returns the full
-    /// ContractRef type to ensure method parameters have complete validation info.
-    ///
-    /// Uses compact addressing:
-    /// - Instance: `contract` field with format "deployer_entity::component_index"
-    /// - Implementation: `code_id` field with format "pusher_entity::push_index"
-    fn register_contract_ref_type(&mut self, ref_info: &GeneratedContractRef) -> AbiValueType {
-        // Build the full ABI type name by adding the source contract module prefix.
-        // E.g., "Alpha" -> "token_mock::Alpha", "alpha::Root" -> "token_mock::alpha::Root"
-        let source_module = ref_info.source_contract.replace('-', "_");
-        let abi_type_name = format!("{}::{}", source_module, ref_info.type_name);
-
-        // Early exit: if already registered, return a Named reference to it.
-        // This ensures all usages reference the type by name, not by duplicating the definition.
-        if self.definitions.contains_key(&abi_type_name) {
-            return AbiValueType::named(abi_type_name.as_str());
-        }
-
-        // Build the compact format AbiContractRefDef using instance/implementation constructors
-        let contract_ref_def = match &ref_info.contract_ref_kind {
-            ContractRefKind::Instance { contract } => {
-                let contract_addr = Some(format_compact_address(
-                    &contract.deployer().to_string(),
-                    u32::from(contract.component_index()),
-                ));
-                AbiContractRefDef::instance(
-                    ref_info.source_contract.clone(),
-                    ref_info.ref_name.clone(),
-                    contract_addr,
-                )
-            }
-            ContractRefKind::Implementation { code_id } => {
-                let code_id_str = Some(format_compact_address(
-                    &code_id.pusher_entity.to_string(),
-                    u32::from(code_id.push_index),
-                ));
-                AbiContractRefDef::implementation(ref_info.source_contract.clone(), code_id_str)
-            }
-            ContractRefKind::InstanceComponent {
-                contract,
-                component_type_index,
-            } => {
-                let contract_addr = Some(format_compact_address(
-                    &contract.deployer().to_string(),
-                    u32::from(contract.component_index()),
-                ));
-                AbiContractRefDef::instance_component(
-                    ref_info.source_contract.clone(),
-                    ref_info.ref_name.clone(),
-                    contract_addr,
-                    *component_type_index,
-                )
-            }
-            ContractRefKind::ImplementationComponent {
-                code_id,
-                component_type_index,
-            } => {
-                let code_id_str = Some(format_compact_address(
-                    &code_id.pusher_entity.to_string(),
-                    u32::from(code_id.push_index),
-                ));
-                AbiContractRefDef::implementation_component(
-                    ref_info.source_contract.clone(),
-                    code_id_str,
-                    *component_type_index,
-                )
-            }
-        };
-
-        self.definitions.insert(
-            abi_type_name.clone(),
-            AbiTypeDefinition {
-                name: abi_type_name.clone().into(),
-                docs: vec![format!(
-                    "Contract reference to {}::{}",
-                    ref_info.source_contract, ref_info.ref_name
-                )],
-                def: AbiValueType::ContractRef(contract_ref_def),
-            },
-        );
-
-        // Return a Named reference to the type definition instead of duplicating
-        // the full ContractRef inline. This eliminates ABI duplication.
-        AbiValueType::named(abi_type_name.as_str())
     }
 
     fn resolve_type_alias(
@@ -1143,13 +1211,14 @@ impl<'a> TypeCollector<'a> {
         let Some(resolved) = resolved else {
             return Ok(None);
         };
+        let search_scope = resolved.scoped_items(span)?;
 
         // Index all types from the resolved file so sibling types can be resolved
         // when processing struct fields (e.g., X contains Y,
         // both defined in Z.rs)
-        self.index_types_from_items(&resolved.parsed_file.items);
+        self.index_types_from_items(search_scope);
 
-        match find_struct_in_items(&resolved.parsed_file.items, &resolved.source_ident) {
+        match find_struct_in_items(search_scope, &resolved.source_ident) {
             Some(struct_item) => Ok(Some(struct_item)),
             None => Ok(None),
         }
@@ -1164,12 +1233,13 @@ impl<'a> TypeCollector<'a> {
         let Some(resolved) = resolved else {
             return Ok(None);
         };
+        let search_scope = resolved.scoped_items(span)?;
 
         // Index all types from the resolved file so sibling types can be resolved
         // when processing enum fields (e.g., enum variant contains struct defined in same file)
-        self.index_types_from_items(&resolved.parsed_file.items);
+        self.index_types_from_items(search_scope);
 
-        match find_enum_in_items(&resolved.parsed_file.items, &resolved.source_ident) {
+        match find_enum_in_items(search_scope, &resolved.source_ident) {
             Some(enum_item) => Ok(Some(enum_item)),
             None => Ok(None),
         }
@@ -1184,11 +1254,12 @@ impl<'a> TypeCollector<'a> {
         let Some(resolved) = resolved else {
             return Ok(None);
         };
+        let search_scope = resolved.scoped_items(span)?;
 
         // Index all types from the resolved file so sibling types can be resolved
-        self.index_types_from_items(&resolved.parsed_file.items);
+        self.index_types_from_items(search_scope);
 
-        match find_type_alias_in_items(&resolved.parsed_file.items, &resolved.source_ident) {
+        match find_type_alias_in_items(search_scope, &resolved.source_ident) {
             Some(type_alias) => Ok(Some(type_alias)),
             None => Ok(None),
         }
@@ -1274,44 +1345,158 @@ impl<'a> TypeCollector<'a> {
         // Then try to find in import map
         let resolved = self.resolve_crate_import(ident, span)?;
         let Some(resolved) = resolved else {
-            return Ok(None);
+            return self.resolve_abi_type_from_imported_module_aliases(ident, span, kind);
         };
+        let search_scope = resolved.scoped_items(span)?;
 
-        // Find and convert the item from the resolved file
+        // If the imported item is a module alias (e.g., `use crate::x::events::holder as events;`)
+        // search inside that module first. Otherwise search within the resolved scope directly.
+        let scoped_items =
+            find_direct_module_items(search_scope, &resolved.source_ident).unwrap_or(search_scope);
+
+        // Find and convert the item from the resolved scope
         match kind {
             AbiTypeKind::Error => {
-                let enum_item =
-                    find_enum_in_items(&resolved.parsed_file.items, &resolved.source_ident)
-                        .ok_or_else(|| {
-                            Error::new(
-                                span,
-                                format!(
-                                    "Error type definition not found for '{}' in {}",
-                                    resolved.source_ident,
-                                    resolved.module_file.display()
-                                ),
-                            )
-                        })?;
+                let enum_item = find_enum_in_items(scoped_items, ident)
+                    .or_else(|| {
+                        find_reexported_enum_in_items(
+                            scoped_items,
+                            &resolved.parsed_file.items,
+                            ident,
+                        )
+                    })
+                    .ok_or_else(|| {
+                        Error::new(
+                            span,
+                            format!(
+                                "Error type definition not found for '{}' in {}",
+                                ident,
+                                resolved.module_file.display()
+                            ),
+                        )
+                    })?;
                 self.convert_enum_to_abi_type_definition(ident, &enum_item, span)
                     .map(Some)
             }
             AbiTypeKind::Event => {
-                let struct_item =
-                    find_struct_in_items(&resolved.parsed_file.items, &resolved.source_ident)
-                        .ok_or_else(|| {
-                            Error::new(
-                                span,
-                                format!(
-                                    "Event type definition not found for '{}' in {}",
-                                    resolved.source_ident,
-                                    resolved.module_file.display()
-                                ),
-                            )
-                        })?;
+                let struct_item = find_struct_in_items(scoped_items, ident)
+                    .or_else(|| {
+                        find_reexported_struct_in_items(
+                            scoped_items,
+                            &resolved.parsed_file.items,
+                            ident,
+                        )
+                    })
+                    .ok_or_else(|| {
+                        Error::new(
+                            span,
+                            format!(
+                                "Event type definition not found for '{}' in {}",
+                                ident,
+                                resolved.module_file.display()
+                            ),
+                        )
+                    })?;
                 self.convert_struct_to_abi_type_definition(ident, &struct_item, span)
                     .map(Some)
             }
         }
+    }
+
+    fn resolve_abi_type_from_imported_module_aliases(
+        &mut self,
+        ident: &str,
+        span: Span,
+        kind: AbiTypeKind,
+    ) -> Result<Option<AbiTypeDefinition>, Error> {
+        let import_entries: Vec<(String, ImportEntry)> = self
+            .import_map
+            .iter()
+            .map(|(key, entry)| (key.clone(), entry.clone()))
+            .collect();
+
+        let mut resolution_errors: Vec<(String, Error)> = Vec::new();
+
+        for (import_key, import_entry) in import_entries {
+            // This fallback is only for module aliases (e.g. `...::holder as events`).
+            // Direct type imports must not expose sibling types from the same source file.
+            if import_entry.source_ident == import_key {
+                continue;
+            }
+
+            let resolved = match self.resolve_crate_import(&import_key, span) {
+                Ok(Some(resolved)) => resolved,
+                Ok(None) => continue,
+                Err(err) => {
+                    resolution_errors.push((import_key, err));
+                    continue;
+                }
+            };
+            let Some(search_scope) = find_module_scope_items(
+                &resolved.parsed_file.items,
+                &resolved.module_scope_segments,
+            ) else {
+                continue;
+            };
+            let scoped_items = if let Some(module_items) =
+                find_direct_module_items(search_scope, &resolved.source_ident)
+            {
+                module_items
+            } else if resolved.module_scope_segments.is_empty()
+                && module_file_matches_ident(&resolved.module_file, &resolved.source_ident)
+            {
+                // Covers `use crate::foo::bar as baz;` when `bar` is defined in `bar.rs`.
+                search_scope
+            } else {
+                continue;
+            };
+
+            match kind {
+                AbiTypeKind::Error => {
+                    if let Some(enum_item) = find_enum_in_items(scoped_items, ident).or_else(|| {
+                        find_reexported_enum_in_items(
+                            scoped_items,
+                            &resolved.parsed_file.items,
+                            ident,
+                        )
+                    }) {
+                        return self
+                            .convert_enum_to_abi_type_definition(ident, &enum_item, span)
+                            .map(Some);
+                    }
+                }
+                AbiTypeKind::Event => {
+                    if let Some(struct_item) =
+                        find_struct_in_items(scoped_items, ident).or_else(|| {
+                            find_reexported_struct_in_items(
+                                scoped_items,
+                                &resolved.parsed_file.items,
+                                ident,
+                            )
+                        })
+                    {
+                        return self
+                            .convert_struct_to_abi_type_definition(ident, &struct_item, span)
+                            .map(Some);
+                    }
+                }
+            }
+        }
+
+        // We only reach here if the type was not found through any alias. If any
+        // alias failed to resolve, we can't be sure the type isn't behind that broken
+        // import, so surface the error rather than silently dropping the type from the ABI.
+        if let Some((failed_import, first_err)) = resolution_errors.into_iter().next() {
+            return Err(Error::new(
+                span,
+                format!(
+                    "Failed to resolve type '{ident}': import '{failed_import}' \
+                     could not be resolved: {first_err}"
+                ),
+            ));
+        }
+
+        Ok(None)
     }
 
     /// Convert an ItemStruct to an AbiTypeDefinition for event types
@@ -1398,16 +1583,18 @@ impl<'a> TypeCollector<'a> {
             entry.segments[1..entry.segments.len() - 1].to_vec()
         };
 
-        let module_file =
-            resolve_module_file_path(&manifest_path, &module_segments).ok_or_else(|| {
-                Error::new(
-                    span,
-                    format!(
-                        "Unable to locate source file for import '{}'",
-                        entry.segments.join(CONTRACT_REF_SEPARATOR)
-                    ),
-                )
-            })?;
+        let (module_file, module_scope_segments) =
+            resolve_module_file_path_with_scope(&manifest_path, &module_segments).ok_or_else(
+                || {
+                    Error::new(
+                        span,
+                        format!(
+                            "Unable to locate source file for import '{}'",
+                            entry.segments.join(CONTRACT_REF_SEPARATOR)
+                        ),
+                    )
+                },
+            )?;
 
         let file_src = fs::read_to_string(&module_file).map_err(|err| {
             Error::new(
@@ -1426,6 +1613,7 @@ impl<'a> TypeCollector<'a> {
             parsed_file,
             source_ident: entry.source_ident.clone(),
             module_file,
+            module_scope_segments,
         }))
     }
 
@@ -1539,6 +1727,20 @@ fn resolve_module_file_path(manifest_dir: &Path, modules: &[String]) -> Option<P
     None
 }
 
+fn resolve_module_file_path_with_scope(
+    manifest_dir: &Path,
+    modules: &[String],
+) -> Option<(PathBuf, Vec<String>)> {
+    for split_idx in (0..=modules.len()).rev() {
+        let file_scope = &modules[..split_idx];
+        if let Some(module_file) = resolve_module_file_path(manifest_dir, file_scope) {
+            let module_scope_segments = modules[split_idx..].to_vec();
+            return Some((module_file, module_scope_segments));
+        }
+    }
+    None
+}
+
 fn find_struct_in_items(items: &[Item], ident: &str) -> Option<ItemStruct> {
     for item in items {
         match item {
@@ -1599,6 +1801,90 @@ fn find_type_alias_in_items(items: &[Item], ident: &str) -> Option<ItemType> {
         }
     }
     None
+}
+
+fn collect_item_uses(items: &[Item]) -> Vec<ItemUse> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Use(item_use) => Some(item_use.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn find_reexported_enum_in_items(
+    scoped_items: &[Item],
+    file_items: &[Item],
+    ident: &str,
+) -> Option<ItemEnum> {
+    let imports = collect_item_uses(scoped_items);
+    let import_map = build_import_map(&imports).ok()?;
+    let entry = import_map.get(ident)?;
+    find_enum_in_items(file_items, &entry.source_ident)
+}
+
+fn find_reexported_struct_in_items(
+    scoped_items: &[Item],
+    file_items: &[Item],
+    ident: &str,
+) -> Option<ItemStruct> {
+    let imports = collect_item_uses(scoped_items);
+    let import_map = build_import_map(&imports).ok()?;
+    let entry = import_map.get(ident)?;
+    find_struct_in_items(file_items, &entry.source_ident)
+}
+
+fn find_module_scope_items<'a>(
+    items: &'a [Item],
+    module_segments: &[String],
+) -> Option<&'a [Item]> {
+    if module_segments.is_empty() {
+        return Some(items);
+    }
+
+    let target = module_segments.first()?;
+    for item in items {
+        if let Item::Mod(module) = item
+            && module.ident == target.as_str()
+            && let Some((_, nested_items)) = &module.content
+        {
+            return find_module_scope_items(nested_items, &module_segments[1..]);
+        }
+    }
+    None
+}
+
+fn find_direct_module_items<'a>(items: &'a [Item], module_ident: &str) -> Option<&'a [Item]> {
+    for item in items {
+        if let Item::Mod(module) = item
+            && module.ident == module_ident
+            && let Some((_, nested_items)) = &module.content
+        {
+            return Some(nested_items);
+        }
+    }
+    None
+}
+
+fn module_file_matches_ident(module_file: &Path, ident: &str) -> bool {
+    let Some(file_stem) = module_file.file_stem().and_then(|stem| stem.to_str()) else {
+        return false;
+    };
+
+    if file_stem == ident {
+        return true;
+    }
+
+    if file_stem != "mod" {
+        return false;
+    }
+
+    module_file
+        .parent()
+        .and_then(|parent| parent.file_name())
+        .and_then(|name| name.to_str())
+        == Some(ident)
 }
 
 fn build_import_map(imports: &[ItemUse]) -> Result<HashMap<String, ImportEntry>, Error> {
@@ -1835,8 +2121,6 @@ pub(crate) struct TypeMetadata<'a> {
     pub error_type_names: &'a [syn::Ident],
     /// Event type names from genie manifest
     pub event_type_names: &'a [syn::Ident],
-    /// Contract reference types generated from consumer declarations
-    pub contract_ref_types: &'a [GeneratedContractRef],
     /// Self-reference types for components within this contract.
     /// Maps PascalCase type names (e.g., "Root", "Holder") to component type indices.
     pub self_ref_types: &'a HashMap<String, u32>,
@@ -1858,7 +2142,6 @@ pub(crate) fn generate_module_abi(
         type_metadata.imports,
         type_metadata.component_type_names,
         type_metadata.contract_components_enum,
-        type_metadata.contract_ref_types,
     )?;
     collector.set_local_type_alias_definitions(type_metadata.type_alias_definitions);
     collector.set_self_ref_types(type_metadata.self_ref_types.clone());

@@ -12,7 +12,7 @@ pub mod empty_methods {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `empty_methods`::`` module.
+    ///Typed client for the `empty_methods`::`empty_methods` module.
     pub struct EmptyMethods<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

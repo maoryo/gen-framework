@@ -37,6 +37,7 @@ gen-rpc-client = { workspace = true }
 gen-rpc-wire = { workspace = true }
 gen-types = { workspace = true, features = ["std"] }
 hex = { workspace = true }
+rpc-types = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -56,7 +57,6 @@ chrono = { workspace = true }
 gen-errors = { workspace = true }
 gen-system-types = { workspace = true }
 jsonrpsee = { workspace = true, features = ["server"] }
-rpc-types = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

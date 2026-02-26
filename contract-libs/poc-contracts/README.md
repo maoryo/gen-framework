@@ -15,7 +15,6 @@ This directory contains proof-of-concept smart contracts built using the Gen fra
 
 - **balance-manager**: A proof-of-concept Balance Manager contract that demonstrates user balance tracking, order placement, and integration with a CLOB system
 - **clob-system-component**: A proof-of-concept Central Limit Order Book (CLOB) system demonstrating order matching, price-time priority, and multi-component contract architecture
-- **safe-swap**: An example atomic token swap protocol demonstrating bidirectional swaps between two parties
 
 ## Usage
 
@@ -26,6 +25,5 @@ These contracts are included in the workspace for testing and development purpos
 ```
 poc-contracts/
 ├── balance-manager/       # Balance tracking and order management
-├── clob-system-component/ # Order book and matching engine
-└── safe-swap/             # Atomic swap protocol
+└── clob-system-component/ # Order book and matching engine
 ```

@@ -267,7 +267,7 @@ pub(crate) fn expand_generate_component_client_from_contract(
     // Generate storage struct for deserializing component state from storage reads.
     // The struct name is taken from the ABI storage schema and matches the original contract struct.
     let storage_struct = if let Some(storage) = &abi.storage {
-        generate_storage_struct(storage, abi_span)?
+        generate_storage_struct(storage, abi_span, &contract_ref_registry)?
     } else {
         None
     };
@@ -619,16 +619,14 @@ fn generate_entity_manager_lifecycle_function(
 
     let lifecycle_params = match kind {
         EntityManagerLifecycleKind::Install => {
+            // If install has no params, installation_request returns nothing useful to the
+            // component, so there's nothing to strip. Otherwise, strip the first param
+            // (the root-provided installation_request return value).
             if func.params.is_empty() {
-                return Err(syn::Error::new(
-                    abi_span,
-                    format!(
-                        "ABI lifecycle install method `{}` must have at least 1 parameter (the root-provided installation_request return value) so the SDK can strip it",
-                        func.name.as_ref()
-                    ),
-                ));
+                &[]
+            } else {
+                strip_installation_return_value_param(&func.params)
             }
-            strip_installation_return_value_param(&func.params)
         }
         EntityManagerLifecycleKind::Deploy => func.params.as_slice(),
     };

@@ -35,7 +35,6 @@ members = [
     "client-and-test-utils/test-examples",
     "contract-libs/poc-contracts/balance-manager",
     "contract-libs/poc-contracts/clob-system-component",
-    "contract-libs/poc-contracts/safe-swap",
     "contract-libs/test-contracts/collection-storage",
     "contract-libs/test-contracts/contract-refs",
     "contract-libs/test-contracts/create-entity",
@@ -336,8 +335,11 @@ features = [
 ]
 version = "=2.0.112"
 
+[workspace.dependencies.tempfile]
+version = "=3.24.0"
+
 [workspace.dependencies.testcontainers]
-version = "=0.26.3"
+version = "=0.27.1"
 
 [workspace.dependencies.thiserror]
 default-features = false

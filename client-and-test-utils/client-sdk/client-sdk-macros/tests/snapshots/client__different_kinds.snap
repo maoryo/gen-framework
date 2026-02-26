@@ -13,7 +13,7 @@ pub mod different_kinds {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `different_kinds`::`` module.
+    ///Typed client for the `different_kinds`::`different_kinds` module.
     pub struct DifferentKinds<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

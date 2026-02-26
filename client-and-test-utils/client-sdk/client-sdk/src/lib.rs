@@ -25,7 +25,7 @@ pub mod types;
 pub mod validation;
 pub mod wait_strategy;
 
-pub use crate::abi_encoding::encode_args_from_object;
+pub use crate::abi_encoding::{PreEncodedArgs, encode_args_from_object};
 pub use crate::activation_info_polling::ActivationInfoPollConfig;
 pub use crate::activation_result::{ActivationReceipt, ActivationResultError, TraceOutcome};
 pub use crate::client::Client;

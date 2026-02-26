@@ -1,7 +1,7 @@
 {
   "contract_name": "different_kinds",
   "encoding": "Borsh",
-  "module_name": "",
+  "module_name": "different_kinds",
   "component_type_index": 0,
   "contract_version": "1.0.0",
   "protocol_version": "1.0.0",

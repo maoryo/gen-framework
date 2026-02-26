@@ -406,6 +406,78 @@ impl AbiParam {
     }
 }
 
+// Generates `for_each_recursive` and `for_each_mut` for a type whose variants
+// include the four collection kinds (Vector/Option/Set, Array, Tuple, Map) and
+// the four leaf kinds (Primitive, Named, Imported, ContractRef).
+//
+// `AbiMethodValueType` calls this with no extra arms (those eight cover all its
+// variants). `AbiValueType` passes additional Struct and Enum arms because those
+// variants contain nested `AbiValueType` fields that must be visited too.
+//
+// The visitor identifier is passed explicitly so that macro hygiene does not
+// prevent extra arms from referencing the same binding.
+macro_rules! impl_type_traversal {
+    ($visitor:ident ; { $($extra_recursive:tt)* } ; { $($extra_mut:tt)* }) => {
+        /// Recursively visit this type and all nested types, calling the visitor for each.
+        ///
+        /// The visitor is called on each node in depth-first pre-order.
+        pub fn for_each_recursive<F>(&self, $visitor: &mut F)
+        where
+            F: FnMut(&Self),
+        {
+            $visitor(self);
+            match self {
+                Self::Vector(inner) | Self::Option(inner) | Self::Set(inner) => {
+                    inner.for_each_recursive($visitor);
+                }
+                Self::Array { inner, .. } => {
+                    inner.for_each_recursive($visitor);
+                }
+                Self::Tuple(elements) => {
+                    for elem in elements {
+                        elem.for_each_recursive($visitor);
+                    }
+                }
+                Self::Map { key, value } => {
+                    key.for_each_recursive($visitor);
+                    value.for_each_recursive($visitor);
+                }
+                $($extra_recursive)*
+                Self::Primitive(_) | Self::Named(_) | Self::Imported(_) | Self::ContractRef(_) => {}
+            }
+        }
+
+        /// Recursively visit this type and all nested types mutably.
+        ///
+        /// The visitor is called on each node in depth-first pre-order.
+        pub fn for_each_mut<F>(&mut self, $visitor: &mut F)
+        where
+            F: FnMut(&mut Self),
+        {
+            $visitor(self);
+            match self {
+                Self::Vector(inner) | Self::Option(inner) | Self::Set(inner) => {
+                    inner.for_each_mut($visitor);
+                }
+                Self::Array { inner, .. } => {
+                    inner.for_each_mut($visitor);
+                }
+                Self::Tuple(elements) => {
+                    for elem in elements {
+                        elem.for_each_mut($visitor);
+                    }
+                }
+                Self::Map { key, value } => {
+                    key.for_each_mut($visitor);
+                    value.for_each_mut($visitor);
+                }
+                $($extra_mut)*
+                Self::Primitive(_) | Self::Named(_) | Self::Imported(_) | Self::ContractRef(_) => {}
+            }
+        }
+    };
+}
+
 /// Restricted type tree for method parameters and return values.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -486,45 +558,8 @@ impl AbiMethodValueType {
         Self::ContractRef(def)
     }
 
-    /// Recursively visit this type and all nested types, calling the visitor for each.
-    ///
-    /// The visitor is called with each `AbiMethodValueType` node in depth-first order.
-    /// This enables reusing traversal logic across different consumers.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let mut named_types = HashSet::new();
-    /// method_type.for_each_recursive(&mut |ty| {
-    ///     if let AbiMethodValueType::Named(name) = ty {
-    ///         named_types.insert(name.to_string());
-    ///     }
-    /// });
-    /// ```
-    pub fn for_each_recursive<F>(&self, visitor: &mut F)
-    where
-        F: FnMut(&Self),
-    {
-        visitor(self);
-        match self {
-            Self::Vector(inner) | Self::Option(inner) | Self::Set(inner) => {
-                inner.for_each_recursive(visitor);
-            }
-            Self::Array { inner, .. } => {
-                inner.for_each_recursive(visitor);
-            }
-            Self::Tuple(elements) => {
-                for elem in elements {
-                    elem.for_each_recursive(visitor);
-                }
-            }
-            Self::Map { key, value } => {
-                key.for_each_recursive(visitor);
-                value.for_each_recursive(visitor);
-            }
-            Self::Primitive(_) | Self::Named(_) | Self::Imported(_) | Self::ContractRef(_) => {}
-        }
-    }
+    // AbiMethodValueType has no Struct/Enum variants, so no extra arms needed.
+    impl_type_traversal!(visitor ; {} ; {});
 }
 
 /// Errors converting unrestricted value types into method-safe ones.
@@ -680,42 +715,11 @@ impl AbiValueType {
         Self::Set(Box::new(inner))
     }
 
-    /// Recursively visit this type and all nested types, calling the visitor for each.
-    ///
-    /// The visitor is called with each `AbiValueType` node in depth-first order.
-    /// This enables reusing traversal logic across different consumers.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let mut named_types = HashSet::new();
-    /// value_type.for_each_recursive(&mut |ty| {
-    ///     if let AbiValueType::Named(name) = ty {
-    ///         named_types.insert(name.to_string());
-    ///     }
-    /// });
-    /// ```
-    pub fn for_each_recursive<F>(&self, visitor: &mut F)
-    where
-        F: FnMut(&Self),
-    {
-        visitor(self);
-        match self {
-            Self::Vector(inner) | Self::Option(inner) | Self::Set(inner) => {
-                inner.for_each_recursive(visitor);
-            }
-            Self::Array { inner, .. } => {
-                inner.for_each_recursive(visitor);
-            }
-            Self::Tuple(elements) => {
-                for elem in elements {
-                    elem.for_each_recursive(visitor);
-                }
-            }
-            Self::Map { key, value } => {
-                key.for_each_recursive(visitor);
-                value.for_each_recursive(visitor);
-            }
+    impl_type_traversal!(
+        visitor
+        ;
+        {
+            // Extra arms for for_each_recursive: visit Struct fields and Enum variant fields.
             Self::Struct(def) => {
                 for field in &def.fields {
                     field.r#type.for_each_recursive(visitor);
@@ -738,9 +742,35 @@ impl AbiValueType {
                     }
                 }
             }
-            Self::Primitive(_) | Self::Named(_) | Self::Imported(_) | Self::ContractRef(_) => {}
         }
-    }
+        ;
+        {
+            // Extra arms for for_each_mut: same structure but with mutable references.
+            Self::Struct(s) => {
+                for field in &mut s.fields {
+                    field.r#type.for_each_mut(visitor);
+                }
+            }
+            Self::Enum(e) => {
+                for variant in &mut e.variants {
+                    if let Some(fields) = &mut variant.fields {
+                        match fields {
+                            AbiVariantFields::Tuple(types) => {
+                                for ty in types {
+                                    ty.for_each_mut(visitor);
+                                }
+                            }
+                            AbiVariantFields::Named(fields) => {
+                                for field in fields {
+                                    field.r#type.for_each_mut(visitor);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    );
 
     /// Recursively resolve all `Named(...)` references by looking up their definitions
     /// and inlining the structural layout. References not found in `definitions` are
@@ -892,6 +922,17 @@ pub struct AbiTypeDefinition {
     pub docs: Vec<String>,
     /// The concrete representation for the type
     pub def: AbiValueType,
+}
+
+impl AbiTypeDefinition {
+    /// Creates a new type definition.
+    pub fn new(name: impl Into<TypeName>, docs: Vec<String>, def: AbiValueType) -> Self {
+        Self {
+            name: name.into(),
+            docs,
+            def,
+        }
+    }
 }
 
 /// Combined type reference and definition returned by [`DescribeAbi::describe`].

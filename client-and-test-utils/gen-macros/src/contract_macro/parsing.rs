@@ -559,16 +559,18 @@ where
 
     if has_target_attribute(func.attrs(), PRIVATE) {
         let (min_gas, max_gas) = extract_and_validate_gas_config(func.attrs(), PRIVATE)?;
-        private_functions.push(FunctionInfo {
-            name: func.signature().ident.clone(),
-            inputs,
-            output: func.signature().output.clone(),
-            is_async: is_method_async(func.signature()),
-            attribute_kind: Some(PRIVATE.to_string()),
-            min_gas,
-            max_gas,
-            self_kind,
-        });
+        private_functions.push(
+            FunctionInfo::builder()
+                .name(func.signature().ident.clone())
+                .inputs(inputs)
+                .output(func.signature().output.clone())
+                .is_async(is_method_async(func.signature()))
+                .attribute_kind(PRIVATE.to_string())
+                .maybe_min_gas(min_gas)
+                .maybe_max_gas(max_gas)
+                .self_kind(self_kind)
+                .build(),
+        );
     } else if has_target_attribute(func.attrs(), INSTALL) {
         let (min_gas, max_gas) = extract_and_validate_gas_config(func.attrs(), INSTALL)?;
 
@@ -580,16 +582,18 @@ where
             INSTALL,
         )?;
 
-        install_functions.push(FunctionInfo {
-            name: func.signature().ident.clone(),
-            inputs,
-            output: func.signature().output.clone(),
-            is_async: is_method_async(func.signature()),
-            attribute_kind: Some(INSTALL.to_string()),
-            min_gas,
-            max_gas,
-            self_kind,
-        });
+        install_functions.push(
+            FunctionInfo::builder()
+                .name(func.signature().ident.clone())
+                .inputs(inputs)
+                .output(func.signature().output.clone())
+                .is_async(is_method_async(func.signature()))
+                .attribute_kind(INSTALL.to_string())
+                .maybe_min_gas(min_gas)
+                .maybe_max_gas(max_gas)
+                .self_kind(self_kind)
+                .build(),
+        );
     } else if has_target_attribute(func.attrs(), INSTALLATION_REQUEST) {
         // Validate that only one installation_request function exists
         if installation_request_function.is_some() {
@@ -609,16 +613,18 @@ where
             func.signature(),
         )?;
 
-        *installation_request_function = Some(FunctionInfo {
-            name: func.signature().ident.clone(),
-            inputs,
-            output: func.signature().output.clone(),
-            is_async: is_method_async(func.signature()),
-            attribute_kind: Some(INSTALLATION_REQUEST.to_string()),
-            min_gas,
-            max_gas,
-            self_kind,
-        });
+        *installation_request_function = Some(
+            FunctionInfo::builder()
+                .name(func.signature().ident.clone())
+                .inputs(inputs)
+                .output(func.signature().output.clone())
+                .is_async(is_method_async(func.signature()))
+                .attribute_kind(INSTALLATION_REQUEST.to_string())
+                .maybe_min_gas(min_gas)
+                .maybe_max_gas(max_gas)
+                .self_kind(self_kind)
+                .build(),
+        );
     } else if has_target_attribute(func.attrs(), DEPLOY) {
         let (min_gas, max_gas) = extract_and_validate_gas_config(func.attrs(), DEPLOY)?;
 
@@ -628,16 +634,18 @@ where
             DEPLOY,
         )?;
 
-        deploy_functions.push(FunctionInfo {
-            name: func.signature().ident.clone(),
-            inputs,
-            output: func.signature().output.clone(),
-            is_async: is_method_async(func.signature()),
-            attribute_kind: Some(DEPLOY.to_string()),
-            min_gas,
-            max_gas,
-            self_kind,
-        });
+        deploy_functions.push(
+            FunctionInfo::builder()
+                .name(func.signature().ident.clone())
+                .inputs(inputs)
+                .output(func.signature().output.clone())
+                .is_async(is_method_async(func.signature()))
+                .attribute_kind(DEPLOY.to_string())
+                .maybe_min_gas(min_gas)
+                .maybe_max_gas(max_gas)
+                .self_kind(self_kind)
+                .build(),
+        );
     } else if has_target_attribute(func.attrs(), VIEW)
         || has_target_attribute(func.attrs(), PUBLIC)
         || has_target_attribute(func.attrs(), OWNER)
@@ -652,16 +660,18 @@ where
 
         let (min_gas, max_gas) = extract_and_validate_gas_config(func.attrs(), attribute_kind)?;
 
-        entry_functions.push(FunctionInfo {
-            name: func.signature().ident.clone(),
-            inputs,
-            output: func.signature().output.clone(),
-            is_async: is_method_async(func.signature()),
-            attribute_kind: Some(attribute_kind.to_string()),
-            min_gas,
-            max_gas,
-            self_kind,
-        });
+        entry_functions.push(
+            FunctionInfo::builder()
+                .name(func.signature().ident.clone())
+                .inputs(inputs)
+                .output(func.signature().output.clone())
+                .is_async(is_method_async(func.signature()))
+                .attribute_kind(attribute_kind.to_string())
+                .maybe_min_gas(min_gas)
+                .maybe_max_gas(max_gas)
+                .self_kind(self_kind)
+                .build(),
+        );
     }
 
     Ok(())

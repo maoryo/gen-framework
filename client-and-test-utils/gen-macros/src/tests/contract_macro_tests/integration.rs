@@ -359,4 +359,109 @@ mod tests {
             ])
         );
     }
+
+    /// Test that install functions can omit the first parameter when installation_request returns ()
+    /// Both syntaxes should work:
+    /// 1. `fn install() -> Result<Self>` (omit parameter)
+    /// 2. `fn install(_install_data: ()) -> Result<Self>` (explicit unit parameter)
+    #[test]
+    fn test_install_unit_parameter_both_syntaxes() {
+        // Syntax 1: Omit the parameter entirely
+        let protocol_module_omitted: ItemMod = parse_quote! {
+            pub mod install_omit_test {
+                pub mod root {
+                    use genie::{deploy, installation_request, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[installation_request]
+                        pub async fn installation_request(
+                            &mut self,
+                            _component_type: InstallOmitTestComponents,
+                        ) -> Result<()> {
+                            Ok(())
+                        }
+
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+
+                pub mod worker {
+                    use genie::{install, view, Result};
+
+                    pub struct Worker;
+
+                    impl Worker {
+                        // Syntax 1: No parameter - omit the unit type entirely
+                        #[install]
+                        pub async fn install() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[view]
+                        pub fn status() -> Result<String> {
+                            Ok("active".to_string())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result_omitted =
+            contract_macro_impl(TokenStream2::new(), quote! { #protocol_module_omitted });
+        assert_that!(&result_omitted, compiles(),);
+
+        // Syntax 2: Explicit () parameter
+        let protocol_module_explicit: ItemMod = parse_quote! {
+            pub mod install_explicit_test {
+                pub mod root {
+                    use genie::{deploy, installation_request, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[installation_request]
+                        pub async fn installation_request(
+                            &mut self,
+                            _component_type: InstallExplicitTestComponents,
+                        ) -> Result<()> {
+                            Ok(())
+                        }
+
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+
+                pub mod worker {
+                    use genie::{install, view, Result};
+
+                    pub struct Worker;
+
+                    impl Worker {
+                        // Syntax 2: Explicit () parameter - backwards compatible
+                        #[install]
+                        pub async fn install(_install_data: ()) -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[view]
+                        pub fn status() -> Result<String> {
+                            Ok("active".to_string())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result_explicit =
+            contract_macro_impl(TokenStream2::new(), quote! { #protocol_module_explicit });
+        assert_that!(&result_explicit, compiles(),);
+    }
 }

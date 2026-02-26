@@ -63,6 +63,16 @@ pub enum DynamicValue {
         /// Variant fields (empty for unit variants)
         fields: EnumFields,
     },
+    /// Pre-serialized Borsh bytes for a system type with a human-readable string
+    /// representation (e.g., `GvmComponentId` in bech32m format).
+    OpaqueBytes {
+        /// Type name for display purposes
+        type_name: String,
+        /// Human-readable string form (e.g., "grd@...")
+        display: String,
+        /// Pre-serialized Borsh bytes
+        bytes: Vec<u8>,
+    },
 }
 
 /// Enum variant field representation
@@ -141,6 +151,7 @@ impl DynamicValue {
                     JsonValue::Object(map)
                 }
             },
+            DynamicValue::OpaqueBytes { display, .. } => JsonValue::String(display.clone()),
         }
     }
 }
@@ -259,6 +270,9 @@ impl BorshSerialize for DynamicValue {
                     }
                 }
             }
+
+            // OpaqueBytes - pre-serialized, write as-is
+            DynamicValue::OpaqueBytes { bytes, .. } => writer.write_all(bytes),
         }
     }
 }
@@ -266,6 +280,7 @@ impl BorshSerialize for DynamicValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use borsh::to_vec;
     use serde_json::json;
 
     #[test]
@@ -477,5 +492,27 @@ mod tests {
             fields: vec![],
         };
         assert_eq!(s.to_json(), json!({}));
+    }
+
+    #[test]
+    fn to_json_opaque_bytes_uses_display() {
+        let value = DynamicValue::OpaqueBytes {
+            type_name: "GvmComponentId".to_string(),
+            display: "grd@example".to_string(),
+            bytes: vec![1, 2, 3],
+        };
+        assert_eq!(value.to_json(), json!("grd@example"));
+    }
+
+    #[test]
+    fn borsh_serialize_opaque_bytes_writes_raw_bytes() {
+        let bytes = vec![0xAA, 0xBB, 0xCC];
+        let value = DynamicValue::OpaqueBytes {
+            type_name: "GvmComponentId".to_string(),
+            display: "grd@example".to_string(),
+            bytes: bytes.clone(),
+        };
+        let encoded = to_vec(&value).expect("OpaqueBytes should serialize");
+        assert_eq!(encoded, bytes);
     }
 }

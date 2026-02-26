@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Post-create script for the Gen devcontainer.
-# Installs system packages, Rust toolchain, RISC-V target, and gen CLI.
+# Installs system packages, then delegates to install.sh for gen CLI + toolchain,
+# and adds devcontainer-specific extras (completions, git credentials).
 # Runs as the 'vscode' user (has sudo). gh auth is persisted via named volume.
 set -euo pipefail
 
-RUST_VERSION="1.93.1"
-RISCV_TARGET="riscv32im-unknown-none-elf"
-GEN_FRAMEWORK_REPO="gen-bc/gen-framework-preview"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "=== Setting up Gen smart contract development environment ==="
 
@@ -26,35 +26,19 @@ else
     echo "System packages already installed"
 fi
 
-# --- Rust toolchain ---
-if ! command -v rustup &>/dev/null; then
-    echo "Installing Rust ${RUST_VERSION}..."
-    curl -sSfL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}"
-    source "${HOME}/.cargo/env"
-else
-    echo "Rust already installed: $(rustc --version 2>/dev/null || echo 'rustup present, no default toolchain')"
-fi
-
-# --- RISC-V target ---
-if ! rustup target list --installed | grep -q "${RISCV_TARGET}"; then
-    echo "Adding RISC-V target..."
-    rustup target add "${RISCV_TARGET}"
-else
-    echo "RISC-V target already installed"
-fi
-
-# --- rustfmt + clippy ---
-rustup component add rustfmt clippy 2>/dev/null || true
-
-# --- Gen CLI ---
-# Check: already in PATH > local binary in .devcontainer/ > download from releases
+# --- Gen CLI + Rust + RISC-V toolchain ---
+# Check: already in PATH > local binary in .devcontainer/ > install.sh from releases
 if command -v gen &>/dev/null; then
     echo "gen CLI already installed: $(command -v gen)"
-elif [ -f ".devcontainer/gen" ]; then
+    # Ensure RISC-V toolchain is set up
+    gen genie install-env --install
+elif [ -f "${SCRIPT_DIR}/gen" ]; then
     echo "Found local gen binary in .devcontainer/"
-    cp .devcontainer/gen "${HOME}/bin/gen"
+    cp "${SCRIPT_DIR}/gen" "${HOME}/bin/gen"
     chmod +x "${HOME}/bin/gen"
     echo "gen CLI installed at ${HOME}/bin/gen"
+    # Install RISC-V toolchain
+    "${HOME}/bin/gen" genie install-env --install
 else
     # Download requires GitHub authentication
     if ! gh auth status &>/dev/null; then
@@ -72,22 +56,21 @@ else
         echo "  Your token is persisted across container rebuilds."
         echo "============================================================"
         echo ""
-        echo "Rust and RISC-V toolchain are installed. Only gen CLI is missing."
+        echo "Skipping gen CLI install. System packages are ready."
         exit 0
     fi
 
-    ARCH=$(uname -m)
-    case "$ARCH" in
-        aarch64) ASSET="gen-linux-arm64" ;;
-        x86_64)  ASSET="gen-linux-x86_64" ;;
-        *)       echo "Unsupported arch: $ARCH" && exit 1 ;;
-    esac
+    bash "${REPO_ROOT}/install.sh" --install-dir "${HOME}/bin" --non-interactive
+fi
 
-    echo "Downloading gen CLI (${ASSET}) from ${GEN_FRAMEWORK_REPO} releases..."
-    gh release download --repo "${GEN_FRAMEWORK_REPO}" --dir "${HOME}/bin" --pattern "${ASSET}" --clobber
-    mv "${HOME}/bin/${ASSET}" "${HOME}/bin/gen"
-    chmod +x "${HOME}/bin/gen"
-    echo "gen CLI installed at ${HOME}/bin/gen"
+# Ensure newly installed binaries are visible to the rest of this script.
+# install.sh and install-env run in child shells, so their PATH exports
+# don't propagate back here.
+export PATH="${HOME}/.cargo/bin:${HOME}/bin:${PATH}"
+
+# --- rustfmt + clippy (not installed by install-env) ---
+if command -v rustup &>/dev/null; then
+    rustup component add rustfmt clippy 2>/dev/null || true
 fi
 
 # --- Gen CLI bash completions ---
@@ -101,8 +84,9 @@ fi
 
 # --- Git credential helper for GitHub HTTPS ---
 if gh auth status &>/dev/null; then
-    git config --global credential.https://github.com.helper ""
-    git config --global --add credential.https://github.com.helper "!gh auth git-credential"
+    # Clear any existing values first to avoid "cannot overwrite multiple values" on re-runs
+    git config --global --unset-all credential.https://github.com.helper 2>/dev/null || true
+    git config --global credential.https://github.com.helper "!gh auth git-credential"
 fi
 
 # --- Ensure PATH includes cargo/bin and ~/bin in future shells ---

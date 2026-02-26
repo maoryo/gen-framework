@@ -14,10 +14,15 @@ use ecalls::types::{ComponentCall, FunctionCall};
 use gen_rpc_client::ValidatorRpcApiClient;
 use gen_rpc_client::conversions;
 use gen_rpc_client::types::{
-    ActivationId as RpcActivationId, ActivationInfo, Base64Bytes, ViewResult,
+    ActivationId as RpcActivationId, ActivationInfo, Base64Bytes, EntityId as RpcEntityId,
+    ViewResult,
 };
 use gen_rpc_wire::{ExternalActivation, ReadOnlyActivation};
-use vm_primitives::{ActivationId, gvm::GvmComponentId};
+use rpc_types::{GetAbiByContractCodeIdResponse, GetAbiByContractIdResponse};
+use vm_primitives::{
+    ActivationId,
+    gvm::{GvmComponentId, GvmContract, GvmContractCodeId},
+};
 use vm_primitives::{BlockIndex, EntityId, EntityNonce, UserOperationMetadata};
 
 use crate::errors::{Result, SdkError, TransportError};
@@ -169,6 +174,19 @@ impl Transport for HttpTransport {
 }
 
 impl HttpTransport {
+    /// Bootstraps an entity via the faucet endpoint.
+    ///
+    /// Returns the faucet activation ID on success.
+    pub async fn entity_faucet(&self, entity_id: RpcEntityId) -> Result<RpcActivationId> {
+        self.client
+            .entity_faucet(entity_id)
+            .await
+            .map_err(|err| TransportError::RequestFailed {
+                message: err.to_string(),
+            })
+            .map_err(SdkError::from)
+    }
+
     /// Sends a raw activation payload with signature.
     ///
     /// This method is useful for operations like push that need to send
@@ -201,19 +219,72 @@ impl HttpTransport {
             })?;
         conversions::activation_id_from_rpc(rpc_id).map_err(|err| SdkError::Decode(err.to_string()))
     }
+
+    /// Fetches ABIs for a deployed contract via RPC.
+    ///
+    /// # Arguments
+    ///
+    /// * `contract` - The deployed contract identifier.
+    ///
+    /// # Returns
+    ///
+    /// Returns ABI metadata for all components in the contract.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`SdkError`] if the RPC request fails.
+    pub async fn get_abi_by_contract_id(
+        &self,
+        contract: GvmContract,
+    ) -> Result<GetAbiByContractIdResponse> {
+        self.client
+            .get_abi_by_contract_id(contract)
+            .await
+            .map_err(|err| TransportError::RequestFailed {
+                message: err.to_string(),
+            })
+            .map_err(SdkError::from)
+    }
+
+    /// Fetches ABIs for pushed contract code via RPC.
+    ///
+    /// # Arguments
+    ///
+    /// * `contract_code_id` - The contract code ID.
+    ///
+    /// # Returns
+    ///
+    /// Returns ABI metadata for all components in the contract code.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`SdkError`] if the RPC request fails.
+    pub async fn get_abi_by_contract_code_id(
+        &self,
+        contract_code_id: GvmContractCodeId,
+    ) -> Result<GetAbiByContractCodeIdResponse> {
+        self.client
+            .get_abi_by_contract_code_id(contract_code_id)
+            .await
+            .map_err(|err| TransportError::RequestFailed {
+                message: err.to_string(),
+            })
+            .map_err(SdkError::from)
+    }
 }
 
 #[cfg(all(test, feature = "http"))]
 mod tests {
     use super::*;
 
-    use gen_rpc_client::ValidatorRpcApiServer;
-    use gen_rpc_client::types::ActivationId as RpcActivationId;
+    use crate::test_utils::test_component_id;
+    use gen_rpc_client::{ValidatorRpcApiServer, types::ActivationId as RpcActivationId};
     use jsonrpsee::server::Server;
     use rpc_types::{GetComponentResponse, GetContractResponse};
-    use vm_primitives::H256;
-
-    use crate::test_utils::test_component_id;
+    use vm_primitives::{
+        H256, VmComponentIndex,
+        gvm::{GvmComponentIndex, GvmPushIndex},
+    };
 
     struct TestRpcService {
         expected_view_bytes: Vec<u8>,
@@ -223,6 +294,8 @@ mod tests {
         expected_sender: EntityId,
         expected_first_nonce: EntityNonce,
         rpc_activation_id: RpcActivationId,
+        abi_by_contract_id_result: std::result::Result<GetAbiByContractIdResponse, String>,
+        abi_by_contract_code_id_result: std::result::Result<GetAbiByContractCodeIdResponse, String>,
     }
 
     #[async_trait]
@@ -346,7 +419,7 @@ mod tests {
 
         async fn get_contract(
             &self,
-            _system_id: vm_primitives::gvm::GvmContract,
+            _system_id: GvmContract,
         ) -> jsonrpsee::core::RpcResult<GetContractResponse> {
             Err(jsonrpsee::types::ErrorObjectOwned::owned(
                 -32601,
@@ -357,24 +430,30 @@ mod tests {
 
         async fn get_abi_by_contract_id(
             &self,
-            _contract_id: vm_primitives::gvm::GvmContract,
-        ) -> jsonrpsee::core::RpcResult<rpc_types::GetAbiByContractIdResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            _contract_id: GvmContract,
+        ) -> jsonrpsee::core::RpcResult<GetAbiByContractIdResponse> {
+            match &self.abi_by_contract_id_result {
+                Ok(response) => Ok(response.clone()),
+                Err(message) => Err(jsonrpsee::types::ErrorObjectOwned::owned(
+                    -32000,
+                    message.clone(),
+                    None::<()>,
+                )),
+            }
         }
 
         async fn get_abi_by_contract_code_id(
             &self,
-            _contract_code_id: vm_primitives::gvm::GvmContractCodeId,
-        ) -> jsonrpsee::core::RpcResult<rpc_types::GetAbiByContractCodeIdResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            _contract_code_id: GvmContractCodeId,
+        ) -> jsonrpsee::core::RpcResult<GetAbiByContractCodeIdResponse> {
+            match &self.abi_by_contract_code_id_result {
+                Ok(response) => Ok(response.clone()),
+                Err(message) => Err(jsonrpsee::types::ErrorObjectOwned::owned(
+                    -32000,
+                    message.clone(),
+                    None::<()>,
+                )),
+            }
         }
 
         async fn get_transaction(
@@ -458,6 +537,8 @@ mod tests {
             expected_sender: sender,
             expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id,
+            abi_by_contract_id_result: Err("not implemented".to_string()),
+            abi_by_contract_code_id_result: Err("not implemented".to_string()),
         };
 
         let server = Server::builder()
@@ -497,6 +578,8 @@ mod tests {
             expected_sender: sender,
             expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id: rpc_activation_id.clone(),
+            abi_by_contract_id_result: Err("not implemented".to_string()),
+            abi_by_contract_code_id_result: Err("not implemented".to_string()),
         };
 
         let server = Server::builder()
@@ -514,6 +597,122 @@ mod tests {
             .await
             .expect("call");
         assert_eq!(activation_id, rpc_id);
+
+        handle.stop().expect("stop server");
+    }
+
+    #[tokio::test]
+    async fn get_abi_helpers_return_responses_when_rpc_succeeds() {
+        let contract = test_component_id();
+        let sender = EntityId::from_bytes([5; 32]);
+        let rpc_activation_id = RpcActivationId(
+            ActivationId::new(H256::from_bytes([8; 32]), EntityId::from_bytes([9; 32])).to_string(),
+        );
+        let expected_contract_response = GetAbiByContractIdResponse::new(vec![]);
+        let expected_contract_code_response = GetAbiByContractCodeIdResponse::new(vec![]);
+        let service = TestRpcService {
+            expected_view_bytes: vec![],
+            expected_call_args_bytes: borsh::to_vec(&()).expect("borsh encode args"),
+            expected_call_func: "noop".to_string(),
+            expected_call_contract: contract,
+            expected_sender: sender,
+            expected_first_nonce: EntityNonce::new(0),
+            rpc_activation_id,
+            abi_by_contract_id_result: Ok(expected_contract_response.clone()),
+            abi_by_contract_code_id_result: Ok(expected_contract_code_response.clone()),
+        };
+
+        let server = Server::builder()
+            .build("127.0.0.1:0")
+            .await
+            .expect("start server");
+        let addr = server.local_addr().expect("local addr");
+        let handle = server.start(service.into_rpc());
+
+        let url = format!("http://{addr}");
+        let transport = HttpTransport::new(&url, sender).expect("transport");
+
+        let contract_id = GvmContract::new(
+            sender,
+            GvmComponentIndex::Specified(VmComponentIndex::new(0)),
+        );
+        let contract_response = transport
+            .get_abi_by_contract_id(contract_id)
+            .await
+            .expect("abi by contract id");
+        assert_eq!(contract_response.abis, expected_contract_response.abis);
+
+        let contract_code_id = GvmContractCodeId::new(sender, GvmPushIndex::new(0));
+        let contract_code_response = transport
+            .get_abi_by_contract_code_id(contract_code_id)
+            .await
+            .expect("abi by contract code id");
+        assert_eq!(
+            contract_code_response.abis,
+            expected_contract_code_response.abis
+        );
+
+        handle.stop().expect("stop server");
+    }
+
+    #[tokio::test]
+    async fn get_abi_helpers_map_rpc_errors_to_sdk_transport_error() {
+        let contract = test_component_id();
+        let sender = EntityId::from_bytes([6; 32]);
+        let rpc_activation_id = RpcActivationId(
+            ActivationId::new(H256::from_bytes([10; 32]), EntityId::from_bytes([11; 32]))
+                .to_string(),
+        );
+        let contract_err_message = "abi_by_contract_id rpc failure";
+        let contract_code_err_message = "abi_by_contract_code_id rpc failure";
+        let service = TestRpcService {
+            expected_view_bytes: vec![],
+            expected_call_args_bytes: borsh::to_vec(&()).expect("borsh encode args"),
+            expected_call_func: "noop".to_string(),
+            expected_call_contract: contract,
+            expected_sender: sender,
+            expected_first_nonce: EntityNonce::new(0),
+            rpc_activation_id,
+            abi_by_contract_id_result: Err(contract_err_message.to_string()),
+            abi_by_contract_code_id_result: Err(contract_code_err_message.to_string()),
+        };
+
+        let server = Server::builder()
+            .build("127.0.0.1:0")
+            .await
+            .expect("start server");
+        let addr = server.local_addr().expect("local addr");
+        let handle = server.start(service.into_rpc());
+
+        let url = format!("http://{addr}");
+        let transport = HttpTransport::new(&url, sender).expect("transport");
+
+        let contract_id = GvmContract::new(
+            sender,
+            GvmComponentIndex::Specified(VmComponentIndex::new(0)),
+        );
+        let contract_err = transport
+            .get_abi_by_contract_id(contract_id)
+            .await
+            .expect_err("expected ABI-by-contract-id error");
+        match contract_err {
+            SdkError::Transport(TransportError::RequestFailed { message }) => {
+                assert!(message.contains(contract_err_message));
+            }
+            other => panic!("expected Transport(RequestFailed), got {other:?}"),
+        }
+
+        let contract_code_id = GvmContractCodeId::new(sender, GvmPushIndex::new(0));
+        let contract_code_err = transport
+            .get_abi_by_contract_code_id(contract_code_id)
+            .await
+            .expect_err("expected ABI-by-contract-code-id error");
+        match contract_code_err {
+            SdkError::Transport(TransportError::RequestFailed { message }) => {
+                assert!(message.contains(contract_code_err_message));
+            }
+            other => panic!("expected Transport(RequestFailed), got {other:?}"),
+        }
 
         handle.stop().expect("stop server");
     }

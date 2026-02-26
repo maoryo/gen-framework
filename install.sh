@@ -3,8 +3,9 @@
 # Downloads the gen CLI binary and sets up the development environment.
 #
 # Usage:
-#   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash
-#   gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash -s -- --version 0.1.0
+#   gh release download -R REPO -p "install.sh" && bash install.sh
+#   gh release download -R REPO -p "install.sh" && bash install.sh --version 0.1.0
+# where REPO defaults to gen-bc/gen-framework-preview
 
 set -euo pipefail
 
@@ -13,7 +14,9 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 VERSION=""
 INSTALL_DIR="${HOME}/.local/bin"
-REPO="gen-bc/gen-framework-preview"
+REPO_ORG="gen-bc"
+REPO_NAME="gen-framework-preview"
+NON_INTERACTIVE=false
 
 # ---------------------------------------------------------------------------
 # Colors & helpers
@@ -44,9 +47,11 @@ ${BOLD}USAGE${NC}
     install.sh [OPTIONS]
 
 ${BOLD}OPTIONS${NC}
-    --version VERSION    Install a specific version (e.g. 0.1.0). Default: latest release.
-    --install-dir PATH   Directory to install the gen binary. Default: ~/.local/bin
-    --help               Show this help message.
+    --version VERSION      Install a specific version (e.g. 0.1.0). Default: latest release.
+    --install-dir PATH     Directory to install the gen binary. Default: ~/.local/bin
+    --repo ORG/REPO        GitHub repo to download from. Default: gen-bc/gen-framework-preview
+    --non-interactive      Skip prompts (auto-accept PATH modification).
+    --help                 Show this help message.
 
 ${BOLD}PREREQUISITES${NC}
     - GitHub CLI (gh) installed and authenticated:
@@ -55,10 +60,10 @@ ${BOLD}PREREQUISITES${NC}
 
 ${BOLD}EXAMPLES${NC}
     # Install latest version
-    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash
+    gh release download -R ${REPO} -p "install.sh" && bash install.sh
 
     # Install a specific version
-    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O - | bash -s -- --version 0.1.0
+    gh release download -R ${REPO} -p "install.sh" && bash install.sh --version 0.1.0
 
     # Install to a custom directory
     bash install.sh --install-dir ~/bin
@@ -71,12 +76,36 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version)
-            VERSION="$2"
+            if [[ $# -lt 2 || "${2:-}" == --* ]]; then
+                error "--version requires a value"
+                usage
+                exit 1
+            fi
+            VERSION="${2#v}"
             shift 2
             ;;
         --install-dir)
+            if [[ $# -lt 2 || "${2:-}" == --* ]]; then
+                error "--install-dir requires a path"
+                usage
+                exit 1
+            fi
             INSTALL_DIR="$2"
             shift 2
+            ;;
+        --repo)
+            if [[ $# -lt 2 || "${2:-}" == --* ]]; then
+                error "--repo requires a value (e.g. org/repo)"
+                usage
+                exit 1
+            fi
+            REPO_ORG="${2%%/*}"
+            REPO_NAME="${2#*/}"
+            shift 2
+            ;;
+        --non-interactive)
+            NON_INTERACTIVE=true
+            shift
             ;;
         --help)
             usage
@@ -89,6 +118,8 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+REPO="${REPO_ORG}/${REPO_NAME}"
 
 # ---------------------------------------------------------------------------
 # Step 1: Detect OS + architecture
@@ -128,66 +159,111 @@ detect_platform() {
     esac
 }
 
-info "Detecting platform..."
-ASSET_NAME="$(detect_platform)"
-success "Platform: ${ASSET_NAME}"
+setup_env() {
+    echo ""
+    info "Setting up development environment (Rust + RISC-V toolchain)..."
+    "${TARGET}" genie install-env --install
+}
 
 # ---------------------------------------------------------------------------
 # Step 2: Verify gh CLI is available and authenticated
 # ---------------------------------------------------------------------------
-if ! command -v gh &>/dev/null; then
-    error "GitHub CLI (gh) is required but not installed."
-    echo ""
-    echo "  Install instructions: https://cli.github.com"
-    echo ""
-    echo "  Then authenticate:"
-    echo "    gh auth login"
-    exit 1
-fi
+check_gh_auth() {
+    if ! command -v gh &>/dev/null; then
+        error "GitHub CLI (gh) is required but not installed."
+        echo ""
+        echo "  Install instructions: https://cli.github.com"
+        echo ""
+        echo "  Then authenticate:"
+        echo "    gh auth login"
+        exit 1
+    fi
 
-if ! gh auth status &>/dev/null; then
-    error "GitHub CLI is not authenticated."
-    echo ""
-    echo "  Run:"
-    echo "    gh auth login"
-    echo ""
-    echo "  The gen-framework-preview repo is private and requires authentication."
-    exit 1
-fi
+    if ! gh auth status &>/dev/null; then
+        error "GitHub CLI is not authenticated."
+        echo ""
+        echo "  Run:"
+        echo "    gh auth login"
+        echo ""
+        echo "  The ${REPO_NAME} repo is private and requires authentication."
+        exit 1
+    fi
 
-success "GitHub CLI authenticated"
+    success "GitHub CLI authenticated"
+}
 
 # ---------------------------------------------------------------------------
 # Step 3: Resolve version
 # ---------------------------------------------------------------------------
-if [[ -z "${VERSION}" ]]; then
-    info "Resolving latest release version..."
-    VERSION="$(gh release view --repo "${REPO}" --json tagName --jq '.tagName' | sed 's/^v//')"
+resolve_version() {
     if [[ -z "${VERSION}" ]]; then
-        error "Could not determine latest release version."
-        exit 1
+        info "Resolving latest release version..."
+        VERSION="$(gh release view --repo "${REPO}" --json tagName --jq '.tagName' | sed 's/^v//')"
+        if [[ -z "${VERSION}" ]]; then
+            error "Could not determine latest release version."
+            exit 1
+        fi
     fi
-fi
 
-TAG="v${VERSION}"
-success "Version: ${VERSION} (${TAG})"
+    TAG="v${VERSION}"
+    success "Version: ${VERSION} (${TAG})"
+}
 
 # ---------------------------------------------------------------------------
 # Step 4: Download gen binary
 # ---------------------------------------------------------------------------
-TARGET="${INSTALL_DIR}/gen"
-info "Creating install directory: ${INSTALL_DIR}"
-mkdir -p "${INSTALL_DIR}"
+download_binary() {
+    TARGET="${INSTALL_DIR}/gen"
+    info "Creating install directory: ${INSTALL_DIR}"
+    mkdir -p "${INSTALL_DIR}"
 
-info "Downloading ${ASSET_NAME} (${TAG})..."
-gh release download "${TAG}" \
-    --repo "${REPO}" \
-    --pattern "${ASSET_NAME}" \
-    --output "${TARGET}" \
-    --clobber
+    info "Downloading ${ASSET_NAME} (${TAG})..."
+    gh release download "${TAG}" \
+        --repo "${REPO}" \
+        --pattern "${ASSET_NAME}" \
+        --output "${TARGET}" \
+        --clobber
 
-chmod +x "${TARGET}"
-success "Installed gen to ${TARGET}"
+    verify_checksum
+    chmod +x "${TARGET}"
+    success "Installed gen to ${TARGET}"
+}
+
+verify_checksum() {
+    info "Verifying checksum..."
+    local checksum_file
+    checksum_file="$(mktemp)"
+    if gh release download "${TAG}" \
+        --repo "${REPO}" \
+        --pattern "checksums-sha256.txt" \
+        --output "${checksum_file}" \
+        --clobber 2>/dev/null; then
+        local expected
+        expected="$(grep -F "${ASSET_NAME}" "${checksum_file}" | awk '{print $1}')"
+        if [ -z "${expected}" ]; then
+            warn "No checksum entry for ${ASSET_NAME} in checksums file — skipping verification"
+        else
+            local actual
+            if command -v sha256sum &>/dev/null; then
+                actual="$(sha256sum "${TARGET}" | awk '{print $1}')"
+            else
+                actual="$(shasum -a 256 "${TARGET}" | awk '{print $1}')"
+            fi
+            if [ "${actual}" != "${expected}" ]; then
+                error "Checksum verification FAILED"
+                error "  Expected: ${expected}"
+                error "  Actual:   ${actual}"
+                rm -f "${TARGET}"
+                exit 1
+            fi
+            success "Checksum verified"
+        fi
+        rm -f "${checksum_file}"
+    else
+        warn "No checksums file found in release — skipping verification"
+        rm -f "${checksum_file}"
+    fi
+}
 
 # ---------------------------------------------------------------------------
 # Step 5: Ensure install dir is on PATH
@@ -224,11 +300,15 @@ ensure_on_path() {
         return
     fi
 
-    echo ""
-    printf "  Add the following to ${BOLD}%s${NC}?\n" "${rc_file}"
-    printf "    %s\n\n" "${export_line}"
-    printf "  [Y/n] "
-    read -r answer </dev/tty || answer="y"
+    if [[ "${NON_INTERACTIVE}" == "true" ]]; then
+        answer="y"
+    else
+        echo ""
+        printf "  Add the following to ${BOLD}%s${NC}?\n" "${rc_file}"
+        printf "    %s\n\n" "${export_line}"
+        printf "  [Y/n] "
+        read -r answer </dev/tty || answer="y"
+    fi
 
     if [[ "${answer}" =~ ^[Yy]?$ ]]; then
         {
@@ -248,11 +328,16 @@ ensure_on_path() {
     export PATH="${INSTALL_DIR}:${PATH}"
 }
 
-ensure_on_path
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+info "Detecting platform..."
+ASSET_NAME="$(detect_platform)"
+success "Platform: ${ASSET_NAME}"
 
-# ---------------------------------------------------------------------------
-# Step 6: Run gen genie install-env
-# ---------------------------------------------------------------------------
-echo ""
-info "Setting up development environment (Rust + RISC-V toolchain)..."
-"${TARGET}" genie install-env --install
+check_gh_auth
+resolve_version
+download_binary
+ensure_on_path
+setup_env
+

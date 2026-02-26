@@ -1,37 +1,554 @@
 //! Contract reference type generation.
 //!
 //! This module generates validated wrapper types for contract instances and implementations
-//! based on `[package.metadata.genie.contract-refs]` sections in Cargo.toml.
-//!
-//! # Consumer-Declared Contract References
-//!
-//! Contracts declare external references they consume in their Cargo.toml:
-//!
-//! ```toml
-//! [package.metadata.genie.contract-refs.token-mock]
-//! implementation = { pusher_entity = "0x1234...", push_index = 1 }
-//!
-//! [package.metadata.genie.contract-refs.token-mock.instances]
-//! alpha = { deployer_entity = "0xabcd...", component_index = 1 }
-//! beta = { deployer_entity = "0xefgh...", component_index = 2 }
-//! ```
-//!
-//! This generates local types in a namespaced module (e.g., `token_mock::Alpha`)
-//! that the ABI generator can resolve.
+//! on the provider side. Provider contracts declare their metadata in
+//! `[package.metadata.genie]` and this module generates the `component_refs` module
+//! with validated types that consumers import directly.
 
 use std::collections::BTreeMap;
 
 use bon::Builder;
+use gen_contract_common::LOCAL_PATH_KEYWORDS;
 use heck::AsPascalCase;
 use proc_macro2::{Ident, TokenStream as TokenStream2};
 use quote::{format_ident, quote};
-use vm_primitives::gvm::{GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex};
+use syn::{FnArg, GenericArgument, PathArguments, ReturnType, Type};
+use vm_primitives::gvm::GvmPushIndex;
 use vm_primitives::{EntityId, VmComponentIndex};
 
-use crate::contract_macro::metadata::{
-    ContractRefsMetadata, GenieMetadata, InstanceConfig, ParsedCodeId, ParsedComponentType,
-    discover_provider_components, resolve_dependency_path,
+use crate::attribute_names::SELF_REFS_MODULE_NAME;
+use crate::contract_macro::generation::entry_points::extract_result_ok_type;
+use crate::contract_macro::generation::helpers::{
+    extract_non_self_param_names, extract_non_self_params, generate_entry_point_name,
+    generate_param_serialization, generate_param_serialization_remote, generate_tuple_type,
 };
+use crate::contract_macro::metadata::{
+    GenieMetadata, InstanceConfig, ParsedCodeId, ParsedComponentType,
+};
+use crate::contract_macro::types::FunctionInfo;
+
+// =============================================================================
+// Router context for component-level contract refs
+// =============================================================================
+
+/// Context for embedding router fields in a component-level contract ref type.
+///
+/// When provided, the generated type will include `.local` and `.remote` router
+/// fields for direct method invocation, mirroring the self-ref pattern.
+#[derive(Builder)]
+struct ComponentRouterContext {
+    /// The component module name (e.g., "holder", "root").
+    module_name: String,
+    /// Entry methods from the source component module.
+    entry_functions: Vec<FunctionInfo>,
+    /// Self-ref type names in PascalCase (e.g., "Root", "Holder").
+    self_ref_type_names: Vec<String>,
+    /// Local type names from the source component module.
+    local_type_names: Vec<String>,
+    /// Imported type paths from the source component module.
+    imported_type_paths: BTreeMap<String, String>,
+}
+
+impl ComponentRouterContext {
+    /// Derive router-related identifiers from the component module name.
+    fn router_idents(&self) -> (Ident, Ident, Ident) {
+        let module_ident = format_ident!("{}", self.module_name);
+        let local_router = format_ident!(
+            "{}EntryLocalRouter",
+            AsPascalCase(&self.module_name).to_string()
+        );
+        let remote_router = format_ident!(
+            "{}EntryRemoteRouter",
+            AsPascalCase(&self.module_name).to_string()
+        );
+        (module_ident, local_router, remote_router)
+    }
+
+    fn uses_adapter_routers(&self) -> bool {
+        !self.entry_functions.is_empty()
+    }
+
+    fn adapter_router_idents(&self, type_name: &Ident) -> (Ident, Ident) {
+        (
+            format_ident!("{type_name}ContractRefLocalRouter"),
+            format_ident!("{type_name}ContractRefRemoteRouter"),
+        )
+    }
+}
+
+fn is_local_path_keyword(segment: &Ident) -> bool {
+    LOCAL_PATH_KEYWORDS.iter().any(|keyword| segment == keyword)
+}
+
+fn is_known_self_ref_type(ident: &Ident, self_ref_type_names: &[String]) -> bool {
+    self_ref_type_names
+        .iter()
+        .any(|name| name == &ident.to_string())
+}
+
+fn is_known_local_type(ident: &Ident, local_type_names: &[String]) -> bool {
+    local_type_names
+        .iter()
+        .any(|name| name == &ident.to_string())
+}
+
+fn is_self_ref_path(path: &syn::Path, self_ref_type_names: &[String]) -> Option<Ident> {
+    let segments: Vec<_> = path.segments.iter().collect();
+    let last = segments.last()?.ident.clone();
+    if !is_known_self_ref_type(&last, self_ref_type_names) {
+        return None;
+    }
+
+    if segments.len() == 1 {
+        return Some(last);
+    }
+
+    let self_refs_pos = segments
+        .iter()
+        .position(|segment| segment.ident == SELF_REFS_MODULE_NAME)?;
+    let type_name_pos = self_refs_pos.checked_add(1)?;
+    if type_name_pos != segments.len().checked_sub(1)? {
+        return None;
+    }
+
+    // Accept local scopes only:
+    // - self_refs::Type
+    // - super::self_refs::Type
+    // - self::self_refs::Type
+    // - crate::...::self_refs::Type
+    if self_refs_pos == 0 {
+        return Some(last);
+    }
+
+    if is_local_path_keyword(&segments.first()?.ident) {
+        return Some(last);
+    }
+
+    None
+}
+
+fn expand_imported_alias_path(
+    path: &syn::Path,
+    imported_type_paths: &BTreeMap<String, String>,
+) -> Option<syn::Path> {
+    if path.segments.len() < 2 {
+        return None;
+    }
+
+    let first_segment = path.segments.first()?;
+    let imported_prefix = imported_type_paths.get(&first_segment.ident.to_string())?;
+    let mut expanded = syn::parse_str::<syn::Path>(imported_prefix).ok()?;
+    if let Some(last) = expanded.segments.last_mut() {
+        last.arguments = first_segment.arguments.clone();
+    }
+    for segment in path.segments.iter().skip(1) {
+        expanded.segments.push(segment.clone());
+    }
+    Some(expanded)
+}
+
+fn map_path_arguments(arguments: &PathArguments, ctx: &ComponentRouterContext) -> PathArguments {
+    match arguments {
+        PathArguments::None => PathArguments::None,
+        PathArguments::AngleBracketed(args) => {
+            let mut mapped = args.clone();
+            for arg in &mut mapped.args {
+                if let GenericArgument::Type(arg_ty) = arg {
+                    *arg_ty = map_self_ref_types_in_type(arg_ty, ctx);
+                }
+            }
+            PathArguments::AngleBracketed(mapped)
+        }
+        PathArguments::Parenthesized(args) => {
+            let mut mapped = args.clone();
+            mapped.inputs = mapped
+                .inputs
+                .iter()
+                .map(|ty| map_self_ref_types_in_type(ty, ctx))
+                .collect();
+            if let ReturnType::Type(arrow, ty) = &mapped.output {
+                mapped.output =
+                    ReturnType::Type(*arrow, Box::new(map_self_ref_types_in_type(ty, ctx)));
+            }
+            PathArguments::Parenthesized(mapped)
+        }
+    }
+}
+
+/// Rewrites type references so that self-ref types point to `super::<SelfRefType>`,
+/// imported types expand to their full crate path, and local types get a
+/// `super::super::super::<module>::<Type>` prefix. Generic arguments are mapped
+/// recursively.
+fn map_self_ref_types_in_type(ty: &Type, ctx: &ComponentRouterContext) -> Type {
+    match ty {
+        Type::Path(type_path) => map_self_ref_types_in_type_path(type_path, ctx),
+        Type::Reference(type_ref) => {
+            let mut mapped = type_ref.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Reference(mapped)
+        }
+        Type::Tuple(type_tuple) => {
+            let mut mapped = type_tuple.clone();
+            mapped.elems = mapped
+                .elems
+                .iter()
+                .map(|elem| map_self_ref_types_in_type(elem, ctx))
+                .collect();
+            Type::Tuple(mapped)
+        }
+        Type::Array(type_array) => {
+            let mut mapped = type_array.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Array(mapped)
+        }
+        Type::Slice(type_slice) => {
+            let mut mapped = type_slice.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Slice(mapped)
+        }
+        Type::Paren(type_paren) => {
+            let mut mapped = type_paren.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Paren(mapped)
+        }
+        Type::Group(type_group) => {
+            let mut mapped = type_group.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Group(mapped)
+        }
+        Type::Ptr(type_ptr) => {
+            let mut mapped = type_ptr.clone();
+            mapped.elem = Box::new(map_self_ref_types_in_type(&mapped.elem, ctx));
+            Type::Ptr(mapped)
+        }
+        _ => ty.clone(),
+    }
+}
+
+/// Handles the `Type::Path` case for [`map_self_ref_types_in_type`].
+///
+/// Mapping strategies are tried in order:
+///   1. **Alias expansion** – if the path matches an imported alias (e.g.
+///      `use crate::holder::types as events`), expand it and check whether the
+///      result is a self-ref type or a plain imported path.
+///   2. **Single-segment import lookup** – for unqualified names like `Metadata`,
+///      look up the import map for the full crate path, then apply self-ref /
+///      local-type rewriting.
+///   3. **Direct self-ref match** – multi-segment paths that end in a known
+///      self-ref type name (e.g. `self_refs::Root`).
+///   4. **Fallback** – recurse into generic arguments only.
+fn map_self_ref_types_in_type_path(
+    type_path: &syn::TypePath,
+    ctx: &ComponentRouterContext,
+) -> Type {
+    if let Some(expanded_alias_path) =
+        expand_imported_alias_path(&type_path.path, &ctx.imported_type_paths)
+    {
+        if let Some(mapped_ident) = is_self_ref_path(&expanded_alias_path, &ctx.self_ref_type_names)
+        {
+            let mut mapped_path: syn::Path = syn::parse_quote!(super::#mapped_ident);
+            if let Some(last) = mapped_path.segments.last_mut()
+                && let Some(source_last) = expanded_alias_path.segments.last()
+            {
+                last.arguments = map_path_arguments(&source_last.arguments, ctx);
+            }
+            return Type::Path(syn::TypePath {
+                qself: None,
+                path: mapped_path,
+            });
+        }
+
+        let mut mapped_path = expanded_alias_path;
+        for segment in &mut mapped_path.segments {
+            segment.arguments = map_path_arguments(&segment.arguments, ctx);
+        }
+        return Type::Path(syn::TypePath {
+            qself: None,
+            path: mapped_path,
+        });
+    }
+
+    if type_path.path.segments.len() == 1
+        && let Some(segment) = type_path.path.segments.last()
+        && let Some(mapped) = try_map_single_segment_import(segment, ctx)
+    {
+        return mapped;
+    }
+
+    if let Some(mapped_ident) = is_self_ref_path(&type_path.path, &ctx.self_ref_type_names) {
+        let mut mapped_path: syn::Path = syn::parse_quote!(super::#mapped_ident);
+        if let Some(last) = mapped_path.segments.last_mut()
+            && let Some(source_last) = type_path.path.segments.last()
+        {
+            last.arguments = map_path_arguments(&source_last.arguments, ctx);
+        }
+        return Type::Path(syn::TypePath {
+            qself: None,
+            path: mapped_path,
+        });
+    }
+
+    let mut mapped = type_path.clone();
+    for segment in &mut mapped.path.segments {
+        segment.arguments = map_path_arguments(&segment.arguments, ctx);
+    }
+    Type::Path(mapped)
+}
+
+/// Attempts to rewrite a single-segment type path (e.g. bare `Metadata`) by
+/// looking it up in the import map, self-ref names, and local type names.
+///
+/// Returns `Some(Type)` if rewriting was applied, `None` to fall through.
+fn try_map_single_segment_import(
+    segment: &syn::PathSegment,
+    ctx: &ComponentRouterContext,
+) -> Option<Type> {
+    if let Some(imported_path) = ctx.imported_type_paths.get(&segment.ident.to_string())
+        && let Ok(parsed_path) = syn::parse_str::<syn::Path>(imported_path)
+    {
+        if let Some(mapped_ident) = is_self_ref_path(&parsed_path, &ctx.self_ref_type_names) {
+            let mut mapped_path: syn::Path = syn::parse_quote!(super::#mapped_ident);
+            if let Some(last) = mapped_path.segments.last_mut() {
+                last.arguments = map_path_arguments(&segment.arguments, ctx);
+            }
+            return Some(Type::Path(syn::TypePath {
+                qself: None,
+                path: mapped_path,
+            }));
+        }
+
+        let mut mapped_path = parsed_path;
+        if let Some(last) = mapped_path.segments.last_mut() {
+            last.arguments = map_path_arguments(&segment.arguments, ctx);
+        }
+        return Some(Type::Path(syn::TypePath {
+            qself: None,
+            path: mapped_path,
+        }));
+    }
+
+    if is_known_self_ref_type(&segment.ident, &ctx.self_ref_type_names) {
+        let mut mapped_path: syn::Path = syn::parse_quote!(super::#segment);
+        if let Some(last) = mapped_path.segments.last_mut() {
+            last.arguments = map_path_arguments(&segment.arguments, ctx);
+        }
+        return Some(Type::Path(syn::TypePath {
+            qself: None,
+            path: mapped_path,
+        }));
+    }
+
+    if is_known_local_type(&segment.ident, &ctx.local_type_names) {
+        let module_ident = format_ident!("{}", ctx.module_name);
+        let local_ident = segment.ident.clone();
+        let mut mapped_path: syn::Path =
+            syn::parse_quote!(super::super::super::#module_ident::#local_ident);
+        if let Some(last) = mapped_path.segments.last_mut() {
+            last.arguments = map_path_arguments(&segment.arguments, ctx);
+        }
+        return Some(Type::Path(syn::TypePath {
+            qself: None,
+            path: mapped_path,
+        }));
+    }
+
+    None
+}
+
+fn map_self_ref_types_in_return_type(
+    return_type: &ReturnType,
+    ctx: &ComponentRouterContext,
+) -> ReturnType {
+    match return_type {
+        ReturnType::Default => ReturnType::Default,
+        ReturnType::Type(arrow, ty) => {
+            ReturnType::Type(*arrow, Box::new(map_self_ref_types_in_type(ty, ctx)))
+        }
+    }
+}
+
+fn map_self_ref_types_in_fn_arg(arg: &FnArg, ctx: &ComponentRouterContext) -> FnArg {
+    match arg {
+        FnArg::Typed(pat_type) => {
+            let mut mapped = pat_type.clone();
+            mapped.ty = Box::new(map_self_ref_types_in_type(&mapped.ty, ctx));
+            FnArg::Typed(mapped)
+        }
+        FnArg::Receiver(receiver) => FnArg::Receiver(receiver.clone()),
+    }
+}
+
+fn args_tuple_from_mapped_inputs(inputs: &[FnArg]) -> TokenStream2 {
+    let types: Vec<&Type> = inputs
+        .iter()
+        .filter_map(|arg| {
+            if let FnArg::Typed(pat_type) = arg {
+                Some(pat_type.ty.as_ref())
+            } else {
+                None
+            }
+        })
+        .collect();
+    generate_tuple_type(&types)
+}
+
+fn generate_adapter_local_router_method(
+    func: &FunctionInfo,
+    ctx: &ComponentRouterContext,
+) -> TokenStream2 {
+    let component_name = &ctx.module_name;
+    let method_name = &func.name;
+    let method_ident = format_ident!("{method_name}");
+    let mapped_inputs: Vec<FnArg> = extract_non_self_params(&func.inputs)
+        .iter()
+        .map(|arg| map_self_ref_types_in_fn_arg(arg, ctx))
+        .collect();
+    let param_names = extract_non_self_param_names(&func.inputs);
+    let forward_params: Vec<_> = param_names.iter().collect();
+    let serialized_input = generate_param_serialization(&param_names);
+    let mapped_output = map_self_ref_types_in_return_type(&func.output, ctx);
+    let inner_type = match &mapped_output {
+        ReturnType::Default => quote! { () },
+        ReturnType::Type(_, ty) => extract_result_ok_type(ty),
+    };
+    let entry_point = generate_entry_point_name(component_name, method_name);
+    let error_msg =
+        format!("failed to deserialize response from {component_name}::{method_name}: {{:?}}");
+    let error_msg = syn::LitStr::new(&error_msg, method_name.span());
+    let method_with_metadata_ident = format_ident!("{method_name}_with_metadata");
+    let method_inner_ident = format_ident!("{method_name}_inner");
+
+    quote! {
+        pub fn #method_ident(&self, #(#mapped_inputs),*) -> ::genie::CallbackResult<#inner_type> {
+            self.#method_inner_ident(#(#forward_params,)* ::core::option::Option::None)
+        }
+
+        pub fn #method_with_metadata_ident(
+            &self,
+            #(#mapped_inputs,)*
+            metadata: ::genie::UserOperationMetadata,
+        ) -> ::genie::CallbackResult<#inner_type> {
+            self.#method_inner_ident(
+                #(#forward_params,)*
+                ::core::option::Option::Some(::alloc::boxed::Box::new(metadata)),
+            )
+        }
+
+        fn #method_inner_ident(
+            &self,
+            #(#mapped_inputs,)*
+            metadata: ::core::option::Option<::alloc::boxed::Box<::genie::UserOperationMetadata>>,
+        ) -> ::genie::CallbackResult<#inner_type> {
+            let call_input = #serialized_input;
+            let next_step = ::genie::NextExecutionStep::SyncCall {
+                component_call: ::genie::SameEntityComponentCall {
+                    component_header: *self.component_id.header(),
+                    call_data: ::genie::FunctionCall::new(#entry_point, call_input),
+                    metadata: metadata.map(|b| *b),
+                },
+            };
+            let result = ::genie::ExecutionContext::yield_execution(next_step).map_err(|e| {
+                let msg = ::alloc::format!("Ecall failed: {:?}", e);
+                ::genie::GvmError::EcallError(::genie::GvmErrorDetails::with_code(
+                    e as u16,
+                    "EcallError",
+                    msg,
+                ))
+            })?;
+            ::borsh::from_slice(&result?).map_err(|e| {
+                ::genie::GvmError::DeserializationError(::genie::GvmErrorDetails::new(
+                    "DeserializationError",
+                    ::alloc::format!(#error_msg, e),
+                ))
+            })
+        }
+    }
+}
+
+fn generate_adapter_remote_router_method(
+    func: &FunctionInfo,
+    ctx: &ComponentRouterContext,
+) -> TokenStream2 {
+    let component_name = &ctx.module_name;
+    let method_name = &func.name;
+    let method_ident = format_ident!("{method_name}");
+    let mapped_inputs: Vec<FnArg> = extract_non_self_params(&func.inputs)
+        .iter()
+        .map(|arg| map_self_ref_types_in_fn_arg(arg, ctx))
+        .collect();
+    let param_names = extract_non_self_param_names(&func.inputs);
+    let serialized_input = generate_param_serialization_remote(&param_names);
+    let mapped_output = map_self_ref_types_in_return_type(&func.output, ctx);
+    let inner_type = match &mapped_output {
+        ReturnType::Default => quote! { () },
+        ReturnType::Type(_, ty) => extract_result_ok_type(ty),
+    };
+    let args_tuple = args_tuple_from_mapped_inputs(&mapped_inputs);
+    let entry_point = generate_entry_point_name(component_name, method_name);
+
+    quote! {
+        pub fn #method_ident(
+            &self,
+            #(#mapped_inputs),*
+        ) -> ::genie::ComponentCallFuture<#inner_type, #args_tuple> {
+            let call_input = #serialized_input;
+            let target = self.component_id;
+            ::genie::ComponentCallFuture::<#inner_type, #args_tuple>::new(
+                target,
+                #entry_point,
+                call_input,
+            )
+        }
+    }
+}
+
+fn generate_adapter_router_tokens(type_name: &Ident, ctx: &ComponentRouterContext) -> TokenStream2 {
+    let (local_router_name, remote_router_name) = ctx.adapter_router_idents(type_name);
+    let router_module_name = format_ident!("__{}_contract_ref_router_adapters", ctx.module_name);
+    let local_methods: Vec<TokenStream2> = ctx
+        .entry_functions
+        .iter()
+        .filter(|func| !func.is_async)
+        .map(|func| generate_adapter_local_router_method(func, ctx))
+        .collect();
+    let remote_methods: Vec<TokenStream2> = ctx
+        .entry_functions
+        .iter()
+        .map(|func| generate_adapter_remote_router_method(func, ctx))
+        .collect();
+
+    quote! {
+        mod #router_module_name {
+            #[derive(Clone, Copy, Debug, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
+            pub struct #local_router_name {
+                component_id: ::genie::GvmComponentId,
+            }
+
+            impl #local_router_name {
+                pub fn new(component_id: ::genie::GvmComponentId) -> Self {
+                    Self { component_id }
+                }
+
+                #(#local_methods)*
+            }
+
+            #[derive(Clone, Copy, Debug, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
+            pub struct #remote_router_name {
+                component_id: ::genie::GvmComponentId,
+            }
+
+            impl #remote_router_name {
+                pub fn new(component_id: ::genie::GvmComponentId) -> Self {
+                    Self { component_id }
+                }
+
+                #(#remote_methods)*
+            }
+        }
+
+        pub use #router_module_name::{#local_router_name, #remote_router_name};
+    }
+}
 
 // =============================================================================
 // DescribeAbi generation helpers for contract ref types
@@ -146,23 +663,6 @@ fn compute_compact_address(entity: &EntityId, index: u32) -> String {
 // =============================================================================
 // Auto-discovery helper
 // =============================================================================
-
-/// Auto-discover provider components from the provider's `modules.json` artifact.
-///
-/// Resolves the provider crate path from the consumer's `[dependencies]` section,
-/// then reads the `artifacts/*_modules.json` file.
-///
-/// # Arguments
-///
-/// * `contract_name` - The provider crate name in kebab-case (e.g., "token-mock").
-///
-/// # Returns
-///
-/// Discovered components, or `None` if auto-discovery fails.
-fn auto_discover_components(contract_name: &str) -> Option<Vec<ParsedComponentType>> {
-    let provider_path = resolve_dependency_path(contract_name)?;
-    discover_provider_components(&provider_path)
-}
 
 // =============================================================================
 // Error message templates (reused across generation functions)
@@ -330,9 +830,7 @@ pub(crate) fn generate_implementation_type(
         None => {
             let error_msg = format!(
                 "Invalid implementation configuration for '{contract_name}': \
-                 missing or invalid `code_id` field. Expected format: \"entity_hex::index\" \
-                 (e.g., code_id = \"0x1234...::1\") or explicit fields \
-                 (pusher_entity = \"0x...\", push_index = 1)"
+                 {INVALID_IMPL_CONFIG_MSG}"
             );
             return quote! { compile_error!(#error_msg); };
         }
@@ -419,286 +917,102 @@ fn generate_implementation_type_tokens(
 }
 
 // =============================================================================
-// Consumer-declared contract references
-// =============================================================================
-
-/// The kind of contract reference - instance, implementation, or component-level.
-///
-/// Uses the canonical `GvmContract` and `GvmContractCodeId` types from `vm_primitives`
-/// to ensure compatibility if those types change in the future.
-#[derive(Debug, Clone)]
-pub(crate) enum ContractRefKind {
-    /// Reference to a specific contract instance (validated by deployer + component index).
-    Instance {
-        /// The contract address (deployer entity + component index).
-        contract: GvmContract,
-    },
-    /// Reference to a contract implementation (validated by pusher + push index).
-    Implementation {
-        /// The code ID (pusher entity + push index).
-        code_id: GvmContractCodeId,
-    },
-    /// Reference to a specific component type within an instance.
-    InstanceComponent {
-        /// The contract address (deployer entity + component index).
-        contract: GvmContract,
-        /// Component type index within the contract.
-        component_type_index: u32,
-    },
-    /// Reference to a specific component type within an implementation.
-    ImplementationComponent {
-        /// The code ID (pusher entity + push index).
-        code_id: GvmContractCodeId,
-        /// Component type index within the contract.
-        component_type_index: u32,
-    },
-}
-
-/// Information about a generated contract reference type.
-///
-/// This struct tracks metadata about each generated reference type so that
-/// the ABI generator can emit proper `ContractRef` type definitions.
-#[derive(Debug, Clone, Builder)]
-pub(crate) struct GeneratedContractRef {
-    /// The full type name as it appears in code (e.g., "UsdcToken")
-    pub type_name: String,
-    /// Source contract crate name (e.g., "fungible-token")
-    pub source_contract: String,
-    /// Reference name (e.g., "usdc_token", "gen_token", "implementation")
-    pub ref_name: String,
-    /// The kind of reference (instance or implementation) with its validation data.
-    pub contract_ref_kind: ContractRefKind,
-}
-
-/// Result of generating consumer contract reference types.
-pub(crate) struct ConsumerRefTypesResult {
-    /// The generated token stream containing the modules
-    pub tokens: TokenStream2,
-    /// Information about each generated type for ABI resolution
-    pub generated_refs: Vec<GeneratedContractRef>,
-}
-
-/// Generate contract reference types from consumer-declared metadata.
-///
-/// Types are generated in namespaced modules: `{contract_name}::{TypeName}`
-/// (e.g., `token_mock::Alpha`, `token_mock::Implementation`).
-///
-/// # Arguments
-///
-/// * `refs_metadata` - The parsed consumer refs metadata from Cargo.toml.
-///
-/// # Returns
-///
-/// A `ConsumerRefTypesResult` containing the generated tokens, type metadata
-/// for ABI resolution, and module names for re-exports.
-pub(crate) fn generate_consumer_ref_types(
-    refs_metadata: &ContractRefsMetadata,
-) -> ConsumerRefTypesResult {
-    let mut modules = Vec::new();
-    let mut generated_refs = Vec::new();
-
-    for (contract_name, declaration) in &refs_metadata.refs {
-        // Convert kebab-case to snake_case for the module name
-        let module_name = format_ident!("{}", contract_name.replace('-', "_"));
-
-        let mut module_items = Vec::new();
-
-        // Generate instance types
-        for (instance_name, config) in &declaration.instances {
-            let Some(parsed) = config.parse_contract() else {
-                let error_msg = format!(
-                    "Invalid instance configuration for '{contract_name}.{instance_name}': \
-                     {INVALID_INSTANCE_CONFIG_MSG}"
-                );
-                module_items.push(quote! {
-                    compile_error!(#error_msg);
-                });
-                continue;
-            };
-
-            let type_name = format_ident!("{}", AsPascalCase(instance_name).to_string());
-            let type_name_str = type_name.to_string();
-
-            // Generate the type
-            let instance_type = generate_single_instance_type(
-                &type_name,
-                &parsed.deployer_entity,
-                parsed.component_index,
-            );
-
-            // Generate DescribeAbi for the instance type
-            let source_module = contract_name.replace('-', "_");
-            let abi_type_name = format!("{source_module}::{type_name_str}");
-            let compact_addr =
-                compute_compact_address(&parsed.deployer_entity, parsed.component_index.into());
-            let describe_abi = generate_describe_abi_impl(
-                &type_name,
-                &DescribeAbiContext {
-                    abi_type_name,
-                    contract_ref_def_tokens: build_instance_ref_def_tokens(
-                        contract_name,
-                        instance_name,
-                        &compact_addr,
-                    ),
-                },
-            );
-
-            module_items.push(quote! { #instance_type #describe_abi });
-
-            // Track for ABI generation (use simple name; ABI generator adds module prefix)
-            generated_refs.push(
-                GeneratedContractRef::builder()
-                    .type_name(type_name_str.clone())
-                    .source_contract(contract_name.clone())
-                    .ref_name(instance_name.clone())
-                    .contract_ref_kind(ContractRefKind::Instance {
-                        contract: GvmContract::new(
-                            parsed.deployer_entity,
-                            GvmComponentIndex::Specified(parsed.component_index),
-                        ),
-                    })
-                    .build(),
-            );
-
-            // Generate component submodule if components are declared or auto-discovered
-            let mut components = config.parse_components();
-            if components.is_empty()
-                && let Some(discovered) = auto_discover_components(contract_name)
-            {
-                components = discovered;
-            }
-            if !components.is_empty() {
-                let component_submodule = generate_instance_components_submodule(
-                    instance_name,
-                    &parsed.deployer_entity,
-                    parsed.component_index,
-                    &components,
-                    &mut generated_refs,
-                    contract_name,
-                );
-                module_items.push(component_submodule);
-            }
-        }
-
-        // Generate implementation type (if present)
-        if let Some(impl_config) = &declaration.implementation {
-            let Some(parsed) = impl_config.parse_code_id() else {
-                let error_msg = format!(
-                    "Invalid implementation configuration for '{contract_name}': \
-                     {INVALID_IMPL_CONFIG_MSG}"
-                );
-                module_items.push(quote! {
-                    compile_error!(#error_msg);
-                });
-                continue;
-            };
-
-            let type_name = format_ident!("Implementation");
-            let type_name_str = type_name.to_string();
-
-            // Generate the type
-            let impl_type = generate_single_implementation_type(&type_name, contract_name, &parsed);
-
-            // Generate DescribeAbi for the implementation type
-            let source_module = contract_name.replace('-', "_");
-            let abi_type_name = format!("{source_module}::{type_name_str}");
-            let code_id_str =
-                compute_compact_address(&parsed.pusher_entity, parsed.push_index.into());
-            let describe_abi = generate_describe_abi_impl(
-                &type_name,
-                &DescribeAbiContext {
-                    abi_type_name,
-                    contract_ref_def_tokens: build_implementation_ref_def_tokens(
-                        contract_name,
-                        &code_id_str,
-                    ),
-                },
-            );
-
-            module_items.push(quote! { #impl_type #describe_abi });
-
-            // Track for ABI generation (use simple name; ABI generator adds module prefix)
-            generated_refs.push(
-                GeneratedContractRef::builder()
-                    .type_name(type_name_str)
-                    .source_contract(contract_name.clone())
-                    .ref_name("implementation".to_string())
-                    .contract_ref_kind(ContractRefKind::Implementation {
-                        code_id: GvmContractCodeId::new(parsed.pusher_entity, parsed.push_index),
-                    })
-                    .build(),
-            );
-
-            // Generate component submodule if components are declared or auto-discovered
-            let mut components = impl_config.parse_components();
-            if components.is_empty()
-                && let Some(discovered) = auto_discover_components(contract_name)
-            {
-                components = discovered;
-            }
-            if !components.is_empty() {
-                let component_submodule = generate_implementation_components_submodule(
-                    contract_name,
-                    &parsed.pusher_entity,
-                    parsed.push_index,
-                    &components,
-                    &mut generated_refs,
-                    contract_name,
-                );
-                module_items.push(component_submodule);
-            }
-        }
-
-        if !module_items.is_empty() {
-            let module_doc = format!(
-                "Contract reference types for the `{contract_name}` contract.\n\n\
-                 These types provide compile-time and runtime validation for\n\
-                 component references to the external contract."
-            );
-            modules.push(quote! {
-                #[doc = #module_doc]
-                pub mod #module_name {
-                    #(#module_items)*
-                }
-            });
-        }
-    }
-
-    let tokens = if modules.is_empty() {
-        quote! {}
-    } else {
-        quote! { #(#modules)* }
-    };
-
-    ConsumerRefTypesResult {
-        tokens,
-        generated_refs,
-    }
-}
-
-/// Generate a single implementation type for consumer refs.
-fn generate_single_implementation_type(
-    type_name: &Ident,
-    contract_name: &str,
-    parsed: &ParsedCodeId,
-) -> TokenStream2 {
-    generate_implementation_type_tokens(
-        type_name,
-        contract_name,
-        &parsed.pusher_entity,
-        parsed.push_index,
-    )
-}
-
-// =============================================================================
 // Common trait implementations for contract ref wrapper types
 // =============================================================================
 
-/// Generate common trait implementations for a contract ref wrapper type.
+/// Generate common trait implementations for a contract ref wrapper type (tuple struct variant).
 ///
 /// This generates: BorshDeserialize, From, TryFrom, and Deref.
 /// Uses fully qualified paths (::borsh::, ::genie::, etc.) to prevent caller shadowing.
 fn generate_common_wrapper_traits(type_name: &Ident, error_context: &str) -> TokenStream2 {
+    let deserialize_and_try = generate_deserialize_and_try_from(type_name, error_context);
+    quote! {
+        #deserialize_and_try
+
+        impl ::core::convert::From<#type_name> for ::genie::GvmComponentId {
+            fn from(val: #type_name) -> Self {
+                val.0
+            }
+        }
+
+        impl ::core::ops::Deref for #type_name {
+            type Target = ::genie::GvmComponentId;
+
+            fn deref(&self) -> &Self::Target {
+                &self.0
+            }
+        }
+    }
+}
+
+/// Generate common trait implementations for a named-struct contract ref wrapper with routers.
+///
+/// Generates: `new_with_routers`, custom `BorshSerialize` (routers are reconstructed),
+/// `BorshDeserialize`, `TryFrom`, `PartialEq`, `Eq`, `Hash`, `From`, and `Deref`.
+///
+/// `local_router_ctor` and `remote_router_ctor` are token streams that construct the
+/// router values given a variable `id` of type `GvmComponentId` in scope.
+fn generate_router_wrapper_traits(
+    type_name: &Ident,
+    error_context: &str,
+    local_router_ctor: &TokenStream2,
+    remote_router_ctor: &TokenStream2,
+) -> TokenStream2 {
+    let deserialize_and_try = generate_deserialize_and_try_from(type_name, error_context);
+    quote! {
+        impl #type_name {
+            fn new_with_routers(id: ::genie::GvmComponentId) -> Self {
+                Self {
+                    component_id: id,
+                    local: #local_router_ctor,
+                    remote: #remote_router_ctor,
+                }
+            }
+        }
+
+        impl ::borsh::BorshSerialize for #type_name {
+            fn serialize<W: ::borsh::io::Write>(&self, writer: &mut W) -> ::borsh::io::Result<()> {
+                self.component_id.serialize(writer)
+            }
+        }
+
+        #deserialize_and_try
+
+        impl PartialEq for #type_name {
+            fn eq(&self, other: &Self) -> bool {
+                self.component_id == other.component_id
+            }
+        }
+
+        impl Eq for #type_name {}
+
+        impl ::core::hash::Hash for #type_name {
+            fn hash<H: ::core::hash::Hasher>(&self, state: &mut H) {
+                self.component_id.hash(state);
+            }
+        }
+
+        impl ::core::convert::From<#type_name> for ::genie::GvmComponentId {
+            fn from(val: #type_name) -> Self {
+                val.component_id
+            }
+        }
+
+        impl ::core::ops::Deref for #type_name {
+            type Target = ::genie::GvmComponentId;
+
+            fn deref(&self) -> &Self::Target {
+                &self.component_id
+            }
+        }
+    }
+}
+
+/// Shared BorshDeserialize and TryFrom implementations for contract ref types.
+///
+/// These are identical for both tuple struct and named struct (router) variants
+/// because `new()` handles the actual construction.
+fn generate_deserialize_and_try_from(type_name: &Ident, error_context: &str) -> TokenStream2 {
     quote! {
         impl ::borsh::BorshDeserialize for #type_name {
             fn deserialize_reader<R: ::borsh::io::Read>(reader: &mut R) -> ::borsh::io::Result<Self> {
@@ -712,25 +1026,11 @@ fn generate_common_wrapper_traits(type_name: &Ident, error_context: &str) -> Tok
             }
         }
 
-        impl ::core::convert::From<#type_name> for ::genie::GvmComponentId {
-            fn from(val: #type_name) -> Self {
-                val.0
-            }
-        }
-
         impl ::core::convert::TryFrom<::genie::GvmComponentId> for #type_name {
             type Error = ::genie::ContractRefError;
 
             fn try_from(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, Self::Error> {
                 Self::new(id)
-            }
-        }
-
-        impl ::core::ops::Deref for #type_name {
-            type Target = ::genie::GvmComponentId;
-
-            fn deref(&self) -> &Self::Target {
-                &self.0
             }
         }
     }
@@ -753,12 +1053,16 @@ fn generate_entity_byte_literals(entity: &EntityId) -> Vec<proc_macro2::TokenStr
 // =============================================================================
 
 /// Generate a component type for an instance that validates both the instance and component_type_index.
+///
+/// When `router_ctx` is provided, the type will include `.local` and `.remote` router
+/// fields for direct method invocation on the referenced component.
 fn generate_instance_component_type(
     type_name: &Ident,
     instance_name: &str,
     deployer_entity: &EntityId,
     component_index: VmComponentIndex,
     component_type_index: u32,
+    router_ctx: Option<&ComponentRouterContext>,
 ) -> TokenStream2 {
     let component_index_u32: u32 = component_index.into();
     let Ok(component_index_u8) = u8::try_from(component_index_u32) else {
@@ -768,162 +1072,249 @@ fn generate_instance_component_type(
     };
     let component_index_literal = u32::from(component_index_u8);
 
-    let doc_comment = format!(
-        "Validated reference to the {type_name} component of the {instance_name} contract instance.\n\n\
-         Validates both the contract address and component type index."
-    );
-
     let byte_literals = generate_entity_byte_literals(deployer_entity);
-    let common_traits = generate_common_wrapper_traits(type_name, "Instance component");
 
-    quote! {
-        #[doc = #doc_comment]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ::borsh::BorshSerialize)]
-        pub struct #type_name(::genie::GvmComponentId);
-
-        impl #type_name {
-            /// The expected contract address for this instance.
-            pub fn expected_contract() -> ::genie::GvmContract {
-                let entity_bytes: [u8; 32] = [#(#byte_literals),*];
-                let entity_id = ::genie::EntityId::from_bytes(entity_bytes);
-                let vm_index = ::genie::VmComponentIndex::new(#component_index_literal);
-                let component_index = ::genie::GvmComponentIndex::Specified(vm_index);
-                ::genie::GvmContract::new(entity_id, component_index)
-            }
-
-            /// The expected component type index.
-            pub const fn expected_component_type_index() -> u32 {
-                #component_type_index
-            }
-
-            /// Create a new validated component reference.
-            ///
-            /// # Arguments
-            ///
-            /// * `id` - The component ID to validate.
-            ///
-            /// # Returns
-            ///
-            /// Returns `Ok(Self)` if the component matches the expected instance and type index,
-            /// `Err(ContractRefError)` otherwise.
-            ///
-            /// # Errors
-            ///
-            /// Returns `ContractRefError::InstanceMismatch` if the contract address doesn't match.
-            /// Returns `ContractRefError::ComponentTypeMismatch` if the component type index doesn't match.
-            pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
-                let expected_contract = Self::expected_contract();
-                let actual_contract = *id.header().contract();
-                if actual_contract != expected_contract {
-                    return ::core::result::Result::Err(::genie::ContractRefError::InstanceMismatch {
-                        expected: expected_contract,
-                        actual: actual_contract,
-                    });
-                }
-
-                let expected_type_index = Self::expected_component_type_index();
-                let actual_type_index = id.header().component_code_id().component_type_index().as_u32();
-                if actual_type_index != expected_type_index {
-                    return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
-                        expected: expected_type_index,
-                        actual: actual_type_index,
-                    });
-                }
-
-                ::core::result::Result::Ok(Self(id))
-            }
-
-            /// Get the underlying component ID.
-            pub fn component_id(&self) -> &::genie::GvmComponentId {
-                &self.0
-            }
+    let validation_body = quote! {
+        let expected_contract = Self::expected_contract();
+        let actual_contract = *id.header().contract();
+        if actual_contract != expected_contract {
+            return ::core::result::Result::Err(::genie::ContractRefError::InstanceMismatch {
+                expected: expected_contract,
+                actual: actual_contract,
+            });
         }
 
-        #common_traits
-    }
+        let expected_type_index = Self::expected_component_type_index();
+        let actual_type_index = id.header().component_code_id().component_type_index().as_u32();
+        if actual_type_index != expected_type_index {
+            return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
+                expected: expected_type_index,
+                actual: actual_type_index,
+            });
+        }
+    };
+
+    let static_methods = quote! {
+        /// The expected contract address for this instance.
+        pub fn expected_contract() -> ::genie::GvmContract {
+            let entity_bytes: [u8; 32] = [#(#byte_literals),*];
+            let entity_id = ::genie::EntityId::from_bytes(entity_bytes);
+            let vm_index = ::genie::VmComponentIndex::new(#component_index_literal);
+            let component_index = ::genie::GvmComponentIndex::Specified(vm_index);
+            ::genie::GvmContract::new(entity_id, component_index)
+        }
+
+        /// The expected component type index.
+        pub const fn expected_component_type_index() -> u32 {
+            #component_type_index
+        }
+    };
+
+    generate_component_type_body(
+        type_name,
+        instance_name,
+        "contract instance",
+        "Instance component",
+        &static_methods,
+        &validation_body,
+        router_ctx,
+    )
 }
 
 /// Generate a component type for an implementation that validates both the code_id and component_type_index.
+///
+/// When `router_ctx` is provided, the type will include `.local` and `.remote` router
+/// fields for direct method invocation on the referenced component.
 fn generate_implementation_component_type(
     type_name: &Ident,
     contract_name: &str,
     pusher_entity: &EntityId,
     push_index: GvmPushIndex,
     component_type_index: u32,
+    router_ctx: Option<&ComponentRouterContext>,
 ) -> TokenStream2 {
     let push_index_literal: u32 = push_index.into();
 
-    let doc_comment = format!(
-        "Validated reference to the {type_name} component of the {contract_name} implementation.\n\n\
-         Validates both the code ID and component type index."
-    );
-
     let byte_literals = generate_entity_byte_literals(pusher_entity);
-    let common_traits = generate_common_wrapper_traits(type_name, "Implementation component");
 
-    quote! {
-        #[doc = #doc_comment]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ::borsh::BorshSerialize)]
-        pub struct #type_name(::genie::GvmComponentId);
-
-        impl #type_name {
-            /// The expected contract code ID for this implementation.
-            pub fn expected_code_id() -> ::genie::GvmContractCodeId {
-                let entity_bytes: [u8; 32] = [#(#byte_literals),*];
-                let pusher_entity = ::genie::EntityId::from_bytes(entity_bytes);
-                let push_index = ::genie::GvmPushIndex::new(#push_index_literal);
-                ::genie::GvmContractCodeId::new(pusher_entity, push_index)
-            }
-
-            /// The expected component type index.
-            pub const fn expected_component_type_index() -> u32 {
-                #component_type_index
-            }
-
-            /// Create a new validated component reference.
-            ///
-            /// # Arguments
-            ///
-            /// * `id` - The component ID to validate.
-            ///
-            /// # Returns
-            ///
-            /// Returns `Ok(Self)` if the component matches the expected implementation and type index,
-            /// `Err(ContractRefError)` otherwise.
-            ///
-            /// # Errors
-            ///
-            /// Returns `ContractRefError::ImplementationMismatch` if the code ID doesn't match.
-            /// Returns `ContractRefError::ComponentTypeMismatch` if the component type index doesn't match.
-            pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
-                let expected_code_id = Self::expected_code_id();
-                let actual_code_id = id.header().component_code_id().contract_code_id();
-                if actual_code_id != expected_code_id {
-                    return ::core::result::Result::Err(::genie::ContractRefError::ImplementationMismatch {
-                        expected: expected_code_id,
-                        actual: actual_code_id,
-                    });
-                }
-
-                let expected_type_index = Self::expected_component_type_index();
-                let actual_type_index = id.header().component_code_id().component_type_index().as_u32();
-                if actual_type_index != expected_type_index {
-                    return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
-                        expected: expected_type_index,
-                        actual: actual_type_index,
-                    });
-                }
-
-                ::core::result::Result::Ok(Self(id))
-            }
-
-            /// Get the underlying component ID.
-            pub fn component_id(&self) -> &::genie::GvmComponentId {
-                &self.0
-            }
+    let validation_body = quote! {
+        let expected_code_id = Self::expected_code_id();
+        let actual_code_id = id.header().component_code_id().contract_code_id();
+        if actual_code_id != expected_code_id {
+            return ::core::result::Result::Err(::genie::ContractRefError::ImplementationMismatch {
+                expected: expected_code_id,
+                actual: actual_code_id,
+            });
         }
 
-        #common_traits
+        let expected_type_index = Self::expected_component_type_index();
+        let actual_type_index = id.header().component_code_id().component_type_index().as_u32();
+        if actual_type_index != expected_type_index {
+            return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
+                expected: expected_type_index,
+                actual: actual_type_index,
+            });
+        }
+    };
+
+    let static_methods = quote! {
+        /// The expected contract code ID for this implementation.
+        pub fn expected_code_id() -> ::genie::GvmContractCodeId {
+            let entity_bytes: [u8; 32] = [#(#byte_literals),*];
+            let pusher_entity = ::genie::EntityId::from_bytes(entity_bytes);
+            let push_index = ::genie::GvmPushIndex::new(#push_index_literal);
+            ::genie::GvmContractCodeId::new(pusher_entity, push_index)
+        }
+
+        /// The expected component type index.
+        pub const fn expected_component_type_index() -> u32 {
+            #component_type_index
+        }
+    };
+
+    generate_component_type_body(
+        type_name,
+        contract_name,
+        "implementation",
+        "Implementation component",
+        &static_methods,
+        &validation_body,
+        router_ctx,
+    )
+}
+
+/// Generate the struct definition, impl block, and trait impls for a component-level
+/// contract ref type. Handles both tuple struct (no routers) and named struct (with routers).
+fn generate_component_type_body(
+    type_name: &Ident,
+    context_name: &str,
+    context_kind: &str,
+    error_context: &str,
+    static_methods: &TokenStream2,
+    validation_body: &TokenStream2,
+    router_ctx: Option<&ComponentRouterContext>,
+) -> TokenStream2 {
+    if let Some(ctx) = router_ctx {
+        let (local_field_type, remote_field_type, router_tokens, common_traits) = if ctx
+            .uses_adapter_routers()
+        {
+            let (local_router, remote_router) = ctx.adapter_router_idents(type_name);
+            let generated_routers = generate_adapter_router_tokens(type_name, ctx);
+            let local_ctor = quote!(#local_router::new(id));
+            let remote_ctor = quote!(#remote_router::new(id));
+            let traits =
+                generate_router_wrapper_traits(type_name, error_context, &local_ctor, &remote_ctor);
+            (
+                quote!(#local_router),
+                quote!(#remote_router),
+                generated_routers,
+                traits,
+            )
+        } else {
+            let (module_ident, local_router, remote_router) = ctx.router_idents();
+            let local_ctor = quote!(super::super::#module_ident::#local_router::new(id));
+            let remote_ctor = quote!(super::super::#module_ident::#remote_router::new(id));
+            let traits =
+                generate_router_wrapper_traits(type_name, error_context, &local_ctor, &remote_ctor);
+            (
+                quote!(super::super::#module_ident::#local_router),
+                quote!(super::super::#module_ident::#remote_router),
+                quote! {},
+                traits,
+            )
+        };
+
+        let doc_comment = format!(
+            "Validated reference to the {type_name} component of the {context_name} {context_kind}.\n\n\
+             Validates both the contract address/code ID and component type index.\n\n\
+             Includes embedded router fields for convenient method invocation:\n\
+             - `.local` - For synchronous calls to this component (same entity)\n\
+             - `.remote` - For asynchronous calls to this component (any entity)"
+        );
+
+        quote! {
+            #[doc = #doc_comment]
+            #[derive(Clone, Copy, Debug)]
+            pub struct #type_name {
+                component_id: ::genie::GvmComponentId,
+                /// Local router for synchronous calls to this component (same entity).
+                pub local: #local_field_type,
+                /// Remote router for asynchronous calls to this component (any entity).
+                pub remote: #remote_field_type,
+            }
+
+            impl #type_name {
+                #static_methods
+
+                /// Create a new validated component reference.
+                ///
+                /// # Arguments
+                ///
+                /// * `id` - The component ID to validate.
+                ///
+                /// # Returns
+                ///
+                /// Returns `Ok(Self)` if the component passes all validation checks.
+                ///
+                /// # Errors
+                ///
+                /// Returns `ContractRefError` if validation fails.
+                pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
+                    #validation_body
+                    ::core::result::Result::Ok(Self::new_with_routers(id))
+                }
+
+                /// Get the underlying component ID.
+                pub fn component_id(&self) -> &::genie::GvmComponentId {
+                    &self.component_id
+                }
+            }
+
+            #common_traits
+            #router_tokens
+        }
+    } else {
+        let doc_comment = format!(
+            "Validated reference to the {type_name} component of the {context_name} {context_kind}.\n\n\
+             Validates both the contract address/code ID and component type index."
+        );
+
+        let common_traits = generate_common_wrapper_traits(type_name, error_context);
+
+        quote! {
+            #[doc = #doc_comment]
+            #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ::borsh::BorshSerialize)]
+            pub struct #type_name(::genie::GvmComponentId);
+
+            impl #type_name {
+                #static_methods
+
+                /// Create a new validated component reference.
+                ///
+                /// # Arguments
+                ///
+                /// * `id` - The component ID to validate.
+                ///
+                /// # Returns
+                ///
+                /// Returns `Ok(Self)` if the component passes all validation checks.
+                ///
+                /// # Errors
+                ///
+                /// Returns `ContractRefError` if validation fails.
+                pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
+                    #validation_body
+                    ::core::result::Result::Ok(Self(id))
+                }
+
+                /// Get the underlying component ID.
+                pub fn component_id(&self) -> &::genie::GvmComponentId {
+                    &self.0
+                }
+            }
+
+            #common_traits
+        }
     }
 }
 
@@ -941,19 +1332,71 @@ enum ComponentSubmoduleKind<'a> {
     },
 }
 
-/// Build type tokens and metadata for a single component.
+struct ProviderRouterConfig<'a> {
+    methods_by_component: &'a BTreeMap<String, Vec<FunctionInfo>>,
+    self_ref_type_names: &'a [String],
+    local_type_names_by_component: &'a BTreeMap<String, Vec<String>>,
+    imported_type_paths_by_component: &'a BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl<'a> ProviderRouterConfig<'a> {
+    fn new(
+        methods_by_component: &'a BTreeMap<String, Vec<FunctionInfo>>,
+        self_ref_type_names: &'a [String],
+        local_type_names_by_component: &'a BTreeMap<String, Vec<String>>,
+        imported_type_paths_by_component: &'a BTreeMap<String, BTreeMap<String, String>>,
+    ) -> Self {
+        Self {
+            methods_by_component,
+            self_ref_type_names,
+            local_type_names_by_component,
+            imported_type_paths_by_component,
+        }
+    }
+}
+
+/// Build type tokens for a single component.
 fn build_component_type_tokens(
     comp: &ParsedComponentType,
     kind: &ComponentSubmoduleKind<'_>,
     source_contract: &str,
-) -> (TokenStream2, GeneratedContractRef) {
+    provider_router_config: Option<&ProviderRouterConfig<'_>>,
+) -> TokenStream2 {
     let type_name = format_ident!("{}", AsPascalCase(&comp.type_name).to_string());
     let type_name_str = type_name.to_string();
-    let comp_type_name = &comp.type_name;
 
     let source_module = source_contract.replace('-', "_");
 
-    let (module_prefix, ref_kind, type_tokens, describe_abi) = match kind {
+    let router_ctx = if comp.has_routers {
+        let entry_functions = provider_router_config
+            .and_then(|cfg| cfg.methods_by_component.get(&comp.type_name))
+            .cloned()
+            .unwrap_or_default();
+        let self_ref_type_names = provider_router_config
+            .map(|cfg| cfg.self_ref_type_names.to_vec())
+            .unwrap_or_default();
+        let local_type_names = provider_router_config
+            .and_then(|cfg| cfg.local_type_names_by_component.get(&comp.type_name))
+            .cloned()
+            .unwrap_or_default();
+        let imported_type_paths = provider_router_config
+            .and_then(|cfg| cfg.imported_type_paths_by_component.get(&comp.type_name))
+            .cloned()
+            .unwrap_or_default();
+        Some(
+            ComponentRouterContext::builder()
+                .module_name(comp.type_name.clone())
+                .entry_functions(entry_functions)
+                .self_ref_type_names(self_ref_type_names)
+                .local_type_names(local_type_names)
+                .imported_type_paths(imported_type_paths)
+                .build(),
+        )
+    } else {
+        None
+    };
+
+    let (type_tokens, describe_abi) = match kind {
         ComponentSubmoduleKind::Instance {
             instance_name,
             deployer_entity,
@@ -961,7 +1404,7 @@ fn build_component_type_tokens(
         } => {
             let compact_addr = compute_compact_address(deployer_entity, (*component_index).into());
             let abi_type_name = format!("{source_module}::{instance_name}::{type_name_str}");
-            let ref_name = format!("{instance_name}::{comp_type_name}");
+            let ref_name = format!("{instance_name}::{}", &comp.type_name);
             let describe_abi_impl = generate_describe_abi_impl(
                 &type_name,
                 &DescribeAbiContext {
@@ -975,20 +1418,13 @@ fn build_component_type_tokens(
                 },
             );
             (
-                (*instance_name).to_string(),
-                ContractRefKind::InstanceComponent {
-                    contract: GvmContract::new(
-                        **deployer_entity,
-                        GvmComponentIndex::Specified(*component_index),
-                    ),
-                    component_type_index: comp.type_index,
-                },
                 generate_instance_component_type(
                     &type_name,
                     instance_name,
                     deployer_entity,
                     *component_index,
                     comp.type_index,
+                    router_ctx.as_ref(),
                 ),
                 describe_abi_impl,
             )
@@ -1012,43 +1448,28 @@ fn build_component_type_tokens(
                 },
             );
             (
-                "implementation".to_string(),
-                ContractRefKind::ImplementationComponent {
-                    code_id: GvmContractCodeId::new(**pusher_entity, *push_index),
-                    component_type_index: comp.type_index,
-                },
                 generate_implementation_component_type(
                     &type_name,
                     contract_name,
                     pusher_entity,
                     *push_index,
                     comp.type_index,
+                    router_ctx.as_ref(),
                 ),
                 describe_abi_impl,
             )
         }
     };
 
-    let tokens = quote! { #type_tokens #describe_abi };
-
-    // Use unprefixed path as type_name; ABI generator adds source contract prefix
-    // e.g., "alpha::Root" - becomes "token_mock::alpha::Root" in ABI
-    let generated_ref = GeneratedContractRef::builder()
-        .type_name(format!("{module_prefix}::{type_name_str}"))
-        .source_contract(source_contract.to_string())
-        .ref_name(format!("{module_prefix}::{comp_type_name}"))
-        .contract_ref_kind(ref_kind)
-        .build();
-
-    (tokens, generated_ref)
+    quote! { #type_tokens #describe_abi }
 }
 
 /// Generate a submodule for component types (instance or implementation).
 fn generate_components_submodule(
     kind: ComponentSubmoduleKind<'_>,
     components: &[ParsedComponentType],
-    generated_refs: &mut Vec<GeneratedContractRef>,
     source_contract: &str,
+    provider_router_config: Option<&ProviderRouterConfig<'_>>,
 ) -> TokenStream2 {
     if components.is_empty() {
         return quote! {};
@@ -1071,12 +1492,12 @@ fn generate_components_submodule(
         ),
     };
 
-    let mut component_types = Vec::with_capacity(components.len());
-    for comp in components {
-        let (tokens, generated_ref) = build_component_type_tokens(comp, &kind, source_contract);
-        component_types.push(tokens);
-        generated_refs.push(generated_ref);
-    }
+    let component_types: Vec<TokenStream2> = components
+        .iter()
+        .map(|comp| {
+            build_component_type_tokens(comp, &kind, source_contract, provider_router_config)
+        })
+        .collect();
 
     quote! {
         #[doc = #submodule_doc]
@@ -1092,8 +1513,8 @@ fn generate_instance_components_submodule(
     deployer_entity: &EntityId,
     component_index: VmComponentIndex,
     components: &[ParsedComponentType],
-    generated_refs: &mut Vec<GeneratedContractRef>,
     source_contract: &str,
+    provider_router_config: Option<&ProviderRouterConfig<'_>>,
 ) -> TokenStream2 {
     generate_components_submodule(
         ComponentSubmoduleKind::Instance {
@@ -1102,8 +1523,8 @@ fn generate_instance_components_submodule(
             component_index,
         },
         components,
-        generated_refs,
         source_contract,
+        provider_router_config,
     )
 }
 
@@ -1113,8 +1534,8 @@ fn generate_implementation_components_submodule(
     pusher_entity: &EntityId,
     push_index: GvmPushIndex,
     components: &[ParsedComponentType],
-    generated_refs: &mut Vec<GeneratedContractRef>,
     source_contract: &str,
+    provider_router_config: Option<&ProviderRouterConfig<'_>>,
 ) -> TokenStream2 {
     generate_components_submodule(
         ComponentSubmoduleKind::Implementation {
@@ -1123,76 +1544,14 @@ fn generate_implementation_components_submodule(
             push_index,
         },
         components,
-        generated_refs,
         source_contract,
+        provider_router_config,
     )
 }
 
 // =============================================================================
 // Provider-side component reference types
 // =============================================================================
-
-/// Generate a component type that validates only the component type index.
-///
-/// Used when no code_id is configured for the provider contract.
-fn generate_type_index_only_component_type(
-    type_name: &Ident,
-    component_name: &str,
-    component_type_index: u32,
-) -> TokenStream2 {
-    let doc_comment = format!(
-        "Validated reference to a {component_name} component (type index {component_type_index}).\n\n\
-         Validates the component type index."
-    );
-    let common_traits = generate_common_wrapper_traits(type_name, "Component");
-
-    quote! {
-        #[doc = #doc_comment]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ::borsh::BorshSerialize)]
-        pub struct #type_name(::genie::GvmComponentId);
-
-        impl #type_name {
-            /// The expected component type index.
-            pub const fn expected_component_type_index() -> u32 {
-                #component_type_index
-            }
-
-            /// Create a new validated component reference.
-            ///
-            /// # Arguments
-            ///
-            /// * `id` - The component ID to validate.
-            ///
-            /// # Returns
-            ///
-            /// Returns `Ok(Self)` if the component type index matches,
-            /// `Err(ContractRefError::ComponentTypeMismatch)` otherwise.
-            ///
-            /// # Errors
-            ///
-            /// Returns `ContractRefError::ComponentTypeMismatch` if the component type
-            /// index does not match the expected value.
-            pub fn new(id: ::genie::GvmComponentId) -> ::core::result::Result<Self, ::genie::ContractRefError> {
-                let expected = Self::expected_component_type_index();
-                let actual = id.header().component_code_id().component_type_index().as_u32();
-                if actual != expected {
-                    return ::core::result::Result::Err(::genie::ContractRefError::ComponentTypeMismatch {
-                        expected,
-                        actual,
-                    });
-                }
-                ::core::result::Result::Ok(Self(id))
-            }
-
-            /// Get the underlying component ID.
-            pub fn component_id(&self) -> &::genie::GvmComponentId {
-                &self.0
-            }
-        }
-
-        #common_traits
-    }
-}
 
 /// Convert `SelfRefComponentInfo` list to `ParsedComponentType` list.
 fn self_ref_infos_to_parsed_components(
@@ -1203,6 +1562,7 @@ fn self_ref_infos_to_parsed_components(
         .map(|c| ParsedComponentType {
             type_index: c.component_type_index(),
             type_name: c.name().to_string(),
+            has_routers: c.has_routers(),
         })
         .collect()
 }
@@ -1232,20 +1592,57 @@ pub(crate) fn generate_provider_component_refs(
     code_id: Option<&ParsedCodeId>,
     instances: &BTreeMap<String, InstanceConfig>,
 ) -> TokenStream2 {
-    if components.is_empty() && instances.is_empty() && code_id.is_none() {
+    // Only generate component_refs when there's actual metadata to validate against.
+    // Components alone (without code_id or instances) don't warrant a component_refs module.
+    if instances.is_empty() && code_id.is_none() {
         return quote! {};
     }
 
     let package_name = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
     let parsed_components = self_ref_infos_to_parsed_components(components);
+    let self_ref_type_names: Vec<String> = components
+        .iter()
+        .map(|component| AsPascalCase(component.name()).to_string())
+        .collect();
+    let methods_by_component: BTreeMap<String, Vec<FunctionInfo>> = components
+        .iter()
+        .map(|component| {
+            (
+                component.name().to_string(),
+                component.entry_functions().to_vec(),
+            )
+        })
+        .collect();
+    let local_type_names_by_component: BTreeMap<String, Vec<String>> = components
+        .iter()
+        .map(|component| {
+            (
+                component.name().to_string(),
+                component.local_type_names().to_vec(),
+            )
+        })
+        .collect();
+    let imported_type_paths_by_component: BTreeMap<String, BTreeMap<String, String>> = components
+        .iter()
+        .map(|component| {
+            (
+                component.name().to_string(),
+                component.imported_type_paths().clone(),
+            )
+        })
+        .collect();
+    let provider_router_config = ProviderRouterConfig::new(
+        &methods_by_component,
+        &self_ref_type_names,
+        &local_type_names_by_component,
+        &imported_type_paths_by_component,
+    );
 
     let mut module_items = Vec::new();
-    // Dummy vec for generated_refs (not used for ABI registration on provider side,
-    // but required by the shared submodule generation functions).
-    let mut generated_refs = Vec::new();
 
     // -------------------------------------------------------------------------
     // Implementation submodule: per-component types that validate code_id + type_index
+    // Only generated when code_id is configured.
     // -------------------------------------------------------------------------
     if let Some(parsed_code_id) = code_id {
         let submodule = generate_implementation_components_submodule(
@@ -1253,53 +1650,10 @@ pub(crate) fn generate_provider_component_refs(
             &parsed_code_id.pusher_entity,
             parsed_code_id.push_index,
             &parsed_components,
-            &mut generated_refs,
             &package_name,
+            Some(&provider_router_config),
         );
         module_items.push(submodule);
-    } else if !components.is_empty() {
-        // Without code_id, generate type-index-only component types in an
-        // implementation submodule.
-        let mut impl_component_items = Vec::new();
-        for component in components {
-            let type_name = format_ident!("{}", AsPascalCase(component.name()).to_string());
-            let type_name_str = type_name.to_string();
-            let component_type_index = component.component_type_index();
-
-            let type_tokens = generate_type_index_only_component_type(
-                &type_name,
-                component.name(),
-                component_type_index,
-            );
-
-            let abi_type_name = format!("component_refs::implementation::{type_name_str}");
-            let describe_abi = generate_describe_abi_impl(
-                &type_name,
-                &DescribeAbiContext {
-                    abi_type_name,
-                    contract_ref_def_tokens: quote! {
-                        ::genie::_describe_abi::AbiContractRefDef::implementation_component(
-                            #package_name,
-                            ::core::option::Option::<::alloc::string::String>::None,
-                            #component_type_index,
-                        )
-                    },
-                },
-            );
-
-            impl_component_items.push(quote! { #type_tokens #describe_abi });
-        }
-
-        let submodule_doc = format!(
-            "Component types for the `{package_name}` implementation.\n\n\
-             Each type validates the component type index."
-        );
-        module_items.push(quote! {
-            #[doc = #submodule_doc]
-            pub mod implementation {
-                #(#impl_component_items)*
-            }
-        });
     }
 
     // -------------------------------------------------------------------------
@@ -1383,8 +1737,8 @@ pub(crate) fn generate_provider_component_refs(
                 &parsed.deployer_entity,
                 parsed.component_index,
                 &parsed_components,
-                &mut generated_refs,
                 &package_name,
+                Some(&provider_router_config),
             );
             module_items.push(component_submodule);
         }
@@ -1406,7 +1760,7 @@ pub(crate) fn generate_provider_component_refs(
 // =============================================================================
 
 /// Information about a component for self-ref generation.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Builder)]
 pub(crate) struct SelfRefComponentInfo {
     /// Module name (e.g., "root", "holder", "issuer").
     name: String,
@@ -1415,17 +1769,15 @@ pub(crate) struct SelfRefComponentInfo {
     /// Whether this component has routers (entry points or private functions).
     /// If true, the self-ref type will include embedded router fields.
     has_routers: bool,
+    /// Public entry functions for this component.
+    entry_functions: Vec<FunctionInfo>,
+    /// Local type definitions declared in this component module.
+    local_type_names: Vec<String>,
+    /// Imported type paths keyed by identifier.
+    imported_type_paths: BTreeMap<String, String>,
 }
 
 impl SelfRefComponentInfo {
-    pub(crate) fn new(name: String, component_type_index: u32, has_routers: bool) -> Self {
-        Self {
-            name,
-            component_type_index,
-            has_routers,
-        }
-    }
-
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
@@ -1436,6 +1788,18 @@ impl SelfRefComponentInfo {
 
     pub(crate) fn has_routers(&self) -> bool {
         self.has_routers
+    }
+
+    pub(crate) fn entry_functions(&self) -> &[FunctionInfo] {
+        &self.entry_functions
+    }
+
+    pub(crate) fn local_type_names(&self) -> &[String] {
+        &self.local_type_names
+    }
+
+    pub(crate) fn imported_type_paths(&self) -> &BTreeMap<String, String> {
+        &self.imported_type_paths
     }
 }
 
@@ -1452,7 +1816,7 @@ impl SelfRefComponentInfo {
 /// # Generated Module Structure
 ///
 /// ```text
-/// pub mod self_refs {
+/// pub(crate) mod self_refs {
 ///     pub struct Holder(GvmComponentId);  // validates same-contract + type_index=1
 ///     pub struct Root(GvmComponentId);    // validates same-contract + type_index=0
 ///     pub struct Issuer(GvmComponentId);  // validates same-contract + type_index=2
@@ -1494,7 +1858,7 @@ pub(crate) fn generate_self_ref_types(components: &[SelfRefComponentInfo]) -> To
         ///
         /// Components with entry points include embedded router fields (`.local` and `.remote`)
         /// for convenient method invocation directly on the self-ref type.
-        pub mod self_refs {
+        pub(crate) mod self_refs {
             extern crate alloc;
 
             #(#self_ref_types)*
@@ -1554,7 +1918,7 @@ fn generate_self_ref_type_with_routers(
     );
 
     let type_name_str = type_name.to_string();
-    let abi_type_name = format!("self_refs::{type_name_str}");
+    let abi_type_name = format!("{SELF_REFS_MODULE_NAME}::{type_name_str}");
     let describe_abi = generate_describe_abi_impl(
         type_name,
         &DescribeAbiContext {
@@ -1618,7 +1982,7 @@ fn generate_self_ref_type_without_routers(
     let common_traits = generate_self_ref_wrapper_traits_without_routers(type_name);
 
     let type_name_str = type_name.to_string();
-    let abi_type_name = format!("self_refs::{type_name_str}");
+    let abi_type_name = format!("{SELF_REFS_MODULE_NAME}::{type_name_str}");
     let describe_abi = generate_describe_abi_impl(
         type_name,
         &DescribeAbiContext {
@@ -1857,5 +2221,134 @@ fn generate_self_ref_wrapper_traits_without_routers(type_name: &Ident) -> TokenS
                 &self.0
             }
         }
+    }
+}
+
+// =============================================================================
+// Outer-Scope Re-exports
+// =============================================================================
+
+/// Context for generating outer-scope re-exports.
+#[derive(Builder)]
+pub(crate) struct OuterScopeReexportContext {
+    /// The contract module identifier (e.g., `token_mock`).
+    module_ident: Ident,
+    /// Names of configured instances (e.g., `["alpha", "beta"]`).
+    instance_names: Vec<String>,
+    /// Whether an implementation is configured.
+    has_implementation: bool,
+    /// Component names for submodule re-exports (e.g., `["root", "holder"]`).
+    component_names: Vec<String>,
+}
+
+/// Build re-export items for an instance (type and submodule).
+fn build_instance_reexport_items(module_ident: &Ident, name: &str) -> Vec<TokenStream2> {
+    let type_name = format_ident!("{}", AsPascalCase(name).to_string());
+    let submodule_name = format_ident!("{}", name);
+    vec![
+        quote! { pub use super::#module_ident::component_refs::#type_name; },
+        quote! { pub use super::#module_ident::component_refs::#submodule_name; },
+    ]
+}
+
+/// Generate outer-scope re-exports for consumer ergonomics.
+///
+/// These re-exports flatten the contract module namespace to make `self_refs`,
+/// `component_refs`, instance types, and implementation types accessible at
+/// the crate root level for convenient imports.
+///
+/// # Generated Structure
+///
+/// ```text
+/// // Flatten the contract module namespace
+/// pub use token_mock::*;
+///
+/// // Instance-related re-exports
+/// pub mod instance {
+///     pub use super::token_mock::component_refs::Alpha;
+///     pub use super::token_mock::component_refs::alpha;
+///     // ... more instances
+/// }
+///
+/// // Implementation-related re-exports
+/// pub mod implementation {
+///     pub use super::token_mock::component_refs::Implementation;
+///     pub use super::token_mock::component_refs::implementation;
+/// }
+/// ```
+pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) -> TokenStream2 {
+    let module_ident = &ctx.module_ident;
+
+    // Determine if component_refs exists (only when there's metadata)
+    let has_component_refs = ctx.has_implementation || !ctx.instance_names.is_empty();
+
+    // Re-export specific modules from the contract module (not glob to avoid ambiguity).
+    // `self_refs` stays crate-visible for safety; `component_refs` can be public.
+    // Only re-export `component_refs` if it exists (has implementation or instances).
+    let selective_reexports = if has_component_refs {
+        quote! {
+            pub(crate) use #module_ident::self_refs;
+            pub use #module_ident::component_refs;
+        }
+    } else {
+        quote! {
+            pub(crate) use #module_ident::self_refs;
+        }
+    };
+
+    // Generate instance module re-exports
+    let instance_reexports = if ctx.instance_names.is_empty() {
+        quote! {}
+    } else {
+        let instance_items: Vec<TokenStream2> = ctx
+            .instance_names
+            .iter()
+            .flat_map(|name| build_instance_reexport_items(module_ident, name))
+            .collect();
+
+        quote! {
+            /// Instance-related contract reference types.
+            ///
+            /// This module re-exports instance types and their component submodules
+            /// for ergonomic imports.
+            pub mod instance {
+                #(#instance_items)*
+            }
+        }
+    };
+
+    // Generate implementation module re-exports (only when code_id is configured)
+    let implementation_reexports = if !ctx.has_implementation {
+        quote! {}
+    } else {
+        let mut impl_items = Vec::new();
+
+        // Re-export Implementation type
+        impl_items.push(quote! {
+            pub use super::#module_ident::component_refs::Implementation;
+        });
+
+        // Re-export the implementation component submodule
+        if !ctx.component_names.is_empty() {
+            impl_items.push(quote! {
+                pub use super::#module_ident::component_refs::implementation;
+            });
+        }
+
+        quote! {
+            /// Implementation-related contract reference types.
+            ///
+            /// This module re-exports the Implementation type and its component submodule
+            /// for ergonomic imports.
+            pub mod implementation {
+                #(#impl_items)*
+            }
+        }
+    };
+
+    quote! {
+        #selective_reexports
+        #instance_reexports
+        #implementation_reexports
     }
 }

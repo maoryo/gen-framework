@@ -13,7 +13,7 @@ pub mod imported_types {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `imported_types`::`` module.
+    ///Typed client for the `imported_types`::`imported_types` module.
     pub struct ImportedTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

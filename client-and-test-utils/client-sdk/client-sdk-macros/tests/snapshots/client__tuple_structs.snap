@@ -24,7 +24,7 @@ pub mod tuple_structs {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `tuple_structs`::`` module.
+    ///Typed client for the `tuple_structs`::`tuple_structs` module.
     pub struct TupleStructs<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

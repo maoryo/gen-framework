@@ -40,18 +40,20 @@
 //! TokenStream (output)
 //! ```
 
+use std::collections::BTreeMap;
+
 use proc_macro2::Span;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{Error, ItemMod, parse2};
+use syn::{Error, ItemMod, ItemUse, UseTree, parse2};
 
 use super::generation::{
-    SelfRefComponentInfo, build_role_map_and_components_metadata, generate_all_components,
-    generate_component_traits, generate_component_type_names, generate_consumer_ref_types,
+    OuterScopeReexportContext, SelfRefComponentInfo, build_role_map_and_components_metadata,
+    generate_all_components, generate_component_traits, generate_component_type_names,
     generate_contract_infrastructure, generate_implementation_type, generate_instance_types,
-    generate_provider_component_refs, generate_self_ref_types,
+    generate_outer_scope_reexports, generate_provider_component_refs, generate_self_ref_types,
 };
-use super::metadata::{read_contract_refs_metadata, read_genie_metadata};
+use super::metadata::read_genie_metadata;
 use super::parsing::parse_contract_module;
 use super::types::{ComponentInfo, ParsedContract};
 use super::validation::validate_contract;
@@ -60,6 +62,66 @@ use super::validation::validate_contract;
 // Helpers
 // =============================================================================
 
+fn collect_local_type_names(info: &ComponentInfo) -> Vec<String> {
+    let mut local_type_names: Vec<String> = info
+        .struct_definitions
+        .keys()
+        .chain(info.enum_definitions.keys())
+        .chain(info.type_alias_definitions.keys())
+        .cloned()
+        .collect();
+    local_type_names.sort();
+    local_type_names.dedup();
+    local_type_names
+}
+
+fn collect_use_tree_paths(
+    tree: &UseTree,
+    prefix: &str,
+    imported_type_paths: &mut BTreeMap<String, String>,
+) {
+    match tree {
+        UseTree::Path(path) => {
+            let next_prefix = if prefix.is_empty() {
+                path.ident.to_string()
+            } else {
+                format!("{prefix}::{}", path.ident)
+            };
+            collect_use_tree_paths(&path.tree, &next_prefix, imported_type_paths);
+        }
+        UseTree::Name(name) => {
+            let full_path = if prefix.is_empty() {
+                name.ident.to_string()
+            } else {
+                format!("{prefix}::{}", name.ident)
+            };
+            imported_type_paths.insert(name.ident.to_string(), full_path);
+        }
+        UseTree::Rename(rename) => {
+            let full_path = if prefix.is_empty() {
+                rename.ident.to_string()
+            } else {
+                format!("{prefix}::{}", rename.ident)
+            };
+            imported_type_paths.insert(rename.rename.to_string(), full_path);
+        }
+        UseTree::Group(group) => {
+            for item in &group.items {
+                collect_use_tree_paths(item, prefix, imported_type_paths);
+            }
+        }
+        UseTree::Glob(_) => {}
+    }
+}
+
+fn collect_imported_type_paths(imports: &[ItemUse]) -> BTreeMap<String, String> {
+    let mut imported_type_paths = BTreeMap::new();
+    for import in imports {
+        collect_use_tree_paths(&import.tree, "", &mut imported_type_paths);
+    }
+    imported_type_paths
+}
+
 /// Build a `SelfRefComponentInfo` from a `ComponentInfo` and role map.
 fn build_self_ref_component_info(
     info: &ComponentInfo,
@@ -67,7 +129,16 @@ fn build_self_ref_component_info(
 ) -> Option<SelfRefComponentInfo> {
     role_map.get(&info.name).map(|&idx| {
         let has_routers = !info.entry_functions.is_empty() || !info.private_functions.is_empty();
-        SelfRefComponentInfo::new(info.name.clone(), idx, has_routers)
+        let local_type_names = collect_local_type_names(info);
+        let imported_type_paths = collect_imported_type_paths(&info.imports);
+        SelfRefComponentInfo::builder()
+            .name(info.name.clone())
+            .component_type_index(idx)
+            .has_routers(has_routers)
+            .entry_functions(info.entry_functions.clone())
+            .local_type_names(local_type_names)
+            .imported_type_paths(imported_type_paths)
+            .build()
     })
 }
 
@@ -201,13 +272,6 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
             Vec::new()
         };
 
-    // Generate consumer-declared contract reference types
-    // This must happen before component generation so we know what types to recognize in ABI
-    let consumer_refs_metadata = read_contract_refs_metadata().unwrap_or_default();
-    let consumer_refs_result = generate_consumer_ref_types(&consumer_refs_metadata);
-    let consumer_ref_modules = consumer_refs_result.tokens;
-    let contract_ref_types = consumer_refs_result.generated_refs;
-
     // Generate all components with their infrastructure
     let processed_components = generate_all_components(
         &parsed.original_module,
@@ -216,7 +280,6 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
         &component_type_names,
         &parsed.error_types,
         &parsed.event_types,
-        &contract_ref_types,
     )?;
 
     // Generate component traits for dynamic creation
@@ -265,6 +328,21 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
     let module_ident = &parsed.original_module.ident;
     let module_attrs = &parsed.original_module.attrs;
 
+    // Generate outer-scope re-exports for consumer ergonomics
+    let outer_scope_reexports = generate_outer_scope_reexports(
+        &OuterScopeReexportContext::builder()
+            .module_ident(module_ident.clone())
+            .instance_names(metadata.instances.keys().cloned().collect())
+            .has_implementation(metadata.implementation.is_some())
+            .component_names(
+                self_ref_component_infos
+                    .iter()
+                    .map(|c| c.name().to_string())
+                    .collect(),
+            )
+            .build(),
+    );
+
     Ok(quote! {
         #(#module_attrs)*
         #module_vis mod #module_ident {
@@ -284,14 +362,56 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
 
             #implementation_type
 
-            // Consumer-declared contract reference types (from contract-refs metadata)
-            #consumer_ref_modules
-
             // Self-reference types for components within this contract
             #self_ref_types
 
             // Provider-side component reference types (importable by consumers)
             #provider_component_refs
         }
+
+        // Outer-scope re-exports for ergonomic imports
+        #outer_scope_reexports
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collect_imported_type_paths;
+    use syn::parse_quote;
+
+    #[test]
+    fn collect_imported_type_paths_keeps_crate_super_and_self_prefixes() {
+        let imports = vec![
+            parse_quote!(
+                use crate::foo::Bar;
+            ),
+            parse_quote!(
+                use super::baz::Qux;
+            ),
+            parse_quote!(
+                use self::quux::Quux;
+            ),
+            parse_quote!(
+                use external_contract::types::Alpha;
+            ),
+        ];
+
+        let imported_paths = collect_imported_type_paths(&imports);
+        assert_eq!(
+            imported_paths.get("Bar"),
+            Some(&"crate::foo::Bar".to_string())
+        );
+        assert_eq!(
+            imported_paths.get("Qux"),
+            Some(&"super::baz::Qux".to_string())
+        );
+        assert_eq!(
+            imported_paths.get("Quux"),
+            Some(&"self::quux::Quux".to_string())
+        );
+        assert_eq!(
+            imported_paths.get("Alpha"),
+            Some(&"external_contract::types::Alpha".to_string())
+        );
+    }
 }

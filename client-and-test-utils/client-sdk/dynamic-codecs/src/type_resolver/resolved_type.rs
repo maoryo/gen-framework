@@ -1,4 +1,5 @@
 use gen_contract_metadata::abi::abi_v1::PrimitiveType;
+use gen_system_types::SystemType;
 
 /// Owned, fully resolved type tree.
 ///
@@ -27,6 +28,12 @@ pub(crate) enum ResolvedTypeTree {
     Enum {
         type_name: String,
         variants: Vec<ResolvedEnumVariant>,
+    },
+    /// System type that accepts a human-readable string (e.g., bech32m) as JSON input.
+    /// Uses dedicated system-type logic for both JSON parse and Borsh decode paths.
+    StringParsable {
+        system_type: SystemType,
+        type_name: String,
     },
 }
 

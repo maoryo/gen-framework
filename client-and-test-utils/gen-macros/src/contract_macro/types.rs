@@ -25,6 +25,8 @@
 //! ```
 
 use std::collections::HashMap;
+
+use bon::Builder;
 use syn::{FnArg, ItemEnum, ItemMod, ItemStruct, ItemType, ItemUse, ReturnType, Type};
 
 // =============================================================================
@@ -133,7 +135,7 @@ pub(crate) struct StructField {
 /// | `private`   | Internal contract calls only                   |
 /// | `deploy`    | Root component deployment (root only)          |
 /// | `install`   | Non-root component installation                |
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Builder)]
 pub(crate) struct FunctionInfo {
     /// The function identifier (e.g., `transfer`, `get_balance`).
     pub name: syn::Ident,

@@ -190,7 +190,7 @@ impl<'a> TypeResolver<'a> {
             }
             AbiMethodValueType::ContractRef(_) => {
                 // ContractRef types (including SelfRef variants) are validated contract-side as GvmComponentId
-                self.resolve_contract_ref_as_gvm_component_id(context, max_depth, next_depth)
+                self.resolve_contract_ref_as_gvm_component_id()
             }
         }
     }
@@ -285,7 +285,7 @@ impl<'a> TypeResolver<'a> {
             }
             AbiValueType::ContractRef(_) => {
                 // ContractRef types (including SelfRef variants) are validated contract-side as GvmComponentId
-                self.resolve_contract_ref_as_gvm_component_id(context, max_depth, next_depth)
+                self.resolve_contract_ref_as_gvm_component_id()
             }
         }
     }
@@ -415,12 +415,24 @@ impl<'a> TypeResolver<'a> {
         if let Some(system_type) = SystemType::from_path(imported.path.as_ref())
             && let Some(layout) = system_type.expanded_layout()
         {
-            return self.resolve_value_type_tree(
+            let resolved = self.resolve_value_type_tree(
                 &layout,
                 &format!("imported::{type_name}"),
                 max_depth,
                 depth,
-            );
+            )?;
+
+            // For system types that support string parsing (e.g., GvmComponentId with
+            // bech32m), wrap the resolved layout in StringParsable so the parser accepts
+            // the human-readable string form.
+            if system_type.supports_string_parsing() {
+                return Ok(ResolvedTypeTree::StringParsable {
+                    system_type,
+                    type_name: type_name.to_string(),
+                });
+            }
+
+            return Ok(resolved);
         }
 
         Err(DynamicCodecError::UnknownImportedType {
@@ -431,24 +443,20 @@ impl<'a> TypeResolver<'a> {
     /// Resolve a ContractRef type as a GvmComponentId.
     ///
     /// ContractRef types are wrappers around GvmComponentId.
-    /// For dynamic codec purposes, resolve as the GvmComponentId system type layout.
-    fn resolve_contract_ref_as_gvm_component_id(
-        &self,
-        context: &str,
-        max_depth: u32,
-        depth: u32,
-    ) -> Result<ResolvedTypeTree> {
-        let layout = SystemType::GvmComponentId.expanded_layout().ok_or(
-            DynamicCodecError::UnknownImportedType {
+    /// For dynamic codec purposes, resolve as the GvmComponentId system type layout,
+    /// wrapped in `StringParsable` so callers pass the bech32m string form.
+    fn resolve_contract_ref_as_gvm_component_id(&self) -> Result<ResolvedTypeTree> {
+        let system_type = SystemType::GvmComponentId;
+        if system_type.expanded_layout().is_none() {
+            return Err(DynamicCodecError::UnknownImportedType {
                 path: "genie::GvmComponentId".to_string(),
-            },
-        )?;
-        self.resolve_value_type_tree(
-            &layout,
-            &format!("{context}::ContractRef"),
-            max_depth,
-            depth,
-        )
+            });
+        }
+
+        Ok(ResolvedTypeTree::StringParsable {
+            system_type,
+            type_name: "GvmComponentId".to_string(),
+        })
     }
 
     fn check_depth(&self, context: &str, max_depth: u32, depth: u32) -> Result<()> {

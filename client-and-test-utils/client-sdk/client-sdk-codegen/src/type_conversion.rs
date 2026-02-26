@@ -59,17 +59,35 @@ impl ContractRefRegistry {
             "ContractRefRegistry::register called with SelfRef type `{type_name}`. \
              Use SelfRefRegistry for self-reference types."
         );
-        let source = def.component_code_name().as_ref().to_string();
-        let refs = self.refs_by_source.entry(source).or_default();
+        let source = def.component_code_name().as_ref().replace('-', "_");
+        let refs = self.refs_by_source.entry(source.clone()).or_default();
+
+        // Strip the source module prefix if present (e.g., "token_mock::Alpha" -> "Alpha")
+        let expected_prefix = format!("{source}{CONTRACT_REF_SEPARATOR}");
+        let relative_name = type_name
+            .strip_prefix(&expected_prefix)
+            .unwrap_or(type_name);
+
         // Use entry API for O(log n) duplicate check and insert
-        refs.entry(type_name.to_string())
+        refs.entry(relative_name.to_string())
             .or_insert_with(|| def.clone());
     }
 
     /// Get the source contract for a given type name.
+    ///
+    /// Handles both fully-qualified names (e.g., `token_mock::alpha::Root`)
+    /// and relative names (e.g., `alpha::Root`).
     pub fn source_contract_for(&self, type_name: &str) -> Option<&str> {
         for (source, refs) in &self.refs_by_source {
+            // Check relative name directly
             if refs.contains_key(type_name) {
+                return Some(source);
+            }
+            // Check if it's a fully-qualified name with this source prefix
+            let expected_prefix = format!("{source}{CONTRACT_REF_SEPARATOR}");
+            if let Some(relative) = type_name.strip_prefix(&expected_prefix)
+                && refs.contains_key(relative)
+            {
                 return Some(source);
             }
         }
@@ -135,13 +153,18 @@ impl ContractRefRegistry {
         let name_str = name.as_ref();
         // Only process if registered as a contract ref type
         let source = self.source_contract_for(name_str)?;
+
+        // Get the relative name (strip source prefix if present)
+        let expected_prefix = format!("{source}{CONTRACT_REF_SEPARATOR}");
+        let relative_name = name_str.strip_prefix(&expected_prefix).unwrap_or(name_str);
+
         // Prefix with source contract module to produce a fully-qualified path
         // e.g., "Alpha" → "token_mock::Alpha", "alpha::Holder" → "token_mock::alpha::Holder"
         let qualified = format!(
             "{}{}{}",
             source.to_snake_case(),
             CONTRACT_REF_SEPARATOR,
-            name_str
+            relative_name
         );
         Some(contract_ref_path_to_tokens(&qualified, false))
     }
@@ -212,9 +235,8 @@ impl SelfRefRegistry {
 
     /// Generate the self_refs module containing wrapper types.
     ///
-    /// Each wrapper type validates:
-    /// 1. The component belongs to the specified contract instance
-    /// 2. The component has the correct component type index
+    /// Self-ref wrappers are lightweight typed wrappers around `GvmComponentId`.
+    /// Validation happens at runtime on the contract side during deserialization.
     pub fn generate_module(&self) -> TokenStream2 {
         if self.refs.is_empty() {
             return quote!();
@@ -229,23 +251,18 @@ impl SelfRefRegistry {
         quote! {
             /// Self-reference types for components within the same contract instance.
             ///
-            /// These types provide client-side validation for referencing components
-            /// that belong to the same contract deployment. Unlike external contract refs,
-            /// self-refs validate against a `GvmContract` provided at construction time.
+            /// These types are lightweight wrappers around `GvmComponentId`.
+            /// Validation is performed on the contract side at runtime.
             ///
             /// # Example
             ///
             /// ```ignore
             /// use my_contract_client::self_refs;
             ///
-            /// let deploy_result = my_contract_client::deploy_contract(...).await?;
-            /// let holder_ref = self_refs::Holder::new(holder_id, &deploy_result.contract)?;
+            /// let holder_ref = self_refs::Holder::new(holder_id);
             /// client.some_method(holder_ref).await?;
             /// ```
             pub mod self_refs {
-                /// Re-export `GvmContract` for convenience when constructing self-refs.
-                pub use ::client_sdk::types::GvmContract;
-
                 #(#wrapper_types)*
             }
         }
@@ -270,15 +287,29 @@ impl SelfRefRegistry {
 // Shared Wrapper Generation Helpers
 // =============================================================================
 
-/// Generate common trait implementations for component ID wrappers.
+/// Generate common methods for self-ref wrappers (non-validating `new()`).
+fn generate_wrapper_common_methods(new_doc: &str) -> TokenStream2 {
+    quote! {
+        #[doc = #new_doc]
+        pub fn new(id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self(id)
+        }
+
+        /// Returns the underlying `GvmComponentId`.
+        pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            &self.0
+        }
+
+        /// Consumes the wrapper and returns the underlying `GvmComponentId`.
+        pub fn into_inner(self) -> ::client_sdk::types::GvmComponentId {
+            self.0
+        }
+    }
+}
+
+/// Generate common methods for contract-ref wrappers (`new_without_validation()`).
 ///
-/// Both contract-ref and self-ref wrappers share these impls:
-/// - `From<Self> for GvmComponentId`
-/// - `AsRef<GvmComponentId>`
-/// - `Deref<Target = GvmComponentId>`
-/// - `BorshDeserialize` (without validation)
-/// - `component_id()` and `into_inner()` methods
-/// - `new_without_validation()` method
+/// Contract refs have a separate validating `new()` generated per-type.
 fn generate_wrapper_common_impls(new_without_validation_doc: &str) -> TokenStream2 {
     quote! {
         #[doc = #new_without_validation_doc]
@@ -299,6 +330,10 @@ fn generate_wrapper_common_impls(new_without_validation_doc: &str) -> TokenStrea
 }
 
 /// Generate common trait implementations for component ID wrappers.
+///
+/// Shared by both contract-ref and self-ref wrappers.
+/// `From<GvmComponentId>` is NOT included here because contract refs require validation;
+/// self-ref callers add it separately.
 fn generate_wrapper_trait_impls(type_ident: &Ident) -> TokenStream2 {
     quote! {
         impl ::core::convert::From<#type_ident> for ::client_sdk::types::GvmComponentId {
@@ -333,10 +368,8 @@ fn generate_wrapper_trait_impls(type_ident: &Ident) -> TokenStream2 {
 
 /// Generate a single self-reference wrapper type.
 ///
-/// The generated type:
-/// - Takes a `GvmComponentId` and `GvmContract` in its constructor
-/// - Validates that the component belongs to the specified contract
-/// - Validates that the component has the expected type index
+/// The generated type is a simple wrapper around `GvmComponentId` with no
+/// client-side validation. Validation happens at runtime on the contract side.
 fn generate_self_ref_wrapper(type_name: &str, data: &SelfRefData) -> TokenStream2 {
     let type_ident = format_ident!("{}", type_name);
     let component_name = &data.component_name;
@@ -344,31 +377,20 @@ fn generate_self_ref_wrapper(type_name: &str, data: &SelfRefData) -> TokenStream
 
     let struct_doc = format!(
         "Type-safe wrapper for a `{component_name}` component reference within the same contract.\n\n\
-         This wrapper validates that the underlying `GvmComponentId` belongs to the\n\
-         specified contract instance and has component type index `{type_index}`.\n\n\
-         Unlike external contract refs, the contract is not known at compile time,\n\
-         so you must provide the `GvmContract` when constructing this type."
+         This is a simple wrapper around `GvmComponentId`. Validation happens at runtime\n\
+         on the contract side when the self-ref is deserialized."
     );
 
     let new_doc = format!(
-        "Creates a new `{type_name}` reference with validation.\n\n\
+        "Creates a new `{type_name}` reference.\n\n\
          # Arguments\n\n\
-         * `id` - The component ID to wrap\n\
-         * `contract` - The expected contract instance (from deployment result)\n\n\
-         # Errors\n\n\
-         Returns `SelfRefError::ContractMismatch` if the component doesn't belong to the contract.\n\
-         Returns `SelfRefError::ComponentTypeMismatch` if the component type index doesn't match `{type_index}`."
+         * `id` - The component ID to wrap\n\n\
+         # Note\n\n\
+         No client-side validation is performed. The contract will validate\n\
+         the component ID at runtime during deserialization."
     );
 
-    let new_without_validation_doc = format!(
-        "Creates a new `{type_name}` reference without validation.\n\n\
-         # Safety Note\n\n\
-         The caller is responsible for ensuring the component ID is valid.\n\
-         If an invalid ID is passed, the contract will reject it during execution.\n\
-         Use this only when you're certain the ID is correct."
-    );
-
-    let common_methods = generate_wrapper_common_impls(&new_without_validation_doc);
+    let common_methods = generate_wrapper_common_methods(&new_doc);
     let trait_impls = generate_wrapper_trait_impls(&type_ident);
 
     quote! {
@@ -380,41 +402,16 @@ fn generate_self_ref_wrapper(type_name: &str, data: &SelfRefData) -> TokenStream
             /// Expected component type index for this self-ref type.
             pub const EXPECTED_TYPE_INDEX: u32 = #type_index;
 
-            #[doc = #new_doc]
-            pub fn new(
-                id: ::client_sdk::types::GvmComponentId,
-                contract: &::client_sdk::types::GvmContract,
-            ) -> ::core::result::Result<Self, ::client_sdk::errors::SelfRefError> {
-                ::client_sdk::validation::validate_self_ref(&id, contract, Self::EXPECTED_TYPE_INDEX)?;
-                Ok(Self(id))
-            }
-
             #common_methods
         }
 
-        #trait_impls
-
-        impl ::core::convert::TryFrom<::client_sdk::types::GvmComponentId> for #type_ident {
-            type Error = ::client_sdk::errors::SelfRefError;
-
-            /// Create a self-reference from a component ID with type validation only.
-            ///
-            /// This method validates only the component type index, NOT the contract match.
-            /// Use this for cross-contract calls where contract validation isn't applicable.
-            ///
-            /// For calls where contract validation is needed, use `new()` instead.
-            fn try_from(id: ::client_sdk::types::GvmComponentId) -> ::core::result::Result<Self, Self::Error> {
-                // Validate component type index only (no contract match validation)
-                let actual_index = id.header().component_code_id().component_type_index().as_u32();
-                if actual_index != Self::EXPECTED_TYPE_INDEX {
-                    return Err(::client_sdk::errors::SelfRefError::ComponentTypeMismatch {
-                        expected: Self::EXPECTED_TYPE_INDEX,
-                        actual: actual_index,
-                    });
-                }
-                Ok(Self(id))
+        impl ::core::convert::From<::client_sdk::types::GvmComponentId> for #type_ident {
+            fn from(id: ::client_sdk::types::GvmComponentId) -> Self {
+                Self(id)
             }
         }
+
+        #trait_impls
     }
 }
 
@@ -586,8 +583,8 @@ fn generate_contract_ref_module(
 
     let module_doc = format!(
         "Contract reference types for the `{source_contract}` contract.\n\n\
-         These types provide client-side validation for contract references,\n\
-         ensuring that the correct component instances or implementations are used."
+         These types are simple wrappers around `GvmComponentId`. Validation happens\n\
+         at runtime on the contract side."
     );
 
     quote! {
@@ -766,7 +763,6 @@ fn generate_contract_ref_wrapper(type_name: &str, def: &AbiContractRefDef) -> To
                 .entity_hex(entity_hex)
                 .build()
         }
-        // SelfRef is already handled at function entry - emit compile error if reached
         AbiContractRefDef::SelfRef { .. } => {
             let error_msg = format!(
                 "Internal error: generate_contract_ref_wrapper called with SelfRef type `{type_name}`. \
@@ -828,9 +824,6 @@ fn generate_contract_ref_wrapper(type_name: &str, def: &AbiContractRefDef) -> To
         impl ::core::convert::TryFrom<::client_sdk::types::GvmComponentId> for #type_ident {
             type Error = ::client_sdk::errors::ContractRefError;
 
-            /// Validates and converts the component ID. Returns an error if validation fails.
-            ///
-            /// Use `.try_into()` when you want to handle validation errors gracefully.
             fn try_from(
                 id: ::client_sdk::types::GvmComponentId
             ) -> ::core::result::Result<Self, Self::Error> {
@@ -841,9 +834,6 @@ fn generate_contract_ref_wrapper(type_name: &str, def: &AbiContractRefDef) -> To
 }
 
 /// Convert a hex string to a byte array.
-///
-/// Delegates to `gen_contract_metadata::hex::parse_hex_to_bytes_32` for consistent
-/// hex parsing across the codebase.
 fn hex_string_to_byte_array(hex: &str) -> Vec<u8> {
     gen_contract_metadata::hex::parse_hex_to_bytes_32(hex).to_vec()
 }
@@ -997,6 +987,7 @@ pub fn generate_type_definitions(
 pub fn generate_storage_struct(
     storage: &AbiSelfStorageSchema,
     span: proc_macro2::Span,
+    registry: &ContractRefRegistry,
 ) -> Result<Option<TokenStream2>> {
     if storage.fields.is_empty() {
         return Ok(None);
@@ -1005,12 +996,11 @@ pub fn generate_storage_struct(
     let storage_key = &storage.key;
     let struct_name = &storage.struct_name;
     let struct_ident = format_ident!("{}", struct_name);
-    let empty_registry = ContractRefRegistry::default();
 
     let mut fields = Vec::with_capacity(storage.fields.len());
     for field in &storage.fields {
         let field_name = format_ident!("{}", field.name.as_ref());
-        let field_type = field_type_to_tokens(&field.r#type, span, &empty_registry)?;
+        let field_type = field_type_to_tokens(&field.r#type, span, registry)?;
         let field_docs = generate_doc_comments(&field.docs);
         fields.push(quote! {
             #field_docs
@@ -1056,27 +1046,34 @@ fn generate_type_definition(
     match &def.def {
         AbiValueType::Struct(struct_def) => {
             validate_type_name(name_str, span)?;
-            let name = format_ident!("{}", name_str);
-            // Pass the real registry so contract ref field types resolve to their
-            // fully-qualified paths (e.g., `token_mock::Alpha`). The role module has
-            // `pub use super::token_mock;` making these paths accessible.
-            generate_struct(&name, &doc_comments, struct_def, span, registry)
+            let (module_segments, type_name) = split_type_name_path(name_str);
+            let name = format_ident!("{}", type_name);
+            let tokens = generate_struct(&name, &doc_comments, struct_def, span, registry)?;
+            Ok(wrap_in_nested_modules(&module_segments, tokens))
         }
         AbiValueType::Enum(enum_def) => {
             validate_type_name(name_str, span)?;
-            let name = format_ident!("{}", name_str);
-            generate_enum(&name, &doc_comments, enum_def, span)
+            let (module_segments, type_name) = split_type_name_path(name_str);
+            let name = format_ident!("{}", type_name);
+            let tokens = generate_enum(&name, &doc_comments, enum_def, span)?;
+            Ok(wrap_in_nested_modules(&module_segments, tokens))
         }
         AbiValueType::Tuple(elements) => {
             validate_type_name(name_str, span)?;
-            let name = format_ident!("{}", name_str);
-            // Pass the real registry so contract ref field types resolve to their
-            // fully-qualified paths.
-            generate_tuple_struct(&name, &doc_comments, elements, span, registry)
+            let (module_segments, type_name) = split_type_name_path(name_str);
+            let name = format_ident!("{}", type_name);
+            let tokens = generate_tuple_struct(&name, &doc_comments, elements, span, registry)?;
+            Ok(wrap_in_nested_modules(&module_segments, tokens))
         }
         AbiValueType::Imported(_) => {
-            // Imported types are re-exported from client_sdk::types so generated modules can refer to
-            // them by name (e.g. `GvmComponentId`) without requiring extra imports at the call site.
+            if name_str.contains(CONTRACT_REF_SEPARATOR) {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "Imported type `{name_str}` must be a plain system type identifier, not a path"
+                    ),
+                ));
+            }
             if !system_types::is_system_type(name_str) {
                 return Err(syn::Error::new(
                     span,
@@ -1111,6 +1108,35 @@ fn generate_type_definition(
             ),
         )),
     }
+}
+
+fn split_type_name_path(name: &str) -> (Vec<String>, String) {
+    let mut segments: Vec<String> = name
+        .split(CONTRACT_REF_SEPARATOR)
+        .map(ToOwned::to_owned)
+        .collect();
+
+    let type_name = segments
+        .pop()
+        .expect("split_type_name_path called with non-empty type name");
+
+    (segments, type_name)
+}
+
+fn wrap_in_nested_modules(module_segments: &[String], item_tokens: TokenStream2) -> TokenStream2 {
+    module_segments
+        .iter()
+        .rev()
+        .fold(item_tokens, |inner, segment| {
+            let module_ident = format_ident!("{}", segment);
+            quote! {
+                pub mod #module_ident {
+                    use super::*;
+
+                    #inner
+                }
+            }
+        })
 }
 
 // =============================================================================
@@ -1241,21 +1267,13 @@ fn field_type_to_tokens(
         AbiValueType::Primitive(p) => Ok(primitive_to_tokens(p)),
         AbiValueType::Named(name) => {
             let name_str = name.as_ref();
-            // Check if this is a contract ref type that should be qualified.
-            // Registry names are relative (e.g., "Alpha", "alpha::Holder"), so prefix
-            // with the source contract module for fully-qualified path generation.
             if let Some(source) = registry.source_contract_for(name_str) {
-                let qualified = format!(
-                    "{}{}{}",
-                    source.to_snake_case(),
-                    CONTRACT_REF_SEPARATOR,
-                    name_str
-                );
+                let source_snake = source.to_snake_case();
+                let expected_prefix = format!("{source_snake}{CONTRACT_REF_SEPARATOR}");
+                let relative_name = name_str.strip_prefix(&expected_prefix).unwrap_or(name_str);
+                let qualified = format!("{source_snake}{CONTRACT_REF_SEPARATOR}{relative_name}");
                 Ok(contract_ref_path_to_tokens(&qualified, false))
             } else if name_str.contains(CONTRACT_REF_SEPARATOR) {
-                // Path-style names like "token_mock::Alpha" or "token_mock::alpha::Holder"
-                // indicate contract ref types. When the registry is empty (struct fields),
-                // use GvmComponentId since wrapper types aren't accessible in this scope.
                 Ok(quote!(::client_sdk::types::GvmComponentId))
             } else {
                 Ok(named_to_tokens(name_str))

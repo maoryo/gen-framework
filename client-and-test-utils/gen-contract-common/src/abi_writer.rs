@@ -10,6 +10,7 @@ use std::path::Path;
 
 use gen_contract_metadata::abi::abi_v1::AbiContract;
 use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
 
 /// An external type referenced in the ABI that could not be resolved at macro expansion
 /// time. The proc macro emits these as `Named` placeholders; `cargo-genie` resolves them
@@ -54,6 +55,11 @@ pub enum AbiWriteError {
         path: String,
         source: std::io::Error,
     },
+    /// Failed to atomically rename the temporary ABI file to the target path.
+    FileRename {
+        path: String,
+        source: std::io::Error,
+    },
 }
 
 impl std::fmt::Display for AbiWriteError {
@@ -68,6 +74,12 @@ impl std::fmt::Display for AbiWriteError {
             AbiWriteError::FileWrite { path, source } => {
                 write!(f, "Failed to write ABI file '{path}': {source}")
             }
+            AbiWriteError::FileRename { path, source } => {
+                write!(
+                    f,
+                    "Failed to atomically rename ABI temp file to '{path}': {source}"
+                )
+            }
         }
     }
 }
@@ -78,6 +90,7 @@ impl std::error::Error for AbiWriteError {
             AbiWriteError::DirectoryCreation { source, .. } => Some(source),
             AbiWriteError::Serialization(e) => Some(e),
             AbiWriteError::FileWrite { source, .. } => Some(source),
+            AbiWriteError::FileRename { source, .. } => Some(source),
         }
     }
 }
@@ -106,7 +119,9 @@ pub fn write_abi_json(
 
 /// Writes any `Serialize`-able value to a pretty-printed JSON file inside `output_dir`.
 ///
-/// Creates `output_dir` if it does not already exist.
+/// Creates `output_dir` if it does not already exist. The write is atomic: content is
+/// first written to a temporary file, then renamed to the target path. This prevents
+/// concurrent readers from observing a truncated/empty file during `build-all`.
 ///
 /// # Arguments
 ///
@@ -133,21 +148,85 @@ pub fn write_json_file<T: Serialize + ?Sized>(
     json.push('\n');
 
     let file_path = output_dir.join(filename);
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&file_path)
+
+    let mut tmp_file = NamedTempFile::new_in(output_dir).map_err(|e| AbiWriteError::FileWrite {
+        path: output_dir.display().to_string(),
+        source: e,
+    })?;
+
+    tmp_file
+        .write_all(json.as_bytes())
         .map_err(|e| AbiWriteError::FileWrite {
-            path: file_path.display().to_string(),
+            path: tmp_file.path().display().to_string(),
             source: e,
         })?;
 
-    file.write_all(json.as_bytes())
-        .map_err(|e| AbiWriteError::FileWrite {
+    tmp_file
+        .persist(&file_path)
+        .map_err(|e| AbiWriteError::FileRename {
             path: file_path.display().to_string(),
-            source: e,
+            source: e.error,
         })?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    fn unique_test_dir(prefix: &str) -> PathBuf {
+        let timestamp_in_nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after unix epoch")
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "gen_abi_writer_{prefix}_{}_{}",
+            std::process::id(),
+            timestamp_in_nanos
+        ))
+    }
+
+    struct TestDirGuard(PathBuf);
+
+    impl Drop for TestDirGuard {
+        fn drop(&mut self) {
+            drop(fs::remove_dir_all(&self.0));
+        }
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods)]
+    fn persist_failure_cleans_up_temporary_file() {
+        let output_dir = unique_test_dir("rename_cleanup");
+        fs::create_dir_all(&output_dir).expect("failed to create test output dir");
+        let _guard = TestDirGuard(output_dir.clone());
+        let target_path = output_dir.join("conflict.json");
+        fs::create_dir_all(&target_path).expect("failed to create conflicting target directory");
+
+        let err = write_json_file(
+            &serde_json::json!({ "key": "value" }),
+            "conflict.json",
+            &output_dir,
+        )
+        .expect_err("persist should fail when target path is a directory");
+        assert!(
+            matches!(err, AbiWriteError::FileRename { .. }),
+            "expected FileRename error, got: {err}"
+        );
+
+        let unexpected_files: Vec<_> = fs::read_dir(&output_dir)
+            .expect("failed to read output dir")
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| entry.file_name().to_str().map(|name| name.to_owned()))
+            .filter(|name| name != "conflict.json")
+            .collect();
+        assert!(
+            unexpected_files.is_empty(),
+            "temporary files must be cleaned up after persist failure, found: {unexpected_files:?}"
+        );
+    }
 }

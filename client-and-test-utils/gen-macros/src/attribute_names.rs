@@ -14,6 +14,9 @@ pub(crate) const ENTRY: &str = "entry";
 pub(crate) const READ_ONLY: &str = "read_only";
 pub(crate) const ROOT_MODULE_NAME: &str = "root";
 
+// Generated module names for component references
+pub(crate) const SELF_REFS_MODULE_NAME: &str = "self_refs";
+
 // Gas configuration parameter names
 pub(crate) const MIN_GAS: &str = "min_gas";
 pub(crate) const MAX_GAS: &str = "max_gas";

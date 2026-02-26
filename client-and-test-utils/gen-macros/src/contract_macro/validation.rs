@@ -286,10 +286,13 @@ fn validate_component_lifecycle(
 
         // Validate install function's first parameter uses the installation_request return type
         if let Some(installation_return_type) = root_installation_return_type {
-            // Special case: if return value type is `()`, check if first param is unit type
+            // Special case: if return value type is `()`, the first param can be omitted or be `()`
             if installation_return_type == "()" {
-                // For unit type, the install function must have `()` as the first parameter
+                // For unit type, the install function can either:
+                // 1. Have no parameters (omit the unit type entirely) - preferred
+                // 2. Have `()` as the first parameter - backwards compatible
                 if let Some(FnArg::Typed(pt)) = install_func.inputs.first() {
+                    // If there's a first parameter, it must be `()`
                     let is_unit_type =
                         matches!(&*pt.ty, Type::Tuple(tuple) if tuple.elems.is_empty());
                     if !is_unit_type {
@@ -299,21 +302,13 @@ fn validate_component_lifecycle(
                             &pt.ty,
                             format!(
                                 "#[install] function '{}': when installation_request returns `()`, \
-                                the first parameter must be `()`. Found: {}",
+                                the first parameter must be omitted or be `()`. Found: {}",
                                 install_func.name, ty_str
                             ),
                         ));
                     }
-                } else {
-                    return Err(syn::Error::new_spanned(
-                        &install_func.name,
-                        format!(
-                            "#[install] function '{func_name}': when installation_request returns `()`, \
-                            the first parameter must be `()`",
-                            func_name = install_func.name
-                        ),
-                    ));
                 }
+                // If no first parameter exists, that's fine - the unit type can be omitted
             } else {
                 validate_install_first_param_return_value(
                     &install_func.name,

@@ -12,7 +12,7 @@ pub(crate) mod counter {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `counter`::`` module.
+    ///Typed client for the `counter`::`counter` module.
     pub struct Counter<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

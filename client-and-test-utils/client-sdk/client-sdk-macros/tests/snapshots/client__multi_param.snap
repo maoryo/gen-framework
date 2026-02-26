@@ -12,7 +12,7 @@ pub mod multi_param {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `multi_param`::`` module.
+    ///Typed client for the `multi_param`::`multi_param` module.
     pub struct MultiParam<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }

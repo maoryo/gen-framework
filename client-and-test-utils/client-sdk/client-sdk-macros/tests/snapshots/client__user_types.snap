@@ -60,7 +60,7 @@ pub mod user_types {
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `user_types`::`` module.
+    ///Typed client for the `user_types`::`user_types` module.
     pub struct UserTypes<T: ::client_sdk::Transport> {
         contract: ::client_sdk::Contract<T>,
     }
