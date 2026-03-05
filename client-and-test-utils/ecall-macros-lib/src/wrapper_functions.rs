@@ -38,7 +38,7 @@ pub fn generate_ecall_wrappers_from_trait(input_trait: TokenStream2) -> TokenStr
         use ecalls::types::{ExecutionError, PendingChanges, NextExecutionStep, StorageKeyType};
 
         use crate::gvm_ecall_implementation::GvmEcallImplementation;
-        use user_code_runner::runner::{MemoryAccessor, RegistersInOut, UserCodeRunnerError, REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH, REGISTER_INDEX_FOR_ERROR_CODE, REGISTER_INDEX_FOR_RETURN_VALUE_DATA};
+        use user_code_runner::runner::{MemoryAccessor, RegistersInOut, UserCodeRunnerError};
         use tracing::error;
 
         pub(crate) fn get_ecall_arg(memory_accessor: &mut dyn MemoryAccessor, size: usize, ptr: u32) -> Result<Bytes, UserCodeRunnerError> {
@@ -145,14 +145,12 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
 
         // Deserialize arguments as a tuple (using owned types)
         quote! {
-            let args_len = registers.fn_args_registers[0] as usize;
-            let args_ptr = registers.fn_args_registers[1] as u32;
-            let args_bytes = match get_ecall_arg(memory_accessor, args_len, args_ptr) {
+            let (input_data_size, input_data_ptr) = registers.get_input_size_and_ptr();
+            let args_bytes = match get_ecall_arg(memory_accessor, input_data_size as usize, input_data_ptr) {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     error!("Failed to get ecall argument: {e}");
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] = 0;
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = EcallError::InternalError as i32;
+                    registers.set_ecall_error(EcallError::InternalError as i32);
                     return;
                 }
             };
@@ -161,8 +159,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
                 Ok(tuple) => tuple,
                 Err(_) => {
                     error!("Failed to deserialize argument tuple");
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] = 0;
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = EcallError::InternalError as i32;
+                    registers.set_ecall_error(EcallError::InternalError as i32);
                     return;
                 }
             };
@@ -196,8 +193,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
                 Ok(gas) => gas,
                 Err(e) => {
                     error!("Failed to get gas from memory accessor: {e}");
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] = 0;
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = EcallError::InternalError as i32;
+                    registers.set_ecall_error(EcallError::InternalError as i32);
                     return;
                 }
             };
@@ -208,8 +204,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
                     #result_assignment
                 }
                 Err(e) => {
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] = 0;
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = e as i32;
+                    registers.set_ecall_error(e as i32);
                 }
             }
         }

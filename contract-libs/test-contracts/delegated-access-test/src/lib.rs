@@ -63,6 +63,7 @@ pub mod delegated_access_test {
     pub mod worker {
         use borsh::{BorshDeserialize, BorshSerialize};
         use fungible_token::FungibleTokenClient;
+        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
         use genie::prelude::{Component, Storage};
         use genie::{
             AbacAttribute, AbacAttributes, AmountInSubunits, DefaultGvmOrigin, GrantScope, Result,
@@ -74,7 +75,7 @@ pub mod delegated_access_test {
         #[derive(BorshSerialize, BorshDeserialize, Clone)]
         struct WorkerConfig {
             /// The holder component owned by this worker
-            my_holder: GvmComponentId,
+            my_holder: ft_gen_token::Holder,
         }
 
         /// Worker component implementation
@@ -92,17 +93,16 @@ pub mod delegated_access_test {
             /// Returns error if installation or storage operations fail
             #[install]
             pub async fn install(holder_system: GvmComponentId) -> Result<Self> {
-                // Install a holder owned by this worker
-                let my_holder = FungibleTokenClient::installer()
+                let my_holder: ft_gen_token::Holder = FungibleTokenClient::installer()
                     .holder
                     .install(*holder_system.header().contract())
                     .await?
-                    .installed_component;
+                    .installed_component
+                    .try_into()?;
 
                 Storage::save(WorkerConfig { my_holder })?;
 
-                // Set default route for holder operations
-                Component::set_default_route(None, my_holder).await?;
+                Component::set_default_route(None, *my_holder.component_id()).await?;
 
                 Ok(Self)
             }
@@ -111,15 +111,14 @@ pub mod delegated_access_test {
             #[view]
             pub fn get_my_holder() -> Result<GvmComponentId> {
                 let config = Storage::load::<WorkerConfig>()?;
-                Ok(config.my_holder)
+                Ok(*config.my_holder.component_id())
             }
 
             /// Returns the balance of the holder owned by this worker
             #[view]
             pub fn get_balance() -> Result<AmountInSubunits> {
                 let config = Storage::load::<WorkerConfig>()?;
-                let ft_client = FungibleTokenClient::new(config.my_holder);
-                Ok(ft_client.holder.local.balance()?)
+                Ok(config.my_holder.local.balance()?)
             }
 
             /// Calls another worker (async) to burn tokens from THIS worker's holder.
@@ -145,34 +144,32 @@ pub mod delegated_access_test {
                 with_delegated_access: bool,
             ) -> Result<()> {
                 let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
                 let client = Self::client(target_worker);
 
                 if with_delegated_access {
-                    // Create delegated access: this worker (holder owner) grants Owner to target worker
                     let target_origin = DefaultGvmOrigin::Component(target_worker);
                     let owner_attrs = AbacAttributes::from_single(AbacAttribute::Owner);
                     let grant = UserDelegatedAccessModifier::new(
                         target_origin,
-                        GrantScope::Specific(config.my_holder),
+                        GrantScope::Specific(my_holder_id),
                         owner_attrs,
                     );
                     let delegated_access = UserDelegatedAccessModifierContainer::from_single(grant);
                     let metadata =
                         UserOperationMetadata::default().with_delegated_access(delegated_access);
 
-                    // Call with delegated access metadata
                     client
                         .worker
                         .remote
-                        .burn_from_holder(config.my_holder, amount)
+                        .burn_from_holder(my_holder_id, amount)
                         .with_metadata(metadata)
                         .await?;
                 } else {
-                    // Call without delegated access - should fail with PermissionError
                     client
                         .worker
                         .remote
-                        .burn_from_holder(config.my_holder, amount)
+                        .burn_from_holder(my_holder_id, amount)
                         .await?;
                 }
                 Ok(())
@@ -201,33 +198,28 @@ pub mod delegated_access_test {
                 with_delegated_access: bool,
             ) -> Result<()> {
                 let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
                 let client = Self::client(target_worker);
 
                 if with_delegated_access {
-                    // Create delegated access: this worker (holder owner) grants Owner to target worker
                     let target_origin = DefaultGvmOrigin::Component(target_worker);
                     let owner_attrs = AbacAttributes::from_single(AbacAttribute::Owner);
                     let grant = UserDelegatedAccessModifier::new(
                         target_origin,
-                        GrantScope::Specific(config.my_holder),
+                        GrantScope::Specific(my_holder_id),
                         owner_attrs,
                     );
                     let delegated_access = UserDelegatedAccessModifierContainer::from_single(grant);
                     let metadata =
                         UserOperationMetadata::default().with_delegated_access(delegated_access);
 
-                    // Call with delegated access metadata
                     client.worker.local.burn_from_holder_with_metadata(
-                        config.my_holder,
+                        my_holder_id,
                         amount,
                         metadata,
                     )?;
                 } else {
-                    // Call without delegated access - should fail with PermissionError
-                    client
-                        .worker
-                        .local
-                        .burn_from_holder(config.my_holder, amount)?;
+                    client.worker.local.burn_from_holder(my_holder_id, amount)?;
                 }
                 Ok(())
             }
@@ -251,8 +243,8 @@ pub mod delegated_access_test {
                 holder: GvmComponentId,
                 amount: AmountInSubunits,
             ) -> Result<()> {
-                let ft_client = FungibleTokenClient::new(holder);
-                ft_client.holder.local.burn(amount)?;
+                let holder_ref: ft_gen_token::Holder = holder.try_into()?;
+                holder_ref.local.burn(amount)?;
                 Ok(())
             }
         }

@@ -17,20 +17,14 @@
 //! ```
 mod api;
 mod client;
-pub mod conversions;
 pub mod errors;
 #[cfg(feature = "openrpc")]
 pub mod openrpc;
 pub mod types;
-pub mod validations;
-
-#[cfg(test)]
-mod validations_tests;
 
 pub use api::{ValidatorRpcApiClient, ValidatorRpcApiServer};
 pub use client::{ClientConfig, new_http_client, new_ws_client};
-pub use errors::{Base64ValidationError, GenJsonRpcError, HexValidationError};
+pub use errors::{Base64ValidationError, GenJsonRpcError};
 pub use types::*;
-pub use validations::{validate_base64, validate_hex_id_str};
 
 pub use jsonrpsee::http_client::HttpClient;

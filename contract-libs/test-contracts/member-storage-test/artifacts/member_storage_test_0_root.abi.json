@@ -82,13 +82,37 @@
       "is_async": false
     },
     {
+      "name": "read_oversized_value",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
       "name": "spawn_callback",
       "access_modifier": "private",
       "params": [
         {
           "name": "result",
           "type": {
-            "named": "CallbackResult<u32>"
+            "imported": {
+              "path": "genie::CallbackResult",
+              "layout": {
+                "tuple": []
+              },
+              "type_args": [
+                {
+                  "primitive": "u32"
+                }
+              ]
+            }
           }
         },
         {
@@ -120,6 +144,13 @@
           }
         }
       ],
+      "is_async": false
+    },
+    {
+      "name": "store_oversized_value",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [],
       "is_async": false
     },
     {

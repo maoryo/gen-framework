@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use borsh::BorshSerialize;
 
 use crate::errors::Result;
-use gen_rpc_client::types::{ActivationId as RpcActivationId, ActivationInfo};
+use gen_rpc_client::types::{ActivationId, ActivationInfo};
 use vm_primitives::UserOperationMetadata;
-use vm_primitives::{ActivationId, gvm::GvmComponentId};
+use vm_primitives::gvm::GvmComponentId;
 
 /// Contract transport abstraction layered over `/call` and `/view` endpoints.
 #[async_trait(?Send)]
@@ -81,6 +81,6 @@ pub trait Transport: Clone {
     /// Returns an [`SdkError`] if the fetch fails due to transport, server, or decoding errors.
     async fn get_activation_info(
         &self,
-        activation_id: RpcActivationId,
+        activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>>;
 }

@@ -25,6 +25,7 @@ mod signer;
 mod storage;
 mod transaction_id;
 mod u256;
+mod u32_le;
 mod unique_execution_id;
 mod vm_id;
 
@@ -58,13 +59,14 @@ pub type UserOperationMetadata = OperationMetadata<NoGranter>;
 
 pub use activation_id::{
     ACTIVATION_ID_BYTES_LENGTH, ACTIVATION_ID_ENTITY_ID_STARTS_BYTES_INDEX, ActivationId,
+    ActivationIdParseError,
 };
 pub use address::{Bech32AddressError, decode_bech32m, encode_bech32m};
 pub use block_index::{BlockIndex, BlockIndexOverflow, INVALID_BLOCK_INDEX};
 pub use component::{
-    COMPONENT_ID_BYTES_LEN, ComponentId, ComponentIdBytesError, ComponentIndexOverflow,
-    EMPTY_COMPONENT_INDEX, ENTITY_ROOT_COMPONENT_ID, EmptyComponentIndex, EntityComponentId,
-    InvalidEmptyComponentIndex, VmComponentIndex,
+    COMPONENT_ID_BYTES_LEN, ComponentId, ComponentIdBytesError, ComponentIdParseError,
+    ComponentIndexOverflow, EMPTY_COMPONENT_INDEX, ENTITY_ROOT_COMPONENT_ID, EmptyComponentIndex,
+    EntityComponentId, InvalidEmptyComponentIndex, VmComponentIndex,
 };
 pub use entity_id::EntityId;
 pub use entity_nonce::{EntityNonce, EntityNonceOverflow};
@@ -81,9 +83,10 @@ pub use operation_metadata::{
     InvalidMetadataError, OperationMetadata, OperationMetadataFullOptionExt,
 };
 pub use shard_id::{EncodedOptionShardId, ShardCountError, ShardId, ShardIdError};
-pub use signer::{EntityIdSigner, Signer};
+pub use signer::{EddsaSignature, EntityIdSigner, Signer};
 pub use storage::{StorageKeyType, string_to_storage_key};
 pub use transaction_id::TransactionId;
+pub use u32_le::U32Le;
 pub use u256::U256;
 pub use unique_execution_id::UniqueExecutionId;
 pub use vm_id::{VmId, VmIdConversionError};

@@ -16,7 +16,7 @@ use crate::{
     transport::Transport,
 };
 #[cfg(test)]
-use gen_rpc_client::types::{ActivationId as RpcActivationId, ActivationInfo};
+use gen_rpc_client::types::ActivationInfo;
 
 #[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +123,7 @@ impl Transport for MockTransport {
 
     async fn get_activation_info(
         &self,
-        _activation_id: RpcActivationId,
+        _activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>> {
         Self::pop_response(&self.activation_info_responses, "activation info")
     }

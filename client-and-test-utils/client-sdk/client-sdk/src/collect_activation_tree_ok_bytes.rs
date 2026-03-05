@@ -30,27 +30,25 @@ pub(super) async fn collect_all_activations<T: Transport>(
     receipt: ActivationReceipt<T>,
 ) -> Result<Vec<ActivationInfo>> {
     let client = receipt.client().clone();
-    let mut pending = VecDeque::from([receipt.activation_id().clone()]);
+    let mut pending = VecDeque::from([*receipt.activation_id()]);
     let mut visited = HashSet::new();
     let mut all_activations = Vec::new();
 
     while let Some(current) = pending.pop_front() {
-        if !visited.insert(current.clone()) {
+        if !visited.insert(current) {
             return Err(SdkError::TracePolling(
                 TracePollingError::ActivationCycleDetected {
-                    activation_id: current.0,
+                    activation_id: current.to_string(),
                 },
             ));
         }
 
         let info = client.receipt(current).wait_for_info().await?;
 
-        // Collect ALL activations
         all_activations.push(info.clone());
 
-        // Continue traversing to children
         for continuation in &info.continuations {
-            pending.push_back(continuation.clone());
+            pending.push_back(*continuation);
         }
     }
 
@@ -61,7 +59,7 @@ pub(super) async fn collect_all_activations<T: Transport>(
 mod tests {
     use super::*;
     use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-    use gen_rpc_client::types::{ConsumedGas, EntityId, Event};
+    use gen_rpc_client::types::{ActivationId, ConsumedGas, Event};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -72,17 +70,21 @@ mod tests {
     };
     use gen_rpc_client::types::BlockIndex;
 
-    fn activation_info(continuations: Vec<String>, events: Vec<Event>) -> ActivationInfo {
+    fn test_activation_id(seed: u8) -> ActivationId {
+        ActivationId::new(
+            vm_primitives::H256::from_bytes([seed; 32]),
+            vm_primitives::EntityId::from_bytes([seed.wrapping_add(1); 32]),
+        )
+    }
+
+    fn activation_info(continuations: Vec<ActivationId>, events: Vec<Event>) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
-            continuations: continuations
-                .into_iter()
-                .map(crate::RpcActivationId)
-                .collect(),
+            continuations,
             start_block: BlockIndex::from(0u64),
             end_block: BlockIndex::from(0u64),
             status: "success".to_string(),
@@ -100,16 +102,16 @@ mod tests {
             .wait_strategy(Arc::new(NoWaitStrategy))
             .poll_config(PollConfig::new(Duration::from_millis(0), 1))
             .build();
-        let receipt = client.receipt(crate::RpcActivationId("root".to_string()));
+        let receipt = client.receipt(test_activation_id(0));
 
         // Tree: root -> a, b; a -> c
         // Expected BFS order: root, a, b, c
         transport.push_activation_info_response(Ok(Some(activation_info(
-            vec!["a".to_string(), "b".to_string()],
+            vec![test_activation_id(1), test_activation_id(2)],
             vec![activation_result_event_ok_bytes(vec![1])],
         ))));
         transport.push_activation_info_response(Ok(Some(activation_info(
-            vec!["c".to_string()],
+            vec![test_activation_id(3)],
             vec![activation_result_event_ok_bytes(vec![2])],
         ))));
         transport.push_activation_info_response(Ok(Some(activation_info(
@@ -145,15 +147,15 @@ mod tests {
             .wait_strategy(Arc::new(NoWaitStrategy))
             .poll_config(PollConfig::new(Duration::from_millis(0), 1))
             .build();
-        let receipt = client.receipt(crate::RpcActivationId("root".to_string()));
+        let receipt = client.receipt(test_activation_id(0));
 
         // root -> a -> root (cycle)
         transport.push_activation_info_response(Ok(Some(activation_info(
-            vec!["a".to_string()],
+            vec![test_activation_id(1)],
             Vec::new(),
         ))));
         transport.push_activation_info_response(Ok(Some(activation_info(
-            vec!["root".to_string()],
+            vec![test_activation_id(0)],
             Vec::new(),
         ))));
 

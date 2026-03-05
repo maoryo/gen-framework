@@ -1,6 +1,9 @@
 extern crate alloc;
 
-use alloc::string::{String, ToString};
+use alloc::{
+    boxed::Box,
+    string::{String, ToString},
+};
 use borsh::{BorshDeserialize, BorshSerialize};
 use ecalls::types::ExecutionError;
 use gen_contract_metadata_macros::DescribeAbi;
@@ -75,8 +78,8 @@ pub enum SelfRefError {
     /// The component belongs to a different contract instance.
     #[error("Contract mismatch: expected contract {expected:?}, got {actual:?}")]
     ContractMismatch {
-        expected: GvmContract,
-        actual: GvmContract,
+        expected: Box<GvmContract>,
+        actual: Box<GvmContract>,
     },
     /// The component type index does not match the expected value.
     #[error("Component type mismatch: expected index {expected}, got {actual}")]
@@ -98,14 +101,14 @@ pub enum ContractRefError {
     /// The component's contract address does not match the expected instance.
     #[error("Instance mismatch: expected contract {expected:?}, got {actual:?}")]
     InstanceMismatch {
-        expected: GvmContract,
-        actual: GvmContract,
+        expected: Box<GvmContract>,
+        actual: Box<GvmContract>,
     },
     /// The component's code ID does not match the expected implementation.
     #[error("Implementation mismatch: expected code {expected:?}, got {actual:?}")]
     ImplementationMismatch {
-        expected: GvmContractCodeId,
-        actual: GvmContractCodeId,
+        expected: Box<GvmContractCodeId>,
+        actual: Box<GvmContractCodeId>,
     },
     /// The component type index does not match the expected value.
     #[error("Component type mismatch: expected index {expected}, got {actual}")]

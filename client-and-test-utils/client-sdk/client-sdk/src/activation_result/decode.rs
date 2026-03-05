@@ -109,14 +109,14 @@ mod tests {
     use chrono::Utc;
     use gen_errors::gvm_error::GvmErrorDetails;
     use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-    use gen_rpc_client::types::{Base64Bytes, BlockIndex, ConsumedGas, EntityId};
+    use gen_rpc_client::types::{Base64Bytes, BlockIndex, ConsumedGas};
     use vm_primitives::UniqueExecutionId;
 
     fn activation_info_with_event(event: Event) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations: Vec::new(),
@@ -139,7 +139,7 @@ mod tests {
                 .as_ref()
                 .to_string(),
             operation_index: 0,
-            payload: Base64Bytes(Bytes::from(payload_bytes)),
+            payload: Base64Bytes::new(Bytes::from(payload_bytes)),
         }
     }
 

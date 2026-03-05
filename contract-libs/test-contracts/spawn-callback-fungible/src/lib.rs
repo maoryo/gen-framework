@@ -9,6 +9,7 @@ pub mod spawn_callback_fungible {
     pub mod root {
         use alloc::format;
         use alloc::string::{String, ToString};
+        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
         use fungible_token::{FungibleTokenClient, FungibleTokenError};
         use genie::prelude::{Component, Debug, Storage};
         use genie::{
@@ -61,33 +62,39 @@ pub mod spawn_callback_fungible {
                     .install(*ft_root.header().contract())
                     .await?;
 
-                let holder_id = install_result.installed_component;
+                let holder: ft_gen_token::Holder = install_result.installed_component.try_into()?;
 
-                Storage::save_by_key(StorageKey::from(HOLDER_KEY), holder_id)?;
-                Debug::log(format!("Holder installed and saved: {holder_id:?}"));
+                Storage::save_by_key(StorageKey::from(HOLDER_KEY), holder)?;
+                Debug::log(format!(
+                    "Holder installed and saved: {:?}",
+                    holder.component_id()
+                ));
 
                 Ok(())
             }
 
             #[view]
             pub fn get_holder_id() -> Result<GvmComponentId> {
-                Storage::load_by_key(StorageKey::from(HOLDER_KEY))
+                let holder: ft_gen_token::Holder =
+                    Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
+                Ok(*holder.component_id())
             }
 
             /// Spawn a fungible token transfer that is expected to fail with InsufficientFunds.
             #[owner]
             pub async fn test_transfer_insufficient_funds(amount: AmountInSubunits) -> Result<()> {
-                let holder_id: GvmComponentId = Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
+                let holder: ft_gen_token::Holder =
+                    Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
 
-                let client = FungibleTokenClient::new(holder_id);
-                let future = client.holder.remote.transfer(amount, holder_id, true);
+                let future = holder.remote.transfer(amount, holder, true);
 
                 let my_client = super::SpawnCallbackFungibleClient::new(
                     Component::current_operation_context().to,
                 );
 
                 Debug::log(format!(
-                    "Spawning transfer of {amount} from holder {holder_id:?}",
+                    "Spawning transfer of {amount} from holder {:?}",
+                    holder.component_id()
                 ));
                 future
                     .spawn()
@@ -100,10 +107,10 @@ pub mod spawn_callback_fungible {
             /// This is used to test that this ability is not blocked.
             #[owner]
             pub fn test_spawn_from_sync(amount: AmountInSubunits) -> Result<()> {
-                let holder_id: GvmComponentId = Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
+                let holder: ft_gen_token::Holder =
+                    Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
 
-                let client = FungibleTokenClient::new(holder_id);
-                let future = client.holder.remote.transfer(amount, holder_id, true);
+                let future = holder.remote.transfer(amount, holder, true);
                 future.spawn();
                 Ok(())
             }
@@ -113,7 +120,7 @@ pub mod spawn_callback_fungible {
             pub fn on_ft_success_callback(
                 _result: (),
                 _amount: AmountInSubunits,
-                _recipient: GvmComponentId,
+                _recipient: ft_gen_token::Holder,
                 _wait_for_confirmation: bool,
             ) -> Result<()> {
                 Debug::log("FT transfer succeeded (unexpected in insufficient funds test)");
@@ -130,7 +137,7 @@ pub mod spawn_callback_fungible {
             pub fn on_ft_error_callback(
                 err: GvmError,
                 _amount: AmountInSubunits,
-                _recipient: GvmComponentId,
+                _recipient: ft_gen_token::Holder,
                 _wait_for_confirmation: bool,
             ) -> Result<()> {
                 Debug::log(format!("FT transfer failed with error: {err:?}"));

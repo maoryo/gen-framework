@@ -3,6 +3,7 @@
 use gen_rpc_client::{BlockIndex, ValidatorRpcApiClient as _};
 use gen_test_tools::ValidatorMode;
 use gen_test_tools::create_test_context;
+use rpc_types::GetBlockRequest;
 
 /// Sanity test that verifies basic RPC connectivity.
 ///
@@ -19,7 +20,7 @@ async fn rpc_sanity_test() {
 
     let _block_0 = ctx
         .http_client()
-        .get_block(BlockIndex::from(0u64))
+        .get_block(GetBlockRequest::new(BlockIndex::from(0u64)))
         .await
         .expect("should be able to get block 0");
 
@@ -28,8 +29,5 @@ async fn rpc_sanity_test() {
         .await
         .expect("should be able to bootstrap a new entity");
 
-    eprintln!(
-        "✓ Entity {entity_id} bootstrapped with activation {}",
-        activation_id.0
-    );
+    eprintln!("✓ Entity {entity_id} bootstrapped with activation {activation_id}");
 }

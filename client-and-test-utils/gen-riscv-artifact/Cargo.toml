@@ -12,11 +12,20 @@ version = "0.1.0"
 [lints]
 workspace = true
 
+[features]
+default = []
+test-utils = []
+
 [dependencies]
 borsh = { workspace = true }
+bytes = { workspace = true }
 digest = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 gen-digest = { workspace = true }
 gen-macro-runtime = { workspace = true }
+gen-serialization = { workspace = true }
 object = { workspace = true }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
+zerocopy = { workspace = true }
+zerocopy-derive = { workspace = true }

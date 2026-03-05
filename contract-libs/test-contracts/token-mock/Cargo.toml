@@ -36,7 +36,7 @@ workspace = true
 
 [package.metadata.genie]
 # Implementation code_id: entity_0 (656e746974795f30 padded to 32 bytes) with push_index = 1.
-# This enables provider-side component_refs generation with code_id validation.
+# This enables provider-side contract ref generation with code_id validation.
 implementation = { code_id = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
 
 # Named instances - known deployments of this contract.

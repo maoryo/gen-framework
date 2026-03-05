@@ -405,7 +405,7 @@ mod tests {
                 .execution_id(exec_id)
                 .endpoint_name("route_endpoint".to_owned())
                 .original_callee(callee)
-                .routed_to_component_index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+                .routed_to_component_index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
                 .build(),
         ))
     }

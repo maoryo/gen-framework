@@ -4,10 +4,9 @@ use ecalls::types::{
     ENTITY_MANAGER_DEPLOY_FUNC, ENTITY_MANAGER_INSTALL_FUNC, ENTITY_MANAGER_PUSH_FUNC,
 };
 use gen_riscv_artifact::RiscvCodeArtifact;
-use gen_rpc_client::conversions as rpc_conversions;
 use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-use gen_rpc_client::types::{ActivationId as RpcActivationId, BlockIndex, ConsumedGas};
-use gen_rpc_client::types::{ActivationInfo, EntityId as RpcEntityId, Event};
+use gen_rpc_client::types::{ActivationId, BlockIndex, ConsumedGas};
+use gen_rpc_client::types::{ActivationInfo, Event};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,11 +22,12 @@ use vm_primitives::gvm::{
     ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentIndex,
     GvmContract, GvmContractCodeId, GvmPushIndex,
 };
-use vm_primitives::{ActivationId, EntityId as VmEntityId, H256, VmComponentIndex};
+use vm_primitives::{EntityId as VmEntityId, H256, VmComponentIndex};
 
 fn artifact(name: &str, bytes: &[u8]) -> RiscvCodeArtifact {
     // Let `RiscvCodeArtifact::from_bytes`'s signature infer the entry point map type.
     RiscvCodeArtifact::from_bytes(name.to_string(), bytes.to_vec(), HashMap::new())
+        .expect("test artifact construction should succeed")
 }
 
 fn assert_single_call(calls: Vec<RecordedCall>, expected: RecordedCall) {
@@ -40,11 +40,11 @@ fn assert_single_call(calls: Vec<RecordedCall>, expected: RecordedCall) {
     assert_eq!(calls[0], expected, "recorded call mismatch");
 }
 
-fn activation_info(continuations: Vec<RpcActivationId>, events: Vec<Event>) -> ActivationInfo {
+fn activation_info(continuations: Vec<ActivationId>, events: Vec<Event>) -> ActivationInfo {
+    let zero = vm_primitives::EntityId::from_bytes([0; 32]);
     ActivationInfo {
-        from: RpcEntityId("0x".to_string()),
-        to: RpcEntityId("0x".to_string()),
-        gas_payer: RpcEntityId("0x".to_string()),
+        from: zero,
+        to: zero,
         gas_used: ConsumedGas::default(),
         parent_activation: None,
         continuations,
@@ -59,7 +59,7 @@ fn activation_info(continuations: Vec<RpcActivationId>, events: Vec<Event>) -> A
 
 fn activation_info_with_status(
     status: &str,
-    continuations: Vec<RpcActivationId>,
+    continuations: Vec<ActivationId>,
     events: Vec<Event>,
 ) -> ActivationInfo {
     ActivationInfo {
@@ -84,10 +84,7 @@ async fn push_sends_entity_manager_push_with_expected_bytes() {
         .build();
     let em = EntityManagerClient::new_with_client(test_component_id(), client);
     let receipt = em.push(artifacts).await.expect("push");
-    assert_eq!(
-        receipt.activation_id(),
-        &rpc_conversions::activation_id_to_rpc(expected_activation_id)
-    );
+    assert_eq!(receipt.activation_id(), &expected_activation_id);
 
     assert_single_call(
         transport.drain_calls(),
@@ -111,7 +108,7 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         GvmContractCodeId::new(VmEntityId::from_bytes([1; 32]), GvmPushIndex::new(7));
     let owner = None::<DefaultGvmOrigin>;
     let deploy_input = vec![9u8, 8, 7];
-    let requested_version = ContractVersion::Latest;
+    let requested_version = ContractVersion::LATEST;
     let expected_args = to_vec(&(
         contract_code_id,
         owner,
@@ -130,14 +127,11 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
             contract_code_id,
             None,
             deploy_input,
-            ContractVersion::Latest,
+            ContractVersion::LATEST,
         )
         .await
         .expect("deploy");
-    assert_eq!(
-        receipt.activation_id(),
-        &rpc_conversions::activation_id_to_rpc(expected_activation_id)
-    );
+    assert_eq!(receipt.activation_id(), &expected_activation_id);
 
     assert_single_call(
         transport.drain_calls(),
@@ -157,10 +151,7 @@ async fn install_sends_entity_manager_install_with_expected_bytes() {
         ActivationId::new(H256::from_bytes([13; 32]), VmEntityId::from_bytes([14; 32]));
     transport.push_call_response(Ok(expected_activation_id));
 
-    let gvm_root = GvmContract::new(
-        VmEntityId::from_bytes([2; 32]),
-        GvmComponentIndex::Unspecified,
-    );
+    let gvm_root = GvmContract::new(VmEntityId::from_bytes([2; 32]), GvmComponentIndex::ACCOUNT);
     let component_type_index = ComponentTypeIndex::new(3);
     let owner = None::<DefaultGvmOrigin>;
     let extra_install_params = vec![1u8, 2, 3, 4];
@@ -181,10 +172,7 @@ async fn install_sends_entity_manager_install_with_expected_bytes() {
         .install(gvm_root, component_type_index, None, extra_install_params)
         .await
         .expect("install");
-    assert_eq!(
-        receipt.activation_id(),
-        &rpc_conversions::activation_id_to_rpc(expected_activation_id)
-    );
+    assert_eq!(receipt.activation_id(), &expected_activation_id);
 
     assert_single_call(
         transport.drain_calls(),
@@ -259,10 +247,7 @@ async fn push_receipt_wait_for_outcome_errors_when_continuations_present() {
     let event = activation_result_event_ok_bytes(ok_bytes);
 
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![
-            RpcActivationId("a".to_string()),
-            RpcActivationId("b".to_string()),
-        ],
+        vec![expected_activation_id(10), expected_activation_id(11)],
         Vec::new(),
     ))));
     transport
@@ -330,24 +315,24 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
             contract_code_id,
             None::<DefaultGvmOrigin>,
             vec![9, 8, 7],
-            ContractVersion::Latest,
+            ContractVersion::LATEST,
         )
         .await
         .expect("deploy");
 
     // follow_linear_chain consumes one activation-info fetch per step; receipt.wait_for_outcome() will fetch the final step again.
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("a".to_string())],
+        vec![expected_activation_id(20)],
         Vec::new(),
     ))));
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("b".to_string())],
+        vec![expected_activation_id(21)],
         Vec::new(),
     ))));
 
     let expected_owner = DefaultGvmOrigin::from(VmEntityId::from_bytes([9; 32]));
     let expected = NewComponent {
-        new_component_index: GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+        new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(7)),
         owner: expected_owner,
         install_result: vec![1, 2, 3],
         component_code_id: GvmComponentCodeId::new(
@@ -386,7 +371,7 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
     let em = EntityManagerClient::new_with_client(test_component_id(), client);
     let gvm_root = GvmContract::new(
         VmEntityId::from_bytes([1; 32]),
-        GvmComponentIndex::Specified(VmComponentIndex::new(2)),
+        GvmComponentIndex::specified(VmComponentIndex::new(2)),
     );
     let receipt = em
         .install(
@@ -399,25 +384,25 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
         .expect("install");
 
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("1".to_string())],
+        vec![expected_activation_id(30)],
         Vec::new(),
     ))));
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("2".to_string())],
+        vec![expected_activation_id(31)],
         Vec::new(),
     ))));
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("3".to_string())],
+        vec![expected_activation_id(32)],
         Vec::new(),
     ))));
     transport.push_activation_info_response(Ok(Some(activation_info(
-        vec![RpcActivationId("4".to_string())],
+        vec![expected_activation_id(33)],
         Vec::new(),
     ))));
 
     let expected_owner = DefaultGvmOrigin::from(VmEntityId::from_bytes([7; 32]));
     let expected = NewComponent {
-        new_component_index: GvmComponentIndex::Specified(VmComponentIndex::new(99)),
+        new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(99)),
         owner: expected_owner,
         install_result: vec![4, 5, 6],
         component_code_id: GvmComponentCodeId::new(

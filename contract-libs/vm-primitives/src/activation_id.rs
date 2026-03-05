@@ -1,18 +1,31 @@
+#[cfg(not(feature = "std"))]
+use alloc::format;
+#[cfg(not(feature = "std"))]
+use alloc::string::{String, ToString};
 use borsh::{BorshDeserialize, BorshSerialize};
 use core::fmt;
+use core::str::FromStr;
 use digest::Digest;
 use gen_digest::HashDigest;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::{EntityId, H256};
 
 pub const ACTIVATION_ID_BYTES_LENGTH: usize = 64;
 pub const ACTIVATION_ID_ENTITY_ID_STARTS_BYTES_INDEX: usize = 32;
 
+#[cfg(feature = "std")]
+gen_serialization::impl_hex_json_schema!(ActivationId, ACTIVATION_ID_BYTES_LENGTH);
+
 /// A unique identifier for an activation within the Gen blockchain system.
 ///
 /// An activation ID uniquely identifies an activation across the entire network.
 /// It is derived from a 256-bit hash and provides cryptographic uniqueness
 /// guarantees for activation tracking and referencing.
+///
+/// Serialized over JSON as a `0x`-prefixed hex string of 128 hex characters
+/// (64 bytes = 32-byte hash + 32-byte entity ID).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize, Ord, PartialOrd,
 )]
@@ -85,9 +98,63 @@ impl ActivationId {
     }
 }
 
+/// Error returned when parsing an `ActivationId` from a string fails.
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+pub enum ActivationIdParseError {
+    #[error("ActivationId must start with 0x prefix")]
+    MissingPrefix,
+    #[error("invalid hex in ActivationId: {0}")]
+    InvalidHex(String),
+    #[error("ActivationId expected {expected} bytes, got {actual}")]
+    InvalidLength { expected: usize, actual: usize },
+}
+
 impl fmt::Display for ActivationId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "0x{}", hex::encode(self.to_array()))
+    }
+}
+
+impl FromStr for ActivationId {
+    type Err = ActivationIdParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let hex_str = s
+            .strip_prefix("0x")
+            .ok_or(ActivationIdParseError::MissingPrefix)?;
+        let expected_hex_len = ACTIVATION_ID_BYTES_LENGTH.saturating_mul(2);
+        if hex_str.len() != expected_hex_len {
+            return Err(ActivationIdParseError::InvalidLength {
+                expected: ACTIVATION_ID_BYTES_LENGTH,
+                actual: hex_str.len() / 2,
+            });
+        }
+        let bytes =
+            hex::decode(hex_str).map_err(|e| ActivationIdParseError::InvalidHex(format!("{e}")))?;
+        if bytes.len() != ACTIVATION_ID_BYTES_LENGTH {
+            return Err(ActivationIdParseError::InvalidLength {
+                expected: ACTIVATION_ID_BYTES_LENGTH,
+                actual: bytes.len(),
+            });
+        }
+        let hash = H256::from_slice(&bytes[..ACTIVATION_ID_ENTITY_ID_STARTS_BYTES_INDEX]);
+        let entity_id = EntityId::from_slice(
+            &bytes[ACTIVATION_ID_ENTITY_ID_STARTS_BYTES_INDEX..ACTIVATION_ID_BYTES_LENGTH],
+        );
+        Ok(Self { hash, entity_id })
+    }
+}
+
+impl Serialize for ActivationId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for ActivationId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = <String as Deserialize>::deserialize(deserializer)?;
+        s.parse().map_err(serde::de::Error::custom)
     }
 }
 

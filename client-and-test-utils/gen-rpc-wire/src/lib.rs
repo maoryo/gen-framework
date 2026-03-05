@@ -7,9 +7,13 @@
 use bon::Builder;
 use borsh::{BorshDeserialize, BorshSerialize};
 use ecalls::types::ComponentCall;
-use vm_primitives::{BlockIndex, EntityId, EntityNonce};
+use vm_primitives::{BlockIndex, EddsaSignature, EntityId, EntityIdSigner};
 
-/// Payload for `send_activation`: component call plus sender, nonce, and max block.
+pub const EXTERNAL_ACTIVATION_VERSION: u8 = 1;
+pub const EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS: u32 = 1;
+pub const EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION: u8 = 1;
+
+/// Payload for `send_activation`: canonical external activation payload fields.
 ///
 /// Borsh layout is the wire format for the RPC; the server deserializes this
 /// and converts to a backend activation.
@@ -17,12 +21,20 @@ use vm_primitives::{BlockIndex, EntityId, EntityNonce};
 pub struct ExternalActivation {
     /// The component call (target, call_data, optional metadata).
     pub component_call: ComponentCall,
-    /// Entity ID of the sender (used as gas payer and signer).
-    pub sender_entity_id: EntityId,
-    /// Sender's nonce for this activation.
-    pub nonce: EntityNonce,
+    /// Optional activation target. If absent, signer is used as target.
+    pub to: Option<EntityId>,
+    /// Entity ID of the signer.
+    pub signer: EntityIdSigner,
+    /// Signature over the canonical external activation payload.
+    pub signature: EddsaSignature,
+    /// Activation format version.
+    pub version: u8,
+    /// Network chain id.
+    pub chain_id: u32,
     /// Maximum block index at which this activation is valid.
-    pub max_block: BlockIndex,
+    pub valid_until_block: BlockIndex,
+    /// Payload list encoding version for canonical hashing.
+    pub payload_encoding_version: u8,
 }
 
 /// Payload for `view`: component call plus sender (gas payer).

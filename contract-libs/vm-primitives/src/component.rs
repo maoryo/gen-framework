@@ -1,9 +1,16 @@
+#[cfg(not(feature = "std"))]
+use alloc::format;
+#[cfg(not(feature = "std"))]
+use alloc::string::String;
 use borsh::{BorshDeserialize, BorshSerialize};
 use core::fmt;
+use core::str::FromStr;
 use digest::Digest;
 use gen_contract_metadata_macros::DescribeAbi;
 use gen_digest::HashDigest;
 use gen_serialization::GenSafeSerialize;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use crate::{EntityId, VmId};
@@ -83,6 +90,9 @@ impl HashDigest for VmComponentIndex {
 impl GenSafeSerialize for VmComponentIndex {}
 
 /// A component identifier scoped to an entity.
+///
+/// Serialized over JSON as a `0x`-prefixed hex string of the 37-byte
+/// `to_serialized_bytes()` layout (entity ID + component index + VM ID byte).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ComponentId {
@@ -94,29 +104,13 @@ pub struct ComponentId {
 pub const COMPONENT_ID_BYTES_LEN: usize = 37;
 
 /// Errors that can occur while converting serialized component identifier bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum ComponentIdBytesError {
-    /// The byte slice length does not match the expected size.
+    #[error("ComponentId serialization must be {COMPONENT_ID_BYTES_LEN} bytes, got {actual}")]
     InvalidLength { actual: usize },
-    /// The VM id byte does not map to a valid `VmId`.
+    #[error("invalid VmId byte {value:#x} at offset {offset}")]
     InvalidVmId { value: u8, offset: usize },
 }
-
-impl fmt::Display for ComponentIdBytesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidLength { actual } => write!(
-                f,
-                "ComponentId serialization must be {COMPONENT_ID_BYTES_LEN} bytes, got {actual}"
-            ),
-            Self::InvalidVmId { value, offset } => {
-                write!(f, "invalid VmId byte {value:#x} at offset {offset}")
-            }
-        }
-    }
-}
-
-impl core::error::Error for ComponentIdBytesError {}
 
 impl ComponentId {
     /// Creates a new component identifier.
@@ -222,6 +216,54 @@ impl fmt::Display for ComponentId {
             "{}[{}/{}]",
             self.entity, self.internal.vm_id, self.internal.index
         )
+    }
+}
+
+#[cfg(feature = "std")]
+gen_serialization::impl_hex_json_schema!(ComponentId, COMPONENT_ID_BYTES_LEN);
+
+/// Error returned when parsing a `ComponentId` from a hex string fails.
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+pub enum ComponentIdParseError {
+    #[error("ComponentId must start with 0x prefix")]
+    MissingPrefix,
+    #[error("invalid hex in ComponentId: {0}")]
+    InvalidHex(String),
+    #[error(transparent)]
+    InvalidBytes(#[from] ComponentIdBytesError),
+}
+
+impl FromStr for ComponentId {
+    type Err = ComponentIdParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let hex_str = s
+            .strip_prefix("0x")
+            .ok_or(ComponentIdParseError::MissingPrefix)?;
+        let expected_hex_len = COMPONENT_ID_BYTES_LEN.saturating_mul(2);
+        if hex_str.len() != expected_hex_len {
+            return Err(ComponentIdBytesError::InvalidLength {
+                actual: hex_str.len() / 2,
+            }
+            .into());
+        }
+        let bytes =
+            hex::decode(hex_str).map_err(|e| ComponentIdParseError::InvalidHex(format!("{e}")))?;
+        Ok(Self::try_from_serialized_bytes(&bytes)?)
+    }
+}
+
+impl Serialize for ComponentId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let hex_str = format!("0x{}", hex::encode(self.to_serialized_bytes()));
+        serializer.serialize_str(&hex_str)
+    }
+}
+
+impl<'de> Deserialize<'de> for ComponentId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = <String as Deserialize>::deserialize(deserializer)?;
+        s.parse().map_err(serde::de::Error::custom)
     }
 }
 

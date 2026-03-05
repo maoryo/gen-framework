@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "ft-client-test",
+  "contract_name": "ft_client_test",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "ft_client_test_0_root.o",
+      "abi_path": "ft_client_test_0_root.abi.json"
+    }
+  ]
+}

@@ -231,54 +231,22 @@
                                           {
                                             "name": "version",
                                             "type": {
-                                              "enum": {
-                                                "variants": [
-                                                  {
-                                                    "name": "Latest",
-                                                    "docs": []
-                                                  },
-                                                  {
-                                                    "name": "Specific",
-                                                    "fields": {
-                                                      "tuple": [
-                                                        {
-                                                          "primitive": "u32"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "docs": []
-                                                  }
-                                                ]
-                                              }
+                                              "tuple": [
+                                                {
+                                                  "primitive": "u32"
+                                                }
+                                              ]
                                             },
                                             "docs": []
                                           },
                                           {
                                             "name": "index",
                                             "type": {
-                                              "enum": {
-                                                "variants": [
-                                                  {
-                                                    "name": "Unspecified",
-                                                    "docs": []
-                                                  },
-                                                  {
-                                                    "name": "Specified",
-                                                    "fields": {
-                                                      "tuple": [
-                                                        {
-                                                          "tuple": [
-                                                            {
-                                                              "primitive": "u32"
-                                                            }
-                                                          ]
-                                                        }
-                                                      ]
-                                                    },
-                                                    "docs": []
-                                                  }
-                                                ]
-                                              }
+                                              "tuple": [
+                                                {
+                                                  "primitive": "u32"
+                                                }
+                                              ]
                                             },
                                             "docs": []
                                           },
@@ -314,29 +282,11 @@
                                                   {
                                                     "name": "component_index",
                                                     "type": {
-                                                      "enum": {
-                                                        "variants": [
-                                                          {
-                                                            "name": "Unspecified",
-                                                            "docs": []
-                                                          },
-                                                          {
-                                                            "name": "Specified",
-                                                            "fields": {
-                                                              "tuple": [
-                                                                {
-                                                                  "tuple": [
-                                                                    {
-                                                                      "primitive": "u32"
-                                                                    }
-                                                                  ]
-                                                                }
-                                                              ]
-                                                            },
-                                                            "docs": []
-                                                          }
-                                                        ]
-                                                      }
+                                                      "tuple": [
+                                                        {
+                                                          "primitive": "u32"
+                                                        }
+                                                      ]
                                                     },
                                                     "docs": []
                                                   }
@@ -444,25 +394,11 @@
             "imported": {
               "path": "genie::ContractVersion",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Latest",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specific",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "primitive": "u32"
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }
@@ -522,29 +458,11 @@
                     {
                       "name": "component_index",
                       "type": {
-                        "enum": {
-                          "variants": [
-                            {
-                              "name": "Unspecified",
-                              "docs": []
-                            },
-                            {
-                              "name": "Specified",
-                              "fields": {
-                                "tuple": [
-                                  {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              },
-                              "docs": []
-                            }
-                          ]
-                        }
+                        "tuple": [
+                          {
+                            "primitive": "u32"
+                          }
+                        ]
                       },
                       "docs": []
                     }
@@ -649,54 +567,22 @@
                                           {
                                             "name": "version",
                                             "type": {
-                                              "enum": {
-                                                "variants": [
-                                                  {
-                                                    "name": "Latest",
-                                                    "docs": []
-                                                  },
-                                                  {
-                                                    "name": "Specific",
-                                                    "fields": {
-                                                      "tuple": [
-                                                        {
-                                                          "primitive": "u32"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "docs": []
-                                                  }
-                                                ]
-                                              }
+                                              "tuple": [
+                                                {
+                                                  "primitive": "u32"
+                                                }
+                                              ]
                                             },
                                             "docs": []
                                           },
                                           {
                                             "name": "index",
                                             "type": {
-                                              "enum": {
-                                                "variants": [
-                                                  {
-                                                    "name": "Unspecified",
-                                                    "docs": []
-                                                  },
-                                                  {
-                                                    "name": "Specified",
-                                                    "fields": {
-                                                      "tuple": [
-                                                        {
-                                                          "tuple": [
-                                                            {
-                                                              "primitive": "u32"
-                                                            }
-                                                          ]
-                                                        }
-                                                      ]
-                                                    },
-                                                    "docs": []
-                                                  }
-                                                ]
-                                              }
+                                              "tuple": [
+                                                {
+                                                  "primitive": "u32"
+                                                }
+                                              ]
                                             },
                                             "docs": []
                                           },
@@ -732,29 +618,11 @@
                                                   {
                                                     "name": "component_index",
                                                     "type": {
-                                                      "enum": {
-                                                        "variants": [
-                                                          {
-                                                            "name": "Unspecified",
-                                                            "docs": []
-                                                          },
-                                                          {
-                                                            "name": "Specified",
-                                                            "fields": {
-                                                              "tuple": [
-                                                                {
-                                                                  "tuple": [
-                                                                    {
-                                                                      "primitive": "u32"
-                                                                    }
-                                                                  ]
-                                                                }
-                                                              ]
-                                                            },
-                                                            "docs": []
-                                                          }
-                                                        ]
-                                                      }
+                                                      "tuple": [
+                                                        {
+                                                          "primitive": "u32"
+                                                        }
+                                                      ]
                                                     },
                                                     "docs": []
                                                   }
@@ -955,54 +823,22 @@
                                         {
                                           "name": "version",
                                           "type": {
-                                            "enum": {
-                                              "variants": [
-                                                {
-                                                  "name": "Latest",
-                                                  "docs": []
-                                                },
-                                                {
-                                                  "name": "Specific",
-                                                  "fields": {
-                                                    "tuple": [
-                                                      {
-                                                        "primitive": "u32"
-                                                      }
-                                                    ]
-                                                  },
-                                                  "docs": []
-                                                }
-                                              ]
-                                            }
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
                                           },
                                           "docs": []
                                         },
                                         {
                                           "name": "index",
                                           "type": {
-                                            "enum": {
-                                              "variants": [
-                                                {
-                                                  "name": "Unspecified",
-                                                  "docs": []
-                                                },
-                                                {
-                                                  "name": "Specified",
-                                                  "fields": {
-                                                    "tuple": [
-                                                      {
-                                                        "tuple": [
-                                                          {
-                                                            "primitive": "u32"
-                                                          }
-                                                        ]
-                                                      }
-                                                    ]
-                                                  },
-                                                  "docs": []
-                                                }
-                                              ]
-                                            }
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
                                           },
                                           "docs": []
                                         },
@@ -1038,29 +874,11 @@
                                                 {
                                                   "name": "component_index",
                                                   "type": {
-                                                    "enum": {
-                                                      "variants": [
-                                                        {
-                                                          "name": "Unspecified",
-                                                          "docs": []
-                                                        },
-                                                        {
-                                                          "name": "Specified",
-                                                          "fields": {
-                                                            "tuple": [
-                                                              {
-                                                                "tuple": [
-                                                                  {
-                                                                    "primitive": "u32"
-                                                                  }
-                                                                ]
-                                                              }
-                                                            ]
-                                                          },
-                                                          "docs": []
-                                                        }
-                                                      ]
-                                                    }
+                                                    "tuple": [
+                                                      {
+                                                        "primitive": "u32"
+                                                      }
+                                                    ]
                                                   },
                                                   "docs": []
                                                 }
@@ -1196,29 +1014,11 @@
             "imported": {
               "path": "genie::GvmComponentIndex",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Unspecified",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specified",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "primitive": "u32"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }
@@ -1278,29 +1078,11 @@
                     {
                       "name": "component_index",
                       "type": {
-                        "enum": {
-                          "variants": [
-                            {
-                              "name": "Unspecified",
-                              "docs": []
-                            },
-                            {
-                              "name": "Specified",
-                              "fields": {
-                                "tuple": [
-                                  {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              },
-                              "docs": []
-                            }
-                          ]
-                        }
+                        "tuple": [
+                          {
+                            "primitive": "u32"
+                          }
+                        ]
                       },
                       "docs": []
                     }
@@ -1316,29 +1098,11 @@
             "imported": {
               "path": "genie::GvmComponentIndex",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Unspecified",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specified",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "primitive": "u32"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }
@@ -1349,29 +1113,11 @@
             "imported": {
               "path": "genie::GvmComponentIndex",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Unspecified",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specified",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "primitive": "u32"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }
@@ -1419,29 +1165,11 @@
                     {
                       "name": "component_index",
                       "type": {
-                        "enum": {
-                          "variants": [
-                            {
-                              "name": "Unspecified",
-                              "docs": []
-                            },
-                            {
-                              "name": "Specified",
-                              "fields": {
-                                "tuple": [
-                                  {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              },
-                              "docs": []
-                            }
-                          ]
-                        }
+                        "tuple": [
+                          {
+                            "primitive": "u32"
+                          }
+                        ]
                       },
                       "docs": []
                     }
@@ -1457,29 +1185,11 @@
             "imported": {
               "path": "genie::GvmComponentIndex",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Unspecified",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specified",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "primitive": "u32"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }
@@ -1493,29 +1203,11 @@
               "imported": {
                 "path": "genie::GvmComponentIndex",
                 "layout": {
-                  "enum": {
-                    "variants": [
-                      {
-                        "name": "Unspecified",
-                        "docs": []
-                      },
-                      {
-                        "name": "Specified",
-                        "fields": {
-                          "tuple": [
-                            {
-                              "tuple": [
-                                {
-                                  "primitive": "u32"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        "docs": []
-                      }
-                    ]
-                  }
+                  "tuple": [
+                    {
+                      "primitive": "u32"
+                    }
+                  ]
                 }
               }
             }
@@ -1563,29 +1255,11 @@
                     {
                       "name": "component_index",
                       "type": {
-                        "enum": {
-                          "variants": [
-                            {
-                              "name": "Unspecified",
-                              "docs": []
-                            },
-                            {
-                              "name": "Specified",
-                              "fields": {
-                                "tuple": [
-                                  {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              },
-                              "docs": []
-                            }
-                          ]
-                        }
+                        "tuple": [
+                          {
+                            "primitive": "u32"
+                          }
+                        ]
                       },
                       "docs": []
                     }
@@ -1601,29 +1275,11 @@
             "imported": {
               "path": "genie::GvmComponentIndex",
               "layout": {
-                "enum": {
-                  "variants": [
-                    {
-                      "name": "Unspecified",
-                      "docs": []
-                    },
-                    {
-                      "name": "Specified",
-                      "fields": {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "primitive": "u32"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      "docs": []
-                    }
-                  ]
-                }
+                "tuple": [
+                  {
+                    "primitive": "u32"
+                  }
+                ]
               }
             }
           }

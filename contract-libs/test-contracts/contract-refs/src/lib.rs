@@ -9,12 +9,12 @@
 //!    contract has zero metadata and simply imports everything.
 //! 2. **Self-refs** - Type-safe references to components within the same contract instance
 //!
-//! ## Imported from provider (`token_mock::token_mock::component_refs`):
+//! ## Imported from provider (`token_mock::instance` / `token_mock::implementation`):
 //!
-//! - `Alpha`, `Beta` - Validated instance references
-//! - `Implementation` - Validated implementation reference (code_id)
-//! - `alpha::Root`, `alpha::Holder` - Alpha instance component types (via qualified path)
-//! - `implementation::Root`, `implementation::Holder` - Implementation component types (via qualified path)
+//! - `instance::Alpha`, `instance::Beta` - Validated instance references
+//! - `implementation::Implementation` - Validated implementation reference (code_id)
+//! - `instance::alpha::Root`, `instance::alpha::Holder` - Alpha instance component types
+//! - `implementation::Root`, `implementation::Holder` - Implementation component types
 //!
 //! ## Self-Reference Types
 //!

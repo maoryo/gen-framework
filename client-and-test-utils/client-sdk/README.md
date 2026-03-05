@@ -123,9 +123,8 @@ pub mod fungible_token {}
 State-changing calls return a `TraceReceipt`, which can be waited on to decode the typed result.
 Waiting yields a `TraceOutcome<R>` which contains both the decoded result and the activation info.
 
-Activation IDs have two representations:
-- `client_sdk::types::ActivationId`: the VM-native activation id type.
-- `client_sdk::RpcActivationId`: the RPC/json representation used by receipts and activation polling.
+Activation IDs use a single type throughout the SDK:
+- `client_sdk::ActivationId` (re-exported from `vm_primitives`): used for receipts, activation polling, and all RPC calls.
 
 ### Receipts: `ActivationReceipt` vs `TraceReceipt`
 

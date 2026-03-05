@@ -4,8 +4,8 @@ use std::fmt::Debug;
 use borsh::BorshDeserialize;
 use gen_rpc_client::types::ActivationInfo;
 
+use crate::ActivationId;
 use crate::ActivationReceipt;
-use crate::RpcActivationId;
 use crate::activation_result::find_activation_result_event;
 use crate::collect_activation_tree_ok_bytes::collect_all_activations;
 use crate::errors::{Result as SdkResult, SdkError, TracePollingError};
@@ -48,7 +48,7 @@ impl<T: Transport, R: BorshDeserialize> TraceReceipt<T, R> {
     }
 
     /// Returns the activation id for this receipt.
-    pub fn activation_id(&self) -> &RpcActivationId {
+    pub fn activation_id(&self) -> &ActivationId {
         self.activation_receipt.activation_id()
     }
 
@@ -129,9 +129,8 @@ impl<T: Transport, R: BorshDeserialize> TraceReceipt<T, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gen_rpc_client::conversions as rpc_conversions;
     use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-    use gen_rpc_client::types::{BlockIndex, ConsumedGas, EntityId, Event};
+    use gen_rpc_client::types::{BlockIndex, ConsumedGas, Event};
     use std::sync::Arc;
     use std::time::Duration;
     use vm_primitives::H256;
@@ -139,11 +138,18 @@ mod tests {
     use crate::test_utils::activation_result_event_ok_bytes;
     use crate::{ActivationInfoPollConfig as PollConfig, Client, MockTransport, NoWaitStrategy};
 
+    fn test_activation_id(seed: u8) -> ActivationId {
+        ActivationId::new(
+            H256::from_bytes([seed; 32]),
+            vm_primitives::EntityId::from_bytes([seed.wrapping_add(1); 32]),
+        )
+    }
+
     fn info_with(status: &str, events: Vec<Event>) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations: Vec::new(),
@@ -158,13 +164,13 @@ mod tests {
 
     fn info_with_continuations(
         status: &str,
-        continuations: Vec<RpcActivationId>,
+        continuations: Vec<ActivationId>,
         events: Vec<Event>,
     ) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations,
@@ -189,11 +195,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 1))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             H256::from_bytes([1; 32]),
             vm_primitives::EntityId::from_bytes([2; 32]),
         );
-        let receipt = client.trace_receipt::<u32>(rpc_conversions::activation_id_to_rpc(id));
+        let receipt = client.trace_receipt::<u32>(id);
 
         // Call 1: status is non-terminal -> with max_attempts=1 this times out.
         transport.push_activation_info_response(Ok(Some(info_with("running", Vec::new()))));
@@ -210,7 +216,7 @@ mod tests {
             .wait_strategy(Arc::new(NoWaitStrategy))
             .poll_config(PollConfig::new(Duration::from_millis(0), 2))
             .build();
-        let receipt_2 = client_2.trace_receipt::<u32>(rpc_conversions::activation_id_to_rpc(id));
+        let receipt_2 = client_2.trace_receipt::<u32>(id);
 
         transport.push_activation_info_response(Ok(Some(info_with("running", Vec::new()))));
         let ok_bytes = borsh::to_vec(&7u32).expect("borsh ok bytes");
@@ -235,11 +241,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 3))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             H256::from_bytes([3; 32]),
             vm_primitives::EntityId::from_bytes([4; 32]),
         );
-        let receipt = client.trace_receipt::<u32>(rpc_conversions::activation_id_to_rpc(id));
+        let receipt = client.trace_receipt::<u32>(id);
 
         let ok_bytes = borsh::to_vec(&7u32).expect("borsh ok bytes");
         let event = activation_result_event_ok_bytes(ok_bytes);
@@ -263,11 +269,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 3))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             H256::from_bytes([5; 32]),
             vm_primitives::EntityId::from_bytes([6; 32]),
         );
-        let receipt = client.trace_receipt::<u32>(rpc_conversions::activation_id_to_rpc(id));
+        let receipt = client.trace_receipt::<u32>(id);
 
         let ok_bytes = borsh::to_vec(&1u32).expect("borsh ok bytes");
         let event = activation_result_event_ok_bytes(ok_bytes);
@@ -290,16 +296,16 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 3))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             H256::from_bytes([7; 32]),
             vm_primitives::EntityId::from_bytes([8; 32]),
         );
-        let receipt = client.trace_receipt::<u32>(rpc_conversions::activation_id_to_rpc(id));
+        let receipt = client.trace_receipt::<u32>(id);
 
         // Root has a continuation, continuation has the result
         transport.push_activation_info_response(Ok(Some(info_with_continuations(
             "success",
-            vec![RpcActivationId("child".to_string())],
+            vec![test_activation_id(1)],
             Vec::new(), // root has no result event
         ))));
         let ok_bytes = borsh::to_vec(&42u32).expect("borsh ok bytes");
@@ -326,7 +332,7 @@ mod tests {
             .wait_strategy(Arc::new(NoWaitStrategy))
             .poll_config(PollConfig::new(Duration::from_millis(0), 1))
             .build();
-        let receipt = client.trace_receipt::<u32>(RpcActivationId("root".to_string()));
+        let receipt = client.trace_receipt::<u32>(test_activation_id(0));
 
         // Terminal activation info exists, but there's no activation-result event anywhere.
         transport.push_activation_info_response(Ok(Some(info_with("success", Vec::new()))));
@@ -346,15 +352,12 @@ mod tests {
             .wait_strategy(Arc::new(NoWaitStrategy))
             .poll_config(PollConfig::new(Duration::from_millis(0), 1))
             .build();
-        let receipt = client.trace_receipt::<u32>(RpcActivationId("root".to_string()));
+        let receipt = client.trace_receipt::<u32>(test_activation_id(0));
 
         // Root is terminal and has two continuations.
         transport.push_activation_info_response(Ok(Some(info_with_continuations(
             "success",
-            vec![
-                RpcActivationId("a".to_string()),
-                RpcActivationId("b".to_string()),
-            ],
+            vec![test_activation_id(1), test_activation_id(2)],
             Vec::new(),
         ))));
 

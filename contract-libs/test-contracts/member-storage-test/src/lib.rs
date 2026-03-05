@@ -233,6 +233,29 @@ pub mod member_storage_test {
                 })
             }
 
+            /// Stores a value larger than the ecall return buffer (64 KB + 1 bytes).
+            /// The write itself succeeds because storage_set args flow from user
+            /// to kernel and are not subject to the return-buffer limit.
+            #[owner]
+            pub fn store_oversized_value(&mut self) -> Result<()> {
+                let key = genie::ExecutionContext::str2key("oversized_test");
+                let large_value = alloc::vec![42u8; 1024 * 64 + 1];
+                genie::ExecutionContext::storage_set(&key, &large_value);
+                Ok(())
+            }
+
+            /// Attempts to read the oversized value back from storage via
+            /// `storage_get` ecall. Should fail because the borsh-serialized
+            /// return exceeds the 64 KB return buffer.
+            #[view]
+            pub fn read_oversized_value() -> Result<u32> {
+                let key = genie::ExecutionContext::str2key("oversized_test");
+                let data = genie::ExecutionContext::storage_get(&key).map_err(|e| {
+                    genie::GenieError::StorageError(alloc::format!("Storage read failed: {e:?}"))
+                })?;
+                Ok(data.map_or(0, |d| d.len() as u32))
+            }
+
             /// Called when a component requests installation.
             #[installation_request]
             pub async fn installation_request(

@@ -24,6 +24,46 @@ where
     fn identity(&self) -> &Self::Identity;
 }
 
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Hash,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct EddsaSignature {
+    bytes_lo: [u8; 32],
+    bytes_hi: [u8; 32],
+}
+
+impl EddsaSignature {
+    const TOTAL_BYTES_LEN: usize = 64;
+    const HALF_BYTES_LEN: usize = 32;
+
+    pub fn new(bytes: [u8; 64]) -> Self {
+        let mut bytes_lo = [0u8; Self::HALF_BYTES_LEN];
+        bytes_lo.copy_from_slice(&bytes[..Self::HALF_BYTES_LEN]);
+        let mut bytes_hi = [0u8; Self::HALF_BYTES_LEN];
+        bytes_hi.copy_from_slice(&bytes[Self::HALF_BYTES_LEN..Self::TOTAL_BYTES_LEN]);
+        Self { bytes_lo, bytes_hi }
+    }
+
+    pub fn to_bytes(&self) -> [u8; 64] {
+        let mut bytes = [0u8; Self::TOTAL_BYTES_LEN];
+        bytes[..Self::HALF_BYTES_LEN].copy_from_slice(&self.bytes_lo);
+        bytes[Self::HALF_BYTES_LEN..Self::TOTAL_BYTES_LEN].copy_from_slice(&self.bytes_hi);
+        bytes
+    }
+}
+
 /// A Signer implementation that wraps an EntityId
 #[derive(
     Clone,

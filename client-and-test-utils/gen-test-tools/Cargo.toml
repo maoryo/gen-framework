@@ -18,6 +18,7 @@ bytes = { workspace = true }
 client-sdk = { workspace = true, features = ["http"] }
 gen-digest = { workspace = true }
 gen-rpc-client = { workspace = true }
+rpc-types = { workspace = true }
 libc = { workspace = true }
 rstest = { workspace = true }
 sha2 = { workspace = true }

@@ -1,4 +1,4 @@
-use gen_rpc_client::types::{ActivationId as RpcActivationId, ActivationInfo};
+use gen_rpc_client::types::{ActivationId, ActivationInfo};
 
 use crate::activation_info_polling::poll_activation_info_until_terminal_with_config;
 use crate::client::Client;
@@ -11,7 +11,7 @@ use crate::transport::Transport;
 #[derive(Clone)]
 pub struct ActivationReceipt<T: Transport> {
     client: Client<T>,
-    activation_id: RpcActivationId,
+    activation_id: ActivationId,
 }
 
 impl<T: Transport> core::fmt::Debug for ActivationReceipt<T> {
@@ -27,7 +27,7 @@ impl<T: Transport> core::fmt::Debug for ActivationReceipt<T> {
 
 impl<T: Transport> ActivationReceipt<T> {
     /// Creates a new receipt.
-    pub fn new(client: Client<T>, activation_id: RpcActivationId) -> Self {
+    pub fn new(client: Client<T>, activation_id: ActivationId) -> Self {
         Self {
             client,
             activation_id,
@@ -35,7 +35,7 @@ impl<T: Transport> ActivationReceipt<T> {
     }
 
     /// Returns the activation id for this receipt.
-    pub fn activation_id(&self) -> &RpcActivationId {
+    pub fn activation_id(&self) -> &ActivationId {
         &self.activation_id
     }
 
@@ -55,7 +55,7 @@ impl<T: Transport> ActivationReceipt<T> {
     pub async fn wait_for_info(self) -> Result<ActivationInfo> {
         poll_activation_info_until_terminal_with_config(
             self.client.transport(),
-            self.activation_id.clone(),
+            self.activation_id,
             *self.client.poll_config(),
             self.client.wait_strategy().as_ref(),
         )
@@ -66,9 +66,8 @@ impl<T: Transport> ActivationReceipt<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gen_rpc_client::conversions;
     use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-    use gen_rpc_client::types::{BlockIndex, ConsumedGas, EntityId, Event};
+    use gen_rpc_client::types::{BlockIndex, ConsumedGas, Event};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -76,10 +75,10 @@ mod tests {
     use crate::{ActivationInfoPollConfig as PollConfig, MockTransport, NoWaitStrategy};
 
     fn info_with(status: &str, events: Vec<Event>) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations: Vec::new(),
@@ -102,11 +101,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 3))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             vm_primitives::H256::from_bytes([5; 32]),
             vm_primitives::EntityId::from_bytes([6; 32]),
         );
-        let receipt = client.receipt(conversions::activation_id_to_rpc(id));
+        let receipt = client.receipt(id);
 
         transport.push_activation_info_response(Ok(Some(info_with("success", Vec::new()))));
         let got = receipt.wait_for_info().await.expect("wait_for_info");
@@ -123,11 +122,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 2))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             vm_primitives::H256::from_bytes([7; 32]),
             vm_primitives::EntityId::from_bytes([8; 32]),
         );
-        let receipt = client.receipt(conversions::activation_id_to_rpc(id));
+        let receipt = client.receipt(id);
 
         // Exhaust polling attempts without reaching a terminal status.
         transport.push_activation_info_response(Ok(Some(info_with("running", Vec::new()))));
@@ -153,11 +152,11 @@ mod tests {
             .poll_config(PollConfig::new(Duration::from_millis(0), 3))
             .build();
 
-        let id = vm_primitives::ActivationId::new(
+        let id = ActivationId::new(
             vm_primitives::H256::from_bytes([9; 32]),
             vm_primitives::EntityId::from_bytes([10; 32]),
         );
-        let receipt = client.receipt(conversions::activation_id_to_rpc(id));
+        let receipt = client.receipt(id);
 
         transport.push_activation_info_response(Ok(Some(info_with("running", Vec::new()))));
         transport.push_activation_info_response(Ok(Some(info_with("running", Vec::new()))));

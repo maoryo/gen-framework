@@ -1118,11 +1118,12 @@ fn value_type_to_tokens_imported_known_system_types() {
 
     for system_type in SystemType::VARIANTS {
         let type_name = system_type.name();
-        let ty = AbiMethodValueType::Imported(AbiImportedDef {
-            path: format!("{IMPORTED_TYPE_PATH_PREFIX}{type_name}").into(),
-            // Layout is not used by the conversion, just provide a dummy
-            layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-        });
+        let ty = AbiMethodValueType::Imported(
+            AbiImportedDef::builder()
+                .path(format!("{IMPORTED_TYPE_PATH_PREFIX}{type_name}").into())
+                .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+                .build(),
+        );
         let tokens = value_type_to_tokens(&ty, span).expect("should convert imported system type");
         assert_type_tokens(tokens, &format!(":: client_sdk :: types :: {type_name}"));
     }
@@ -1133,10 +1134,12 @@ fn value_type_to_tokens_imported_wrong_path_prefix_errors() {
     let span = Span::call_site();
 
     // Even if the type name is valid, wrong path prefix should fail
-    let ty = AbiMethodValueType::Imported(AbiImportedDef {
-        path: "wrong::path::GvmComponentId".into(),
-        layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-    });
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path("wrong::path::GvmComponentId".into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .build(),
+    );
     let err = value_type_to_tokens(&ty, span).expect_err("should error on wrong path prefix");
     assert!(err.to_string().contains("must start with"));
     assert!(err.to_string().contains(IMPORTED_TYPE_PATH_PREFIX));
@@ -1148,10 +1151,12 @@ fn value_type_to_tokens_imported_unknown_type_works() {
 
     // Unknown types are allowed - they're assumed to be builtin component types
     // exported from client_sdk::types
-    let ty = AbiMethodValueType::Imported(AbiImportedDef {
-        path: format!("{IMPORTED_TYPE_PATH_PREFIX}SomeNativeType").into(),
-        layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-    });
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path(format!("{IMPORTED_TYPE_PATH_PREFIX}SomeNativeType").into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .build(),
+    );
     let tokens = value_type_to_tokens(&ty, span).expect("should accept unknown native types");
     assert_type_tokens(tokens, ":: client_sdk :: types :: SomeNativeType");
 }
@@ -1160,10 +1165,12 @@ fn value_type_to_tokens_imported_unknown_type_works() {
 fn value_type_to_tokens_imported_empty_path_errors() {
     let span = Span::call_site();
 
-    let ty = AbiMethodValueType::Imported(AbiImportedDef {
-        path: "".into(),
-        layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-    });
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path("".into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .build(),
+    );
     let err = value_type_to_tokens(&ty, span).expect_err("should error on empty path");
     assert!(err.to_string().contains("must start with"));
 }
@@ -1173,10 +1180,12 @@ fn value_type_to_tokens_imported_prefix_only_errors() {
     let span = Span::call_site();
 
     // Path is exactly "genie::" with no type name - should error with empty type name
-    let ty = AbiMethodValueType::Imported(AbiImportedDef {
-        path: IMPORTED_TYPE_PATH_PREFIX.into(),
-        layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-    });
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path(IMPORTED_TYPE_PATH_PREFIX.into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .build(),
+    );
     let err = value_type_to_tokens(&ty, span).expect_err("should error on prefix-only path");
     assert!(err.to_string().contains("empty type name"));
 }
@@ -1186,13 +1195,52 @@ fn value_type_to_tokens_imported_simple_path_works() {
     let span = Span::call_site();
 
     // Simple paths like "genie::CallerIdentity" should work
-    let ty = AbiMethodValueType::Imported(AbiImportedDef {
-        path: format!("{IMPORTED_TYPE_PATH_PREFIX}CallerIdentity").into(),
-        layout: Box::new(AbiValueType::Primitive(PrimitiveType::U64)),
-    });
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path(format!("{IMPORTED_TYPE_PATH_PREFIX}CallerIdentity").into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .build(),
+    );
     let tokens =
         value_type_to_tokens(&ty, span).expect("should convert simple path with valid type");
     assert_type_tokens(tokens, ":: client_sdk :: types :: CallerIdentity");
+}
+
+#[test]
+fn value_type_to_tokens_imported_with_type_args() {
+    let span = Span::call_site();
+
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path(format!("{IMPORTED_TYPE_PATH_PREFIX}CallbackResult").into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .type_args(vec![AbiMethodValueType::Primitive(PrimitiveType::Bool)])
+            .build(),
+    );
+    let tokens = value_type_to_tokens(&ty, span).expect("should convert generic imported type");
+    assert_type_tokens(tokens, ":: client_sdk :: types :: CallbackResult < bool >");
+}
+
+#[test]
+fn value_type_to_tokens_imported_with_multiple_type_args() {
+    let span = Span::call_site();
+
+    let ty = AbiMethodValueType::Imported(
+        AbiImportedDef::builder()
+            .path(format!("{IMPORTED_TYPE_PATH_PREFIX}GenieResult").into())
+            .layout(Box::new(AbiValueType::Primitive(PrimitiveType::U64)))
+            .type_args(vec![
+                AbiMethodValueType::Primitive(PrimitiveType::U32),
+                AbiMethodValueType::Named("GenieError".into()),
+            ])
+            .build(),
+    );
+    let tokens =
+        value_type_to_tokens(&ty, span).expect("should convert multi-arg generic imported type");
+    assert_type_tokens(
+        tokens,
+        ":: client_sdk :: types :: GenieResult < u32 , GenieError >",
+    );
 }
 
 // =============================================================================

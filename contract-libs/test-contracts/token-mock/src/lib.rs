@@ -9,15 +9,15 @@
 //! - `[package.metadata.genie]` declares the implementation `code_id`
 //! - `[package.metadata.genie.instances]` declares named instances (alpha, beta)
 //!
-//! The `#[contract]` macro generates a `component_refs` module containing:
-//! - `Implementation` - Validated implementation reference (code_id)
-//! - `Alpha`, `Beta` - Validated instance references (contract addresses)
+//! The `#[contract]` macro generates `instance` and `implementation` modules:
+//! - `instance::Alpha`, `instance::Beta` - Validated instance references (contract addresses)
+//! - `instance::alpha::Root`, `instance::alpha::Holder` - Alpha instance component types
+//! - `instance::beta::Root`, `instance::beta::Holder` - Beta instance component types
+//! - `implementation::Implementation` - Validated implementation reference (code_id)
 //! - `implementation::Root`, `implementation::Holder` - Implementation component types
-//! - `alpha::Root`, `alpha::Holder` - Alpha instance component types
-//! - `beta::Root`, `beta::Holder` - Beta instance component types (currently unused)
 //!
-//! Consumer contracts (like `contract-refs`) import everything from
-//! `token_mock::token_mock::component_refs` and have zero metadata of their own.
+//! Consumer contracts (like `contract-refs`) import from `token_mock::instance`
+//! and `token_mock::implementation`.
 extern crate alloc;
 use genie::contract;
 

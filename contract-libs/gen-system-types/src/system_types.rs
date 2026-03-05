@@ -58,8 +58,10 @@ pub enum SystemType {
     DefaultGvmOrigin,
     /// Genie error type.
     GenieError,
-    /// Genie result type (generic, no fixed layout).
+    /// Genie result type (generic, Result<T, GenieError>).
     GenieResult,
+    /// Callback result type (generic, Result<T, GvmError>).
+    CallbackResult,
     /// Gvm error type.
     GvmError,
 }
@@ -106,7 +108,8 @@ impl SystemType {
             SystemType::CallerIdentity => CallerIdentity::describe().definition,
             SystemType::DefaultGvmOrigin => DefaultGvmOrigin::describe().definition,
             SystemType::GenieError => GenieError::describe().definition,
-            SystemType::GenieResult => None, // Generic type, no fixed definition
+            SystemType::GenieResult => None,
+            SystemType::CallbackResult => None,
             SystemType::GvmError => GvmError::describe().definition,
         }
     }
@@ -163,6 +166,7 @@ impl SystemType {
             SystemType::DefaultGvmOrigin => DefaultGvmOrigin::collect_definitions(&mut collector),
             SystemType::GenieError => GenieError::collect_definitions(&mut collector),
             SystemType::GenieResult => {}
+            SystemType::CallbackResult => {}
             SystemType::GvmError => GvmError::collect_definitions(&mut collector),
         }
         collector.into_values().collect()
@@ -172,7 +176,7 @@ impl SystemType {
     ///
     /// Generic types like `GenieResult` return `false`.
     pub const fn has_layout(&self) -> bool {
-        !matches!(self, SystemType::GenieResult)
+        !matches!(self, SystemType::GenieResult | SystemType::CallbackResult)
     }
 
     /// Finds a system type by its full path.
@@ -345,18 +349,16 @@ mod tests {
     fn definition_returns_some_for_non_generic_types() {
         for system_type in SystemType::VARIANTS {
             let def = system_type.definition();
-            if *system_type == SystemType::GenieResult {
+            if !system_type.has_layout() {
                 assert!(
                     def.is_none(),
-                    "GenieResult should not have a definition (it's generic)"
+                    "{system_type:?} should not have a definition (it's generic)"
                 );
-                assert!(!system_type.has_layout());
             } else {
                 assert!(
                     def.is_some(),
                     "System type {system_type:?} should have a definition"
                 );
-                assert!(system_type.has_layout());
             }
         }
     }
@@ -449,10 +451,10 @@ mod tests {
     fn expanded_layout_returns_some_for_non_generic_types() {
         for system_type in SystemType::VARIANTS {
             let expanded = system_type.expanded_layout();
-            if *system_type == SystemType::GenieResult {
+            if !system_type.has_layout() {
                 assert!(
                     expanded.is_none(),
-                    "GenieResult should not have an expanded layout"
+                    "{system_type:?} should not have an expanded layout"
                 );
             } else {
                 assert!(

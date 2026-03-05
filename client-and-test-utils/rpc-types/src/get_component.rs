@@ -27,8 +27,7 @@ use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
     JsonSchema,
 )]
 pub struct GetComponentRequest {
-    /// The component to get information for.
-    pub component_id: GvmComponentId,
+    component_id: GvmComponentId,
 }
 
 impl GetComponentRequest {

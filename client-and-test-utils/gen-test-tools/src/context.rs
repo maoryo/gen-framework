@@ -3,9 +3,8 @@
 use bon::Builder;
 use client_sdk::types::EntityId;
 use client_sdk::{Client, HttpTransport, TokioSleepStrategy};
-use gen_rpc_client::ValidatorRpcApiClient;
-use gen_rpc_client::conversions::entity_id_to_rpc;
-use gen_rpc_client::{HttpClient, types::ActivationId as RpcActivationId};
+use gen_rpc_client::{ActivationId, HttpClient, ValidatorRpcApiClient};
+use rpc_types::EntityFaucetRequest;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -93,9 +92,9 @@ impl TestContext {
     }
 
     /// Bootstraps an entity by calling the entity_faucet RPC (server builds and submits the genesis activation).
-    pub async fn bootstrap_entity(&self, entity_id: EntityId) -> Result<RpcActivationId, String> {
+    pub async fn bootstrap_entity(&self, entity_id: EntityId) -> Result<ActivationId, String> {
         self.http_client
-            .entity_faucet(entity_id_to_rpc(entity_id))
+            .entity_faucet(EntityFaucetRequest::new(entity_id))
             .await
             .map_err(|e| format!("failed to run entity faucet: {e}"))
     }
@@ -104,7 +103,7 @@ impl TestContext {
     pub async fn bootstrap_entities(
         &self,
         entity_ids: &[EntityId],
-    ) -> Result<Vec<RpcActivationId>, String> {
+    ) -> Result<Vec<ActivationId>, String> {
         let mut activation_ids = Vec::with_capacity(entity_ids.len());
         for &entity_id in entity_ids {
             let activation_id = self.bootstrap_entity(entity_id).await?;
@@ -114,7 +113,7 @@ impl TestContext {
     }
 
     /// Generates a new entity and bootstraps it.
-    pub async fn new_bootstrapped_entity(&self) -> Result<(EntityId, RpcActivationId), String> {
+    pub async fn new_bootstrapped_entity(&self) -> Result<(EntityId, ActivationId), String> {
         let entity_id = self.new_entity();
         let activation_id = self.bootstrap_entity(entity_id).await?;
         Ok((entity_id, activation_id))
@@ -125,7 +124,7 @@ impl TestContext {
         &self,
         target_shard: u64,
         shard_count: u64,
-    ) -> Result<(EntityId, RpcActivationId), String> {
+    ) -> Result<(EntityId, ActivationId), String> {
         let entity_id = self.new_entity_in_shard(target_shard, shard_count);
         let activation_id = self.bootstrap_entity(entity_id).await?;
         Ok((entity_id, activation_id))

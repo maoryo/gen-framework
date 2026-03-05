@@ -40,7 +40,7 @@ pub use crate::push::{
 pub use crate::transport::Transport;
 pub use crate::wait_strategy::{NoWaitStrategy, WaitStrategy};
 
-pub use gen_rpc_client::types::{ActivationId as RpcActivationId, ActivationInfo};
+pub use gen_rpc_client::types::{ActivationId, ActivationInfo};
 
 pub use crate::wait_strategy::TokioSleepStrategy;
 

@@ -101,54 +101,22 @@
                         {
                           "name": "version",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Latest",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specific",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
                         {
                           "name": "index",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Unspecified",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specified",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "tuple": [
-                                          {
-                                            "primitive": "u32"
-                                          }
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
@@ -184,29 +152,11 @@
                                 {
                                   "name": "component_index",
                                   "type": {
-                                    "enum": {
-                                      "variants": [
-                                        {
-                                          "name": "Unspecified",
-                                          "docs": []
-                                        },
-                                        {
-                                          "name": "Specified",
-                                          "fields": {
-                                            "tuple": [
-                                              {
-                                                "tuple": [
-                                                  {
-                                                    "primitive": "u32"
-                                                  }
-                                                ]
-                                              }
-                                            ]
-                                          },
-                                          "docs": []
-                                        }
-                                      ]
-                                    }
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
                                   },
                                   "docs": []
                                 }

@@ -24,8 +24,7 @@ use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
     JsonSchema,
 )]
 pub struct GetEntityRequest {
-    /// The entity to get information for.
-    pub entity_id: EntityId,
+    entity_id: EntityId,
 }
 
 impl GetEntityRequest {

@@ -1,303 +1,34 @@
 //! Shared data structures used by the RPC client API.
 //!
-//! Types here mirror the shapes described in the workshop spec. They are
-//! serialized/deserialized over JSON-RPC via `serde`.
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use bytes::Bytes;
-use schemars::{
-    JsonSchema,
-    r#gen::SchemaGenerator,
-    schema::{InstanceType, Metadata, Schema, SchemaObject, StringValidation},
-};
-use serde::{Deserialize, Serialize, de};
+//! ID types (`EntityId`, `ActivationId`, `ComponentId`, etc.) are re-exported
+//! directly from `vm_primitives`. They carry their own `Serialize`/`Deserialize`
+//! and `JsonSchema` implementations, so no string-wrapper layer is needed.
+//!
+//! Wire-format primitives (`U128String`, `Base64Bytes`, etc.) are defined in
+//! the `rpc-types` crate and re-exported here.
+//!
+//! Types that are RPC-specific (response envelopes, domain-specific structs) are
+//! defined here.
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fmt;
-use vm_primitives::{ACTIVATION_ID_BYTES_LENGTH, COMPONENT_ID_BYTES_LEN};
 
-use crate::errors::Base64ValidationError;
-use crate::validations::validate_hex_id_str;
-use gen_serialization::{
-    hex_string_len_with_prefix, impl_hex_json_schema as impl_hex_id_json_schema,
+pub use rpc_types::{
+    Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetActivationRequest, GetBlockRequest,
+    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest, RunTraceRequest,
+    U128String,
 };
+pub use rpc_types::{GetAbiByContractCodeIdRequest, GetAbiByContractIdRequest, GetContractRequest};
+
+pub use vm_primitives::ActivationId;
+pub use vm_primitives::ComponentId;
+pub use vm_primitives::EntityId;
+pub use vm_primitives::H256 as StorageKey;
+pub use vm_primitives::TransactionId as TraceId;
+pub use vm_primitives::gvm::DefaultGvmOrigin;
+pub use vm_primitives::gvm::GvmComponentId;
 
 pub const ACTIVATION_TYPE_GVM: &str = "GVM";
-/// Hex-encoded identifiers used across the API, serialized as JSON strings.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash, defmt::Format)]
-#[serde(transparent)]
-pub struct ComponentId(pub String);
-
-/// Hex-encoded identifiers used across the API, serialized as JSON strings.
-#[derive(
-    Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, JsonSchema,
-)]
-#[serde(transparent)]
-pub struct GvmComponentId(pub String);
-#[derive(
-    Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, JsonSchema,
-)]
-#[serde(transparent)]
-pub struct DefaultGvmOrigin(pub String);
-
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(transparent)]
-pub struct TransactionId(pub String);
-
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash, defmt::Format)]
-#[serde(transparent)]
-pub struct EntityId(pub String);
-
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(transparent)]
-pub struct ActivationId(pub String);
-
-/// Hex-encoded 32-byte storage key, serialized as a `0x`-prefixed string.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(transparent)]
-pub struct StorageKey(pub String);
-
-/// Macro to implement `Deserialize` for hex ID types.
-///
-/// The macro generates a deserializer that validates hex strings with the "0x" prefix.
-/// The `$expected_length` parameter should be the total string length including "0x" prefix
-/// (e.g., from `hex_string_len_with_prefix(bytes)`).
-///
-/// # Arguments
-/// * `$name` - The type name (e.g., `ComponentId`, `EntityId`)
-/// * `$expected_length` - The expected total string length including "0x" (e.g., `hex_string_len_with_prefix(bytes)`)
-macro_rules! impl_hex_id_deserialize {
-    ($name:ident, $expected_length:expr) => {
-        impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-            where
-                D: serde::Deserializer<'de>,
-            {
-                struct V;
-                impl<'de> serde::de::Visitor<'de> for V {
-                    type Value = $name;
-
-                    fn expecting(
-                        &self,
-                        formatter: &mut std::fmt::Formatter<'_>,
-                    ) -> std::fmt::Result {
-                        formatter.write_str("a 0x-prefixed hex string with even number of digits")
-                    }
-
-                    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-                    where
-                        E: serde::de::Error,
-                    {
-                        validate_hex_id_str(v, $expected_length).map_err(E::custom)?;
-                        Ok($name(v.to_string()))
-                    }
-
-                    fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E>
-                    where
-                        E: serde::de::Error,
-                    {
-                        self.visit_str(v)
-                    }
-
-                    fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
-                    where
-                        E: serde::de::Error,
-                    {
-                        validate_hex_id_str(&v, $expected_length).map_err(E::custom)?;
-                        Ok($name(v))
-                    }
-                }
-                deserializer.deserialize_any(V)
-            }
-        }
-    };
-}
-
-const STANDARD_ID_BYTES: usize = 32;
-
-// Pass total length including "0x" prefix from hex_string_len_with_prefix(). The macro internally converts
-// this to hex character length (excluding "0x") for validate_hex_id_str.
-impl_hex_id_deserialize!(
-    ComponentId,
-    Some(hex_string_len_with_prefix(COMPONENT_ID_BYTES_LEN))
-);
-impl_hex_id_deserialize!(
-    TransactionId,
-    Some(hex_string_len_with_prefix(ACTIVATION_ID_BYTES_LENGTH))
-);
-impl_hex_id_deserialize!(
-    EntityId,
-    Some(hex_string_len_with_prefix(STANDARD_ID_BYTES))
-);
-impl_hex_id_deserialize!(
-    ActivationId,
-    Some(hex_string_len_with_prefix(ACTIVATION_ID_BYTES_LENGTH))
-);
-impl_hex_id_deserialize!(
-    StorageKey,
-    Some(hex_string_len_with_prefix(STANDARD_ID_BYTES))
-);
-
-impl_hex_id_json_schema!(ComponentId, COMPONENT_ID_BYTES_LEN);
-impl_hex_id_json_schema!(TransactionId, ACTIVATION_ID_BYTES_LENGTH);
-impl_hex_id_json_schema!(EntityId, STANDARD_ID_BYTES);
-impl_hex_id_json_schema!(ActivationId, ACTIVATION_ID_BYTES_LENGTH);
-impl_hex_id_json_schema!(StorageKey, STANDARD_ID_BYTES);
-
-/// A u128 value that serializes as a decimal string.
-///
-/// JSON always carries large integers as strings to preserve precision and avoid
-/// unsafe JSON number handling in clients. This type serializes to a JSON string
-/// (e.g., `"12345"`). Deserialization expects a string and rejects numeric inputs
-/// to ensure the caller does not lose precision.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default, defmt::Format)]
-pub struct U128String(pub u128);
-
-impl U128String {
-    /// Returns the inner u128 value.
-    pub fn value(&self) -> u128 {
-        self.0
-    }
-}
-
-impl From<u128> for U128String {
-    fn from(value: u128) -> Self {
-        Self(value)
-    }
-}
-
-impl From<u64> for U128String {
-    fn from(value: u64) -> Self {
-        Self(u128::from(value))
-    }
-}
-
-impl From<U128String> for u128 {
-    fn from(value: U128String) -> Self {
-        value.0
-    }
-}
-
-impl Serialize for U128String {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        serializer.serialize_str(&self.0.to_string())
-    }
-}
-
-impl<'de> Deserialize<'de> for U128String {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct U128StringVisitor;
-
-        impl<'de> de::Visitor<'de> for U128StringVisitor {
-            type Value = U128String;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a string representing a decimal u128")
-            }
-
-            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-            where
-                E: de::Error,
-            {
-                v.parse::<u128>()
-                    .map(U128String)
-                    .map_err(|_| E::custom("invalid string, expected decimal u128"))
-            }
-
-            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E>
-            where
-                E: de::Error,
-            {
-                self.visit_str(v)
-            }
-
-            fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
-            where
-                E: de::Error,
-            {
-                self.visit_str(&v)
-            }
-        }
-
-        deserializer.deserialize_any(U128StringVisitor)
-    }
-}
-
-impl JsonSchema for U128String {
-    fn schema_name() -> String {
-        "U128String".to_string()
-    }
-
-    fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
-        let mut obj = SchemaObject {
-            instance_type: Some(InstanceType::String.into()),
-            string: Some(Box::new(StringValidation {
-                min_length: Some(1),
-                max_length: None,
-                pattern: Some(r"^[0-9]+$".to_string()),
-            })),
-            ..Default::default()
-        };
-        obj.metadata = Some(Box::new(Metadata {
-            title: Some("U128String".to_string()),
-            description: Some(
-                "A u128 value serialized as a decimal string to preserve precision.".to_string(),
-            ),
-            ..Default::default()
-        }));
-        obj.into()
-    }
-}
-
-/// Block index serialized as a decimal string.
-///
-/// This is a dedicated type (rather than reusing `U128String` directly) so the schema and API
-/// are explicit about where a value represents a block index.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Default,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-)]
-#[serde(transparent)]
-pub struct BlockIndex(pub U128String);
-
-impl BlockIndex {
-    /// Returns the inner numeric value.
-    pub fn value(&self) -> u128 {
-        self.0.value()
-    }
-}
-
-impl From<u128> for BlockIndex {
-    fn from(value: u128) -> Self {
-        Self(U128String::from(value))
-    }
-}
-
-impl From<u64> for BlockIndex {
-    fn from(value: u64) -> Self {
-        Self(U128String::from(value))
-    }
-}
-
-impl From<BlockIndex> for u128 {
-    fn from(value: BlockIndex) -> Self {
-        value.value()
-    }
-}
 
 /// Lamport timestamp serialized as a decimal string.
 ///
@@ -317,7 +48,7 @@ impl From<BlockIndex> for u128 {
     JsonSchema,
 )]
 #[serde(transparent)]
-pub struct LamportTimestamp(pub U128String);
+pub struct LamportTimestamp(U128String);
 
 impl LamportTimestamp {
     /// Returns the inner numeric value.
@@ -344,12 +75,6 @@ impl From<LamportTimestamp> for u128 {
     }
 }
 
-impl fmt::Display for ActivationId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
 /// Balance amount in base units.
 ///
 /// JSON always carries balances as a string to preserve precision and avoid
@@ -360,52 +85,29 @@ impl fmt::Display for ActivationId {
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(transparent)]
-pub struct Balance(pub U128String);
+pub struct Balance(U128String);
+
+impl Balance {
+    /// Returns the inner numeric value.
+    pub fn value(&self) -> u128 {
+        self.0.value()
+    }
+}
 
 impl From<u128> for Balance {
     fn from(value: u128) -> Self {
-        Self(U128String(value))
+        Self(U128String::new(value))
     }
 }
 
 impl From<u64> for Balance {
     fn from(value: u64) -> Self {
-        Self(U128String(u128::from(value)))
+        Self(U128String::new(u128::from(value)))
     }
 }
 
 impl From<Balance> for u128 {
     fn from(value: Balance) -> Self {
-        value.0.value()
-    }
-}
-
-/// Amount in base units.
-///
-/// JSON always carries amounts as a string to preserve precision and avoid
-/// unsafe JSON number handling in clients. This type serializes to a
-/// JSON string (e.g., `"12345"`). Deserialization expects a string and
-/// rejects numeric inputs to ensure the caller does not lose precision.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(transparent)]
-pub struct Amount(pub U128String);
-
-impl From<u128> for Amount {
-    fn from(value: u128) -> Self {
-        Self(U128String(value))
-    }
-}
-
-impl From<u64> for Amount {
-    fn from(value: u64) -> Self {
-        Self(U128String(u128::from(value)))
-    }
-}
-
-impl From<Amount> for u128 {
-    fn from(value: Amount) -> Self {
         value.0.value()
     }
 }
@@ -418,17 +120,24 @@ impl From<Amount> for u128 {
 /// rejects numeric inputs to ensure the caller does not lose precision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(transparent)]
-pub struct Gas(pub U128String);
+pub struct Gas(U128String);
+
+impl Gas {
+    /// Returns the inner numeric value.
+    pub fn value(&self) -> u128 {
+        self.0.value()
+    }
+}
 
 impl From<u128> for Gas {
     fn from(value: u128) -> Self {
-        Self(U128String(value))
+        Self(U128String::new(value))
     }
 }
 
 impl From<u64> for Gas {
     fn from(value: u64) -> Self {
-        Self(U128String(u128::from(value)))
+        Self(U128String::new(u128::from(value)))
     }
 }
 
@@ -456,18 +165,14 @@ impl ConsumedGas {
         }
     }
 
-    pub fn into_parts(self) -> (u64, u64, u64) {
-        (
-            self.cpu.0.value() as u64,
-            self.storage_io.0.value() as u64,
-            self.network.0.value() as u64,
-        )
+    pub fn try_into_parts(self) -> Result<(u64, u64, u64), std::num::TryFromIntError> {
+        Ok((
+            u64::try_from(self.cpu.value())?,
+            u64::try_from(self.storage_io.value())?,
+            u64::try_from(self.network.value())?,
+        ))
     }
 }
-
-/// Base64-encoded bytes on the wire that remain `Bytes` internally.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Base64Bytes(pub Bytes);
 
 /// Result wrapper for `gen_view`.
 ///
@@ -482,67 +187,6 @@ pub struct ViewResult {
 impl From<Base64Bytes> for ViewResult {
     fn from(bytes: Base64Bytes) -> Self {
         Self { bytes }
-    }
-}
-
-impl JsonSchema for Base64Bytes {
-    fn schema_name() -> String {
-        "Base64Bytes".to_string()
-    }
-
-    fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
-        SchemaObject {
-            instance_type: Some(InstanceType::String.into()),
-            // Per OpenAPI 3.0 specification, base64-encoded strings require format: "byte", not "base64".
-            format: Some("byte".to_string()),
-            ..Default::default()
-        }
-        .into()
-    }
-}
-
-impl Base64Bytes {
-    /// Converts the wrapper into the underlying `Bytes`.
-    pub fn into_bytes(self) -> Bytes {
-        self.0
-    }
-}
-
-impl From<Bytes> for Base64Bytes {
-    fn from(value: Bytes) -> Self {
-        Self(value)
-    }
-}
-
-impl From<&[u8]> for Base64Bytes {
-    fn from(value: &[u8]) -> Self {
-        Self(Bytes::copy_from_slice(value))
-    }
-}
-
-impl From<Vec<u8>> for Base64Bytes {
-    fn from(value: Vec<u8>) -> Self {
-        Self(Bytes::from(value))
-    }
-}
-
-impl TryFrom<String> for Base64Bytes {
-    type Error = Base64ValidationError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::try_from(value.as_str())
-    }
-}
-
-impl TryFrom<&str> for Base64Bytes {
-    type Error = Base64ValidationError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        STANDARD
-            .decode(value)
-            .map(Bytes::from)
-            .map(Base64Bytes)
-            .map_err(|e| Base64ValidationError::InvalidFormat(e.to_string()))
     }
 }
 
@@ -633,119 +277,14 @@ pub enum BlockOrderEventKind {
 /// A block-level order event including its activation id, entity id, timestamp, and payload.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
 pub struct BlockOrderEvent {
-    /// Activation id (`0x...`) for which this event is recorded.
+    /// Activation id for which this event is recorded.
     pub activation_id: ActivationId,
-    /// Entity id (`0x...`) on which this activation was executed.
+    /// Entity id on which this activation was executed.
     pub entity: EntityId,
     /// Lamport timestamp associated with this event.
     pub timestamp: LamportTimestamp,
     /// Event payload (start or end).
     pub kind: BlockOrderEventKind,
-}
-
-impl From<Base64Bytes> for Bytes {
-    fn from(value: Base64Bytes) -> Self {
-        value.0
-    }
-}
-
-impl AsRef<[u8]> for Base64Bytes {
-    fn as_ref(&self) -> &[u8] {
-        self.0.as_ref()
-    }
-}
-
-impl Serialize for Base64Bytes {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        if serializer.is_human_readable() {
-            let encoded = STANDARD.encode(self.0.as_ref());
-            serializer.serialize_str(&encoded)
-        } else {
-            serializer.serialize_bytes(self.0.as_ref())
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Base64Bytes {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        if deserializer.is_human_readable() {
-            struct Base64Visitor;
-
-            impl<'de> de::Visitor<'de> for Base64Visitor {
-                type Value = Base64Bytes;
-
-                fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                    formatter.write_str("a base64-encoded string")
-                }
-
-                fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    STANDARD
-                        .decode(v)
-                        .map(Bytes::from)
-                        .map(Base64Bytes)
-                        .map_err(|err| E::custom(format!("invalid base64 string: {err}")))
-                }
-
-                fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    self.visit_str(&v)
-                }
-
-                fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    self.visit_str(v)
-                }
-            }
-
-            deserializer.deserialize_str(Base64Visitor)
-        } else {
-            struct BytesVisitor;
-
-            impl<'de> de::Visitor<'de> for BytesVisitor {
-                type Value = Base64Bytes;
-
-                fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                    formatter.write_str("raw bytes")
-                }
-
-                fn visit_bytes<E>(self, v: &[u8]) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    Ok(Base64Bytes::from(v))
-                }
-
-                fn visit_borrowed_bytes<E>(self, v: &'de [u8]) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    self.visit_bytes(v)
-                }
-
-                fn visit_byte_buf<E>(self, v: Vec<u8>) -> Result<Self::Value, E>
-                where
-                    E: de::Error,
-                {
-                    Ok(Base64Bytes::from(v))
-                }
-            }
-
-            deserializer.deserialize_bytes(BytesVisitor)
-        }
-    }
 }
 
 /// Describes a function argument: its name and type.
@@ -777,17 +316,17 @@ pub struct AbiFunction {
     pub ret_value: AbiType,
 }
 
-/// Transaction metadata returned by the API.
+/// Trace metadata returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
-pub struct TransactionInfo {
-    /// Activation ids included in this transaction.
+pub struct TraceInfo {
+    /// Activation ids included in this trace.
     pub activations: Vec<ActivationId>,
 }
 
 /// Entity metadata returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct EntityInfo {
-    /// Entity owner address (hex).
+    /// Entity owner address.
     pub owner: DefaultGvmOrigin,
     /// Component ids attached to this entity.
     pub components: Vec<GvmComponentId>,
@@ -834,12 +373,10 @@ pub struct Event {
 /// Activation details returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct ActivationInfo {
-    /// Sender address (hex).
+    /// Sender entity.
     pub from: EntityId,
-    /// Target address (hex).
+    /// Target entity.
     pub to: EntityId,
-    /// Gas payer address (hex).
-    pub gas_payer: EntityId,
     /// Gas used as strings to preserve precision (implementation dependent).
     pub gas_used: ConsumedGas,
     /// Parent activation id, if any.
@@ -858,4 +395,26 @@ pub struct ActivationInfo {
     pub activation_type: String,
     /// Domain-specific events emitted during execution.
     pub events: Vec<Event>,
+}
+
+/// Per-activation result in a simulation trace.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
+pub struct RunTraceActivationResponse {
+    /// ID of the activation that was executed.
+    pub activation_id: ActivationId,
+    /// Entity targeted by this activation.
+    pub entity_id: EntityId,
+    /// Execution outcome (success or failure with message).
+    pub outcome: ExecutionOutcome,
+    /// Per-operation results (changes, events, continuations).
+    pub operation_results: Vec<OperationResult>,
+    /// Borsh-serialized activation envelope.
+    pub activation: Base64Bytes,
+}
+
+/// Response from a `run_trace` simulation.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
+pub struct RunTraceJsonResponse {
+    /// Per-activation results in BFS execution order.
+    pub activation_results: Vec<RunTraceActivationResponse>,
 }

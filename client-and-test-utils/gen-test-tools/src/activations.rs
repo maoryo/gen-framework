@@ -1,9 +1,10 @@
 //! Activation polling and assertion utilities for integration tests.
 
 use gen_rpc_client::{
-    ActivationId as RpcActivationId, BlockIndex, BlockOrderEventKind, ClosedBlock, HttpClient,
+    ActivationId, BlockIndex, BlockOrderEventKind, ClosedBlock, HttpClient,
     ValidatorRpcApiClient as _,
 };
+use rpc_types::{GetActivationRequest, GetBlockRequest};
 use std::time::{Duration, Instant};
 use tokio_retry2::{Retry, RetryError, strategy::ExponentialFactorBackoff};
 
@@ -25,15 +26,14 @@ const GET_BLOCK_RETRY_GROWTH_FACTOR: f64 = 1.5;
 pub async fn assert_get_block_observes_activation_starts(
     rpc_client: &HttpClient,
     ready_at: Instant,
-    activation_ids: &[RpcActivationId],
+    activation_ids: &[ActivationId],
 ) {
     for activation_id in activation_ids {
         let activation_blocks = poll_activation_blocks(rpc_client, activation_id, ready_at)
             .await
             .unwrap_or_else(|err| {
                 panic!(
-                    "getActivation({}) did not return start/end blocks within {:?}: {}",
-                    activation_id.0, GET_BLOCK_SCAN_TIMEOUT, err
+                    "getActivation({activation_id}) did not return start/end blocks within {GET_BLOCK_SCAN_TIMEOUT:?}: {err}"
                 )
             });
         let start_block = activation_blocks.start_block;
@@ -54,16 +54,14 @@ pub async fn assert_get_block_observes_activation_starts(
             .iter()
             .filter(|event| {
                 matches!(event.kind, BlockOrderEventKind::ActivationStart(_))
-                    && event.activation_id.0 == activation_id.0
+                    && event.activation_id == *activation_id
             })
             .count();
 
         if matched_start_events != 1 {
             panic!(
-                "ActivationStart should appear exactly once in getBlock({}). activation_id={} matched_events={}",
+                "ActivationStart should appear exactly once in getBlock({}). activation_id={activation_id} matched_events={matched_start_events}",
                 start_block.value(),
-                activation_id.0,
-                matched_start_events
             );
         }
 
@@ -82,16 +80,14 @@ pub async fn assert_get_block_observes_activation_starts(
             .iter()
             .filter(|event| {
                 matches!(event.kind, BlockOrderEventKind::ActivationEnd(_))
-                    && event.activation_id.0 == activation_id.0
+                    && event.activation_id == *activation_id
             })
             .count();
 
         if matched_end_events != 1 {
             panic!(
-                "ActivationEnd should appear exactly once in getBlock({}). activation_id={} matched_events={}",
+                "ActivationEnd should appear exactly once in getBlock({}). activation_id={activation_id} matched_events={matched_end_events}",
                 end_block.value(),
-                activation_id.0,
-                matched_end_events
             );
         }
     }
@@ -120,7 +116,12 @@ async fn get_block_with_retry(
     Retry::spawn(retry_strategy, move || {
         let rpc_client = client_clone.clone();
         async move {
-            match tokio::time::timeout(GET_BLOCK_TIMEOUT, rpc_client.get_block(block_index)).await {
+            match tokio::time::timeout(
+                GET_BLOCK_TIMEOUT,
+                rpc_client.get_block(GetBlockRequest::new(block_index)),
+            )
+            .await
+            {
                 Ok(Ok(block)) => Ok(block),
                 Ok(Err(err)) => Err(RetryError::transient(err.to_string())),
                 Err(_) => Err(RetryError::transient("timeout".to_owned())),
@@ -132,7 +133,7 @@ async fn get_block_with_retry(
 
 async fn poll_activation_blocks(
     rpc_client: &HttpClient,
-    activation_id: &RpcActivationId,
+    activation_id: &ActivationId,
     poll_start: Instant,
 ) -> Result<ActivationBlockSpan, String> {
     let poll_sleep_millis = match u64::try_from(POLL_SLEEP.as_millis()) {
@@ -159,7 +160,7 @@ async fn poll_activation_blocks(
 
         let response = tokio::time::timeout(
             GET_BLOCK_TIMEOUT,
-            rpc_client.get_activation(activation_id.clone()),
+            rpc_client.get_activation(GetActivationRequest::new(*activation_id)),
         )
         .await;
 

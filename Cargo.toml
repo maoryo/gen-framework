@@ -40,6 +40,7 @@ members = [
     "contract-libs/test-contracts/create-entity",
     "contract-libs/test-contracts/delegated-access-test",
     "contract-libs/test-contracts/escrow",
+    "contract-libs/test-contracts/ft-client-test",
     "contract-libs/test-contracts/install-remote-component",
     "contract-libs/test-contracts/member-storage-test",
     "contract-libs/test-contracts/operation-context",

@@ -71,11 +71,13 @@ async fn install_local_escrow_with_validator_cli() {
     )
     .await
     .expect("escrow push should succeed");
+    let holder_root_ref: escrow::fungible_token::GenToken =
+        holder_root_component.try_into().expect("valid root");
     let escrow_deployed = escrow::deploy_contract(
         escrow_root_deployer_entity,
         &escrow_root_deployer_client,
         escrow_push_id,
-        holder_root_component,
+        holder_root_ref,
     )
     .await
     .expect("escrow deploy should succeed");

@@ -24,7 +24,7 @@ pub(crate) struct OpenRpcAttr {
     /// Defaults to "gen".
     ///
     /// This prefix is prepended to all method names in the generated OpenRPC spec
-    /// to match the wire format (e.g., method "send_activation" becomes "gen_send_activation").
+    /// to match the wire format (e.g., method "submitActivation" becomes "gen_submitActivation").
     #[darling(default = "default_namespace")]
     pub(crate) namespace: String,
     /// Optional tag to apply to all methods

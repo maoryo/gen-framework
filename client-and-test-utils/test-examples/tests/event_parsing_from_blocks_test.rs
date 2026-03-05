@@ -18,17 +18,17 @@
 //! All tests use a polling pattern instead of fixed block ranges to reliably catch
 //! events from spawned tasks in async systems.
 
+use client_sdk::HttpTransport;
 use client_sdk::events::{
     BlockEventContext, EventParser, FilterId, FilteredResults, GvmEvent, KernelEvent, ParsedEvent,
     RawUserEvent, extract_gvm_events_from_block, extract_user_events_from_block,
     kernel_event_to_json,
 };
 use client_sdk::types::{AmountInSubunits, GvmComponentId, GvmContractCodeId};
-use client_sdk::{HttpTransport, RpcActivationId};
 use client_sdk_macros::generate_contract_client;
-use gen_rpc_client::ValidatorRpcApiClient;
-use gen_rpc_client::types::{BlockIndex, ClosedBlock};
+use gen_rpc_client::{ActivationId, BlockIndex, ClosedBlock, ValidatorRpcApiClient};
 use gen_test_tools::{TestContext, test_context};
+use rpc_types::{GetActivationRequest, GetBlockRequest};
 use rstest::rstest;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -376,7 +376,10 @@ async fn poll_blocks_until_satisfied(
             "Timed out after {POLL_TIMEOUT:?} waiting for expected events (polled up to block {current})"
         );
 
-        match http_client.get_block(BlockIndex::from(current)).await {
+        match http_client
+            .get_block(GetBlockRequest::new(BlockIndex::from(current)))
+            .await
+        {
             Ok(block) => {
                 if process_and_check(&block) {
                     return;
@@ -569,12 +572,12 @@ fn new_event_parser(contract_code_id: GvmContractCodeId) -> EventParser {
 /// Computes the earliest start block across a set of activation IDs.
 async fn compute_start_block(
     http_client: &(impl ValidatorRpcApiClient + Sync),
-    activation_ids: &[RpcActivationId],
+    activation_ids: &[ActivationId],
 ) -> u128 {
     let mut min_block = u128::MAX;
     for activation_id in activation_ids {
         let activation_info = http_client
-            .get_activation(activation_id.clone())
+            .get_activation(GetActivationRequest::new(*activation_id))
             .await
             .expect("get_activation should succeed")
             .expect("activation should exist");
@@ -615,12 +618,12 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -631,12 +634,12 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
         .expect("transfer should succeed");
-    let transfer_activation_id = transfer_receipt.activation_id().clone();
+    let transfer_activation_id = *transfer_receipt.activation_id();
     transfer_receipt
         .wait_for_outcome()
         .await
@@ -648,7 +651,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -810,12 +813,12 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -826,12 +829,12 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
         .expect("transfer should succeed");
-    let transfer_activation_id = transfer_receipt.activation_id().clone();
+    let transfer_activation_id = *transfer_receipt.activation_id();
     transfer_receipt
         .wait_for_outcome()
         .await
@@ -843,7 +846,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -967,12 +970,12 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -983,7 +986,7 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -1073,12 +1076,12 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -1089,7 +1092,7 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -1174,12 +1177,12 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -1189,12 +1192,12 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
         .expect("transfer should succeed");
-    let transfer_activation_id = transfer_receipt.activation_id().clone();
+    let transfer_activation_id = *transfer_receipt.activation_id();
     transfer_receipt
         .wait_for_outcome()
         .await
@@ -1205,7 +1208,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -1546,12 +1549,12 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -1562,7 +1565,7 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await
@@ -1773,12 +1776,12 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
         .expect("mint should succeed");
-    let mint_activation_id = mint_receipt.activation_id().clone();
+    let mint_activation_id = *mint_receipt.activation_id();
     mint_receipt
         .wait_for_outcome()
         .await
@@ -1789,7 +1792,7 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
         .burn(AmountInSubunits::new(burn_amount))
         .await
         .expect("burn should succeed");
-    let burn_activation_id = burn_receipt.activation_id().clone();
+    let burn_activation_id = *burn_receipt.activation_id();
     burn_receipt
         .wait_for_outcome()
         .await

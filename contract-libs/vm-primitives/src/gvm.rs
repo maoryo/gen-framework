@@ -1,7 +1,7 @@
 use crate::address::{Bech32AddressError, decode_bech32m, encode_bech32m};
 use crate::errors::IncrementError;
 use crate::signer::{EntityIdSigner, Signer};
-use crate::{ComponentId, EntityComponentId, EntityId, VmComponentIndex, VmId};
+use crate::{ComponentId, EntityComponentId, EntityId, U32Le, VmComponentIndex, VmId};
 #[cfg(not(feature = "std"))]
 use alloc::format;
 #[cfg(not(feature = "std"))]
@@ -16,7 +16,6 @@ use sha2::Sha256;
 use strum::IntoDiscriminant;
 use strum_macros::EnumDiscriminants;
 use thiserror::Error;
-use zerocopy::byteorder::{LittleEndian, U32};
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 mod storage_types;
@@ -113,58 +112,93 @@ impl UserEvent {
     PartialOrd,
     Ord,
     Hash,
-    Debug,
     BorshSerialize,
     BorshDeserialize,
-    EnumDiscriminants,
     DescribeAbi,
     serde::Serialize,
     serde::Deserialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
-#[repr(u8)]
-#[borsh(use_discriminant = true)]
+#[repr(transparent)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum ContractVersion {
-    /// Use the latest deployed contract implementation.
-    Latest = 0,
-    /// Use a specific contract implementation version.
-    Specific(u32) = 1,
-}
+pub struct ContractVersion(U32Le);
 
 impl ContractVersion {
+    /// Use the latest deployed contract implementation.
+    pub const LATEST: Self = Self(U32Le::new(0));
+
     /// The initial version assigned to code artifacts on first store.
     ///
-    /// Starts at 1 because 0 is reserved for [`ContractVersion::Latest`]
+    /// Starts at 1 because 0 is reserved for [`ContractVersion::LATEST`]
     /// and must not be used as an actual stored version number.
-    pub const INITIAL_CODE_VERSION: Self = Self::Specific(1);
+    pub const INITIAL_CODE_VERSION: Self = Self::specific(1);
+
+    /// Creates a concrete version value.
+    ///
+    /// Passing 0 is allowed and behaves as [`ContractVersion::LATEST`].
+    pub const fn specific(version: u32) -> Self {
+        Self(U32Le::new(version))
+    }
+
+    /// Returns the raw version number.
+    pub fn into_u32(self) -> u32 {
+        self.0.get()
+    }
+
+    /// Returns the specific version number, or `None` for `LATEST`.
+    pub fn into_specific(self) -> Option<u32> {
+        if self.0.get() == Self::LATEST.0.get() {
+            None
+        } else {
+            Some(self.0.get())
+        }
+    }
 
     pub fn is_latest(&self) -> bool {
-        match self {
-            ContractVersion::Latest => true,
-            ContractVersion::Specific(version_id) => version_id == &0,
-        }
+        self.0.get() == Self::LATEST.0.get()
     }
 }
 
 impl HashDigest for ContractVersion {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
-        state.update((self.discriminant() as u8).to_le_bytes());
-        if let ContractVersion::Specific(version) = self {
-            state.update(version.to_le_bytes());
+        state.update(self.0.get().to_le_bytes());
+    }
+}
+
+impl From<u32> for ContractVersion {
+    fn from(value: u32) -> Self {
+        Self::specific(value)
+    }
+}
+
+impl From<ContractVersion> for u32 {
+    fn from(version: ContractVersion) -> Self {
+        version.0.get()
+    }
+}
+
+impl fmt::Debug for ContractVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_latest() {
+            write!(f, "Latest")
+        } else {
+            write!(f, "Specific({})", self.0.get())
         }
     }
 }
 
 /// Index of a component within a GVM system.
 ///
-/// This enum distinguishes between unspecified (entity manager) and explicitly
-/// specified component indices, while allowing both to route correctly.
+/// `0` is reserved for the account/entity-manager component, while values
+/// greater than `0` represent explicit user component indices.
 #[derive(
     Default,
     Clone,
     Copy,
-    Debug,
     PartialEq,
     Eq,
     PartialOrd,
@@ -172,44 +206,84 @@ impl HashDigest for ContractVersion {
     Hash,
     BorshSerialize,
     BorshDeserialize,
-    EnumDiscriminants,
     DescribeAbi,
     serde::Serialize,
     serde::Deserialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
-#[repr(u8)]
-#[borsh(use_discriminant = true)]
+#[repr(transparent)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum GvmComponentIndex {
-    #[default]
-    Unspecified = 0,
-    /// Explicit component index. Use [`From<VmComponentIndex>`] to construct; it normalizes 0 to [`Unspecified`](Self::Unspecified) so Display/FromStr round-trip is unique.
-    Specified(VmComponentIndex) = 1,
-}
+pub struct GvmComponentIndex(U32Le);
 
 /// Reserved component index for the GVM entity manager (scoped to GVM).
 /// Must not collide with other GVM component indices.
 pub const GVM_ENTITY_MANAGER_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(0);
 
 impl GvmComponentIndex {
+    /// Account-scoped component index (`0`) used for the entity manager.
+    pub const ACCOUNT: Self = Self(U32Le::new(0));
+
     /// Reserved index for the GVM entity manager component.
-    pub const ENTITY_MANAGER: Self = Self::Unspecified;
+    pub const ENTITY_MANAGER: Self = Self::ACCOUNT;
 
     /// First index available for user-defined components.
-    pub const FIRST_USER_COMPONENT_INDEX: Self = Self::Specified(VmComponentIndex::new(1));
+    pub const FIRST_USER_COMPONENT_INDEX: Self = Self(U32Le::new(1));
+
+    /// Creates a component index from a VM index and normalizes `0` to [`ACCOUNT`](Self::ACCOUNT).
+    pub fn from_vm_component_index(index: VmComponentIndex) -> Self {
+        let value: u32 = index.into();
+        if value == 0 {
+            Self::ACCOUNT
+        } else {
+            Self(U32Le::new(value))
+        }
+    }
+
+    /// Creates a specified (non-account) index from a VM index.
+    ///
+    /// Value `0` is normalized to [`ACCOUNT`](Self::ACCOUNT).
+    pub fn specified(index: VmComponentIndex) -> Self {
+        Self::from_vm_component_index(index)
+    }
+
+    /// Returns the underlying index value.
+    pub fn into_u32(self) -> u32 {
+        self.0.get()
+    }
+
+    /// Returns this index as a VM component index.
+    pub fn into_vm_component_index(self) -> VmComponentIndex {
+        VmComponentIndex::new(self.0.get())
+    }
+
+    /// Returns `true` if this index is [`ACCOUNT`](Self::ACCOUNT).
+    pub fn is_account(&self) -> bool {
+        self.0.get() == Self::ACCOUNT.0.get()
+    }
 
     /// Returns `true` if this index refers to the entity manager component.
     pub fn is_entity_manager(&self) -> bool {
-        matches!(self, Self::Unspecified)
-            || matches!(self, Self::Specified(idx) if idx == &GVM_ENTITY_MANAGER_COMPONENT_INDEX)
+        self.is_account()
+    }
+
+    /// Returns `Some(VmComponentIndex)` for non-account indices.
+    pub fn to_specified(&self) -> Option<VmComponentIndex> {
+        if self.is_account() {
+            None
+        } else {
+            Some((*self).into_vm_component_index())
+        }
     }
 
     /// Returns a new index incremented by one.
     pub fn increment_by_one(self) -> Result<Self, IncrementError<Self>> {
-        let vm_index: VmComponentIndex = self.into();
+        let vm_index = self.into_vm_component_index();
         match vm_index.increment_by_one() {
-            Ok(incremented) => Ok(Self::Specified(incremented)),
+            Ok(incremented) => Ok(Self::specified(incremented)),
             Err(_) => Err(IncrementError { value: self }),
         }
     }
@@ -217,38 +291,33 @@ impl GvmComponentIndex {
 
 impl From<GvmComponentIndex> for VmComponentIndex {
     fn from(index: GvmComponentIndex) -> Self {
-        match index {
-            GvmComponentIndex::Unspecified => GVM_ENTITY_MANAGER_COMPONENT_INDEX,
-            GvmComponentIndex::Specified(component_index) => component_index,
-        }
+        index.into_vm_component_index()
     }
 }
 
 impl From<VmComponentIndex> for GvmComponentIndex {
-    /// Normalizes index 0 to [`Unspecified`](GvmComponentIndex::Unspecified) so that part 1 encoding (numeric index only) has a unique round-trip: both would encode as 0 and parse as `Unspecified`.
+    /// Normalizes index 0 to [`ACCOUNT`](GvmComponentIndex::ACCOUNT) so that part 1 encoding
+    /// (numeric index only) has a unique round-trip.
     fn from(index: VmComponentIndex) -> Self {
-        if index == GVM_ENTITY_MANAGER_COMPONENT_INDEX {
-            GvmComponentIndex::Unspecified
-        } else {
-            GvmComponentIndex::Specified(index)
-        }
+        GvmComponentIndex::from_vm_component_index(index)
     }
 }
 
 impl From<GvmComponentIndex> for u32 {
     fn from(index: GvmComponentIndex) -> Self {
-        let vm_index: VmComponentIndex = index.into();
-        vm_index.into()
+        index.0.get()
+    }
+}
+
+impl From<u32> for GvmComponentIndex {
+    fn from(value: u32) -> Self {
+        Self(U32Le::new(value))
     }
 }
 
 impl HashDigest for GvmComponentIndex {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
-        state.update((self.discriminant() as u8).to_le_bytes());
-        match self {
-            GvmComponentIndex::Unspecified => {}
-            GvmComponentIndex::Specified(component_index) => component_index.hash_digest(state),
-        }
+        state.update(self.0.get().to_le_bytes());
     }
 }
 
@@ -256,9 +325,20 @@ impl GenSafeSerialize for GvmComponentIndex {}
 
 impl fmt::Display for GvmComponentIndex {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            GvmComponentIndex::Unspecified => write!(f, "Unspecified"),
-            GvmComponentIndex::Specified(index) => write!(f, "Specified({index})"),
+        if self.is_account() {
+            write!(f, "Account")
+        } else {
+            write!(f, "Specified({})", self.0.get())
+        }
+    }
+}
+
+impl fmt::Debug for GvmComponentIndex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_account() {
+            write!(f, "Account")
+        } else {
+            write!(f, "Specified({})", self.0.get())
         }
     }
 }
@@ -365,12 +445,12 @@ impl fmt::Display for ComponentTypeIndex {
 /// are included in a single contract deployment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, FromBytes, IntoBytes, KnownLayout, Immutable)]
 #[repr(transparent)]
-pub struct ContractComponentTypeCount(U32<LittleEndian>);
+pub struct ContractComponentTypeCount(U32Le);
 
 impl ContractComponentTypeCount {
     /// Creates a new contract component type count.
     pub const fn new(value: u32) -> Self {
-        Self(U32::new(value))
+        Self(U32Le::new(value))
     }
 
     /// Returns `true` when this bundle contains the given component type index.
@@ -517,7 +597,7 @@ impl GvmContract {
     ) -> Self {
         Self {
             deployer,
-            component_index: GvmComponentIndex::Specified(entity_component_id.index()),
+            component_index: GvmComponentIndex::specified(entity_component_id.index()),
         }
     }
 
@@ -540,7 +620,7 @@ impl GvmContract {
         // Use root role variant of the component_code_id
         let component_code_id = component_code_id.root_component_code_id();
         let header =
-            GvmComponentHeader::new(ContractVersion::Latest, index, *self, component_code_id);
+            GvmComponentHeader::new(ContractVersion::LATEST, index, *self, component_code_id);
         GvmComponentId {
             component_entity_id: component_entity,
             header,
@@ -970,7 +1050,8 @@ impl HashDigest for GvmComponentHeader {
 /// # Equality and Hashing Semantics
 ///
 /// `GvmComponentId` uses custom equality, hashing, and ordering: if either component has
-/// `ContractVersion::Latest`, the version comparison is skipped. This allows `Latest` to act
+/// `ContractVersion::LATEST`, the version comparison is skipped. This allows latest-version
+/// matching to act
 /// as a wildcard that matches any version, which is useful for checks where the exact
 /// version shouldn't matter.
 ///
@@ -989,8 +1070,8 @@ pub struct GvmComponentId {
 impl PartialEq for GvmComponentId {
     /// Compares two `GvmComponentId` instances.
     ///
-    /// If either component has `ContractVersion::Latest`, the version comparison is skipped.
-    /// This allows `Latest` to act as a wildcard that matches any version.
+    /// If either component has `ContractVersion::LATEST`, the version comparison is skipped.
+    /// This allows latest-version matching to act as a wildcard that matches any version.
     ///
     /// Delegates to `Ord::cmp` to avoid duplicating comparison logic.
     fn eq(&self, other: &Self) -> bool {
@@ -1045,9 +1126,7 @@ impl Ord for GvmComponentId {
             core::cmp::Ordering::Equal => {}
             ord => return ord,
         }
-        if matches!(self.header.version, ContractVersion::Latest)
-            || matches!(other.header.version, ContractVersion::Latest)
-        {
+        if self.header.version.is_latest() || other.header.version.is_latest() {
             return core::cmp::Ordering::Equal;
         }
         self.header.version.cmp(&other.header.version)
@@ -1091,7 +1170,7 @@ impl GvmComponentId {
         Self {
             component_entity_id: entity_id,
             header: GvmComponentHeader::new(
-                ContractVersion::Latest,
+                ContractVersion::LATEST,
                 GvmComponentIndex::ENTITY_MANAGER,
                 GvmContract::default(),
                 GvmComponentCodeId::default(),
@@ -1115,7 +1194,7 @@ impl GvmComponentId {
         }
     }
 
-    /// Returns a new GvmComponentId with the version set to `ContractVersion::Latest`.
+    /// Returns a new GvmComponentId with the version set to `ContractVersion::LATEST`.
     ///
     /// This is used when storing owners in `InstalledComponentInfo` to ensure that
     /// owner checks are version-agnostic (the stored owner with `Latest` will match
@@ -1123,7 +1202,7 @@ impl GvmComponentId {
     pub fn with_latest_version(&self) -> Self {
         Self {
             component_entity_id: self.component_entity_id,
-            header: self.header.with_version(ContractVersion::Latest),
+            header: self.header.with_version(ContractVersion::LATEST),
         }
     }
 
@@ -1153,10 +1232,7 @@ impl fmt::Debug for GvmComponentId {
             let hash_bytes = hasher.finalize();
             u32::from_le_bytes([hash_bytes[0], hash_bytes[1], hash_bytes[2], hash_bytes[3]])
         };
-        let index = match self.header.index() {
-            GvmComponentIndex::Unspecified => 0u32,
-            GvmComponentIndex::Specified(idx) => (*idx).into(),
-        };
+        let index = self.header.index().into_u32();
         write!(
             f,
             "{}[Gvm/{}:{}]",
@@ -1198,11 +1274,7 @@ fn parse_entity_and_header_index_part(
     entity_bytes.copy_from_slice(&part1[0..32]);
     let component_entity_id = EntityId::from_bytes(entity_bytes);
     let index_value = u32::from_le_bytes([part1[32], part1[33], part1[34], part1[35]]);
-    let header_index = if index_value == 0 {
-        GvmComponentIndex::Unspecified
-    } else {
-        GvmComponentIndex::Specified(VmComponentIndex::new(index_value))
-    };
+    let header_index = GvmComponentIndex::from(VmComponentIndex::new(index_value));
     Ok((component_entity_id, header_index))
 }
 
@@ -1211,8 +1283,8 @@ impl FromStr for GvmComponentId {
 
     /// Parses from Display format: four bech32m (HRP grd@) parts separated by comma.
     ///
-    /// **Note:** The Display format does not encode [`GvmContractVersion`]. Parsed values
-    /// always have `GvmContractVersion::Latest`; version information is ignored when
+    /// **Note:** The Display format does not encode [`ContractVersion`]. Parsed values
+    /// always have `ContractVersion::LATEST`; version information is ignored when
     /// parsing.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = s.split(',').collect();
@@ -1240,7 +1312,7 @@ impl FromStr for GvmComponentId {
             component_type_index,
         );
         let header = GvmComponentHeader::new(
-            ContractVersion::Latest,
+            ContractVersion::LATEST,
             header_index,
             contract,
             component_code_id,
@@ -1354,7 +1426,7 @@ impl<S: Signer> GvmOrigin<S> {
         EntityId::from_slice(&hasher.finalize())
     }
 
-    /// Returns a new GvmOrigin with version set to `ContractVersion::Latest` (for Component variant).
+    /// Returns a new GvmOrigin with version set to `ContractVersion::LATEST` (for Component variant).
     ///
     /// For `Signer` variant, returns it unchanged (signers don't have versions).
     /// For `Component` variant, returns a new origin with the component's version set to `Latest`.
@@ -1444,7 +1516,7 @@ impl InstalledComponentInfo {
     ) -> GvmComponentId {
         let header = GvmComponentHeader::builder()
             .version(self.installed_version)
-            .index(GvmComponentIndex::Specified(component_index))
+            .index(GvmComponentIndex::specified(component_index))
             .contract(self.gvm_contract)
             .component_code_id(self.component_code_id)
             .build();
@@ -1476,17 +1548,17 @@ mod tests {
 
     #[test]
     fn gvm_component_index_serialization_roundtrip() {
-        // Unspecified variant
-        let original_unspecified = GvmComponentIndex::Unspecified;
+        // Account variant
+        let original_unspecified = GvmComponentIndex::ACCOUNT;
         let serialized =
-            to_vec(&original_unspecified).expect("Failed to serialize Unspecified variant");
+            to_vec(&original_unspecified).expect("Failed to serialize Account variant");
         let deserialized: GvmComponentIndex =
-            from_slice(&serialized).expect("Failed to deserialize Unspecified variant");
+            from_slice(&serialized).expect("Failed to deserialize Account variant");
         assert_eq!(original_unspecified, deserialized);
 
         // Specified variant
         let component_index = VmComponentIndex::new(42);
-        let original_specified = GvmComponentIndex::Specified(component_index);
+        let original_specified = GvmComponentIndex::specified(component_index);
         let serialized =
             to_vec(&original_specified).expect("Failed to serialize Specified variant");
         let deserialized: GvmComponentIndex =
@@ -1497,7 +1569,7 @@ mod tests {
     #[test]
     fn gvm_contract_display_roundtrip() {
         let deployer = EntityId::from_u64(0x1234567890abcdef);
-        let index = GvmComponentIndex::Specified(VmComponentIndex::new(42));
+        let index = GvmComponentIndex::specified(VmComponentIndex::new(42));
         let original = GvmContract::new(deployer, index);
 
         let s = format!("{original}");
@@ -1522,11 +1594,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1548,11 +1620,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1605,11 +1677,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1634,11 +1706,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1662,11 +1734,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1691,11 +1763,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity_a,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1728,11 +1800,11 @@ mod tests {
         let root_component_code_id = GvmComponentCodeId::new_root(contract_code_id);
         let system = GvmContract::new(
             entity_a,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(system)
             .component_code_id(root_component_code_id)
             .build();
@@ -1769,11 +1841,11 @@ mod tests {
         );
         let contract = GvmContract::new(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
         );
         let header = GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
-            .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
             .contract(contract)
             .component_code_id(component_code_id)
             .build();

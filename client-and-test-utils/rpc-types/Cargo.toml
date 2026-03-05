@@ -8,10 +8,14 @@ rust-version = { workspace = true }
 version = "0.1.0"
 
 [dependencies]
+base64 = { workspace = true }
 borsh = { workspace = true }
+bytes = { workspace = true }
+defmt = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 schemars = { workspace = true }
 serde = { workspace = true }
+thiserror = { workspace = true }
 vm-primitives = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

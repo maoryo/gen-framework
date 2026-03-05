@@ -28,8 +28,7 @@ use vm_primitives::gvm::{GvmContract, GvmContractCodeId};
     JsonSchema,
 )]
 pub struct GetAbiByContractIdRequest {
-    /// The contract to get ABIs for.
-    pub contract: GvmContract,
+    contract: GvmContract,
 }
 
 impl GetAbiByContractIdRequest {
@@ -90,8 +89,7 @@ impl GetAbiByContractIdResponse {
     JsonSchema,
 )]
 pub struct GetAbiByContractCodeIdRequest {
-    /// The contract code ID to get ABIs for.
-    pub contract_code_id: GvmContractCodeId,
+    contract_code_id: GvmContractCodeId,
 }
 
 impl GetAbiByContractCodeIdRequest {
@@ -148,7 +146,7 @@ mod tests {
             let entity_id = EntityId::from([0x22; 32]);
             let gvm_contract = GvmContract::new(
                 entity_id,
-                GvmComponentIndex::Specified(VmComponentIndex::new(5)),
+                GvmComponentIndex::specified(VmComponentIndex::new(5)),
             );
 
             let request = GetAbiByContractIdRequest::from(gvm_contract);
@@ -200,7 +198,7 @@ mod tests {
             let entity_id = EntityId::from([0xab; 32]);
             let gvm_contract = GvmContract::new(
                 entity_id,
-                GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+                GvmComponentIndex::specified(VmComponentIndex::new(7)),
             );
 
             let request = GetAbiByContractIdRequest::from(gvm_contract);

@@ -15,7 +15,7 @@ crate-type = ["rlib"]
 [dependencies]
 borsh = { workspace = true }
 genie = { workspace = true }
-token-mock = { path = "../token-mock" }
+token-mock = { workspace = true }
 
 [features]
 genie_contract = []

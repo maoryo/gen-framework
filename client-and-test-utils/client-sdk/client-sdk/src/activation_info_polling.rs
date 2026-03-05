@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gen_rpc_client::types::{ActivationId as RpcActivationId, ActivationInfo};
+use gen_rpc_client::types::{ActivationId, ActivationInfo};
 
 use crate::wait_strategy::WaitStrategy;
 use crate::{
@@ -69,7 +69,7 @@ impl Default for ActivationInfoPollConfig {
 /// `config.max_attempts()` attempts, or if the underlying transport returns an error.
 pub(crate) async fn poll_activation_info_until_terminal_with_config<T: Transport>(
     transport: &T,
-    activation_id: RpcActivationId,
+    activation_id: ActivationId,
     config: ActivationInfoPollConfig,
     wait_strategy: &dyn WaitStrategy,
 ) -> Result<ActivationInfo> {
@@ -82,7 +82,7 @@ pub(crate) async fn poll_activation_info_until_terminal_with_config<T: Transport
     let mut saw_any_info: bool = false;
 
     for attempt in 0..config.max_attempts {
-        if let Some(info) = transport.get_activation_info(activation_id.clone()).await? {
+        if let Some(info) = transport.get_activation_info(activation_id).await? {
             saw_any_info = true;
             if is_terminal_status(&info.status) {
                 return Ok(info);
@@ -97,7 +97,7 @@ pub(crate) async fn poll_activation_info_until_terminal_with_config<T: Transport
     if !saw_any_info {
         return Err(SdkError::ActivationPolling(
             ActivationPollingError::ActivationInfoNotAvailable {
-                activation_id: activation_id.0,
+                activation_id: activation_id.to_string(),
                 max_attempts: config.max_attempts,
             },
         ));
@@ -105,7 +105,7 @@ pub(crate) async fn poll_activation_info_until_terminal_with_config<T: Transport
 
     Err(SdkError::ActivationPolling(
         ActivationPollingError::ActivationNotTerminal {
-            activation_id: activation_id.0,
+            activation_id: activation_id.to_string(),
             max_attempts: config.max_attempts,
         },
     ))
@@ -115,18 +115,16 @@ pub(crate) async fn poll_activation_info_until_terminal_with_config<T: Transport
 mod tests {
     use super::*;
     use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-
-    use gen_rpc_client::conversions;
-    use gen_rpc_client::types::{BlockIndex, ConsumedGas, EntityId, Event};
+    use gen_rpc_client::types::{BlockIndex, ConsumedGas, Event};
     use vm_primitives::{EntityId as VmEntityId, H256};
 
     use crate::{MockTransport, NoWaitStrategy};
 
     fn info_with(status: &str, events: Vec<Event>) -> ActivationInfo {
+        let zero = vm_primitives::EntityId::from_bytes([0; 32]);
         ActivationInfo {
-            from: EntityId("0x".to_string()),
-            to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
+            from: zero,
+            to: zero,
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations: Vec::new(),
@@ -146,13 +144,10 @@ mod tests {
         // Terminal status but missing activation result event -> polling returns the activation info.
         transport.push_activation_info_response(Ok(Some(info_with("success", Vec::new()))));
 
-        let id = vm_primitives::ActivationId::new(
-            H256::from_bytes([1; 32]),
-            VmEntityId::from_bytes([2; 32]),
-        );
+        let id = ActivationId::new(H256::from_bytes([1; 32]), VmEntityId::from_bytes([2; 32]));
         let got = poll_activation_info_until_terminal_with_config(
             &transport,
-            conversions::activation_id_to_rpc(id),
+            id,
             ActivationInfoPollConfig::new(Duration::from_millis(0), 3),
             &NoWaitStrategy,
         )

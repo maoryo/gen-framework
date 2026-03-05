@@ -10,7 +10,7 @@ pub mod permission_tests {
         use super::PermissionTestsClient;
         use alloc::format;
         use alloc::string::{String, ToString};
-        use fungible_token::FungibleTokenClient;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::{Component, Debug, Storage};
         use genie::{
             GvmComponentId, Result, StorageKey, deploy, error_type, installation_request, owner,
@@ -127,14 +127,12 @@ pub mod permission_tests {
                     "Attempting to call owner transfer_same_entity on non-owned holder: {holder_id:?}"
                 ));
 
-                let holder_client = FungibleTokenClient::new(holder_id);
+                let holder_ref: ft_impl::Holder = holder_id.try_into()?;
+                let recipient_ref: ft_impl::Holder = recipient_id.try_into()?;
 
-                // Try to call the holder's transfer_same_entity - this is #[owner]
-                // If we're not the owner, this should fail with a permission error
-                let result = holder_client
-                    .holder
+                let result = holder_ref
                     .local
-                    .transfer_same_entity(genie::AmountInSubunits::new(amount), recipient_id);
+                    .transfer_same_entity(genie::AmountInSubunits::new(amount), recipient_ref);
 
                 match result {
                     Ok(_) => {
@@ -172,13 +170,12 @@ pub mod permission_tests {
                     "Attempting to call owner transfer_same_entity on owned holder: {holder_id:?}"
                 ));
 
-                let holder_client = FungibleTokenClient::new(holder_id);
+                let holder_ref: ft_impl::Holder = holder_id.try_into()?;
+                let recipient_ref: ft_impl::Holder = recipient_id.try_into()?;
 
-                // Since we own this holder, transfer_same_entity should succeed
-                let result = holder_client
-                    .holder
+                let result = holder_ref
                     .local
-                    .transfer_same_entity(genie::AmountInSubunits::new(amount), recipient_id);
+                    .transfer_same_entity(genie::AmountInSubunits::new(amount), recipient_ref);
 
                 match result {
                     Ok(_) => {

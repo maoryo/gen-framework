@@ -430,39 +430,18 @@ impl BlockEventContext {
 ///
 /// Returns `EventDecodeError::InvalidComponentId` if the component ID cannot be parsed.
 pub fn parse_component_index(component_id: &ComponentId) -> Result<u32, EventDecodeError> {
-    use std::str::FromStr;
-
-    // First, try to parse as bech32m format (display format)
-    if let Ok(gvm_component_id) = GvmComponentId::from_str(&component_id.0) {
-        let component_type_index = gvm_component_id
-            .header()
-            .component_code_id()
-            .component_type_index()
-            .as_u32();
-        return Ok(component_type_index);
-    }
-
-    // Otherwise, try to parse as hex-encoded bytes (RPC format)
-    let hex_str = component_id.0.strip_prefix("0x").unwrap_or(&component_id.0);
-    let bytes = hex::decode(hex_str).map_err(|e| {
-        EventDecodeError::InvalidComponentId(format!("{}: invalid hex: {}", component_id.0, e))
-    })?;
-
+    let bytes = component_id.to_serialized_bytes();
     let gvm_component_id: GvmComponentId = borsh::from_slice(&bytes).map_err(|e| {
         EventDecodeError::InvalidComponentId(format!(
-            "{}: failed to deserialize GvmComponentId: {}",
-            component_id.0, e
+            "{component_id}: failed to deserialize GvmComponentId: {e}"
         ))
     })?;
 
-    // Get the component type index from the header's component_code_id
-    let component_type_index = gvm_component_id
+    Ok(gvm_component_id
         .header()
         .component_code_id()
         .component_type_index()
-        .as_u32();
-
-    Ok(component_type_index)
+        .as_u32())
 }
 
 /// Parses the contract code ID from a ComponentId string.
@@ -489,26 +468,10 @@ pub fn parse_component_index(component_id: &ComponentId) -> Result<u32, EventDec
 pub fn parse_contract_code_id(
     component_id: &ComponentId,
 ) -> Result<GvmContractCodeId, EventDecodeError> {
-    use std::str::FromStr;
-
-    // First, try to parse as bech32m format (display format)
-    if let Ok(gvm_component_id) = GvmComponentId::from_str(&component_id.0) {
-        return Ok(gvm_component_id
-            .header()
-            .component_code_id()
-            .contract_code_id());
-    }
-
-    // Otherwise, try to parse as hex-encoded bytes (RPC format)
-    let hex_str = component_id.0.strip_prefix("0x").unwrap_or(&component_id.0);
-    let bytes = hex::decode(hex_str).map_err(|e| {
-        EventDecodeError::InvalidComponentId(format!("{}: invalid hex: {}", component_id.0, e))
-    })?;
-
+    let bytes = component_id.to_serialized_bytes();
     let gvm_component_id: GvmComponentId = borsh::from_slice(&bytes).map_err(|e| {
         EventDecodeError::InvalidComponentId(format!(
-            "{}: failed to deserialize GvmComponentId: {}",
-            component_id.0, e
+            "{component_id}: failed to deserialize GvmComponentId: {e}"
         ))
     })?;
 
@@ -611,8 +574,8 @@ pub fn extract_user_events_from_block(
             BlockOrderEventKind::ActivationStart(_) => continue,
         };
 
-        let entity_id = order_event.entity.0.clone();
-        let activation_id = order_event.activation_id.0.clone();
+        let entity_id = order_event.entity.to_string();
+        let activation_id = order_event.activation_id.to_string();
 
         for op_result in &activation_end.operation_results {
             let contract_address = op_result.target_component.clone();
@@ -809,8 +772,8 @@ pub fn extract_gvm_events_from_block(
             BlockOrderEventKind::ActivationStart(_) => continue,
         };
 
-        let entity_id = order_event.entity.0.clone();
-        let activation_id = order_event.activation_id.0.clone();
+        let entity_id = order_event.entity.to_string();
+        let activation_id = order_event.activation_id.to_string();
 
         for op_result in &activation_end.operation_results {
             let contract_address = op_result.target_component.clone();
@@ -1468,8 +1431,8 @@ impl EventParser {
                 BlockOrderEventKind::ActivationStart(_) => continue,
             };
 
-            let entity_id = order_event.entity.0.clone();
-            let activation_id = order_event.activation_id.0.clone();
+            let entity_id = order_event.entity.to_string();
+            let activation_id = order_event.activation_id.to_string();
 
             for op_result in &activation_end.operation_results {
                 let contract_address = op_result.target_component.clone();

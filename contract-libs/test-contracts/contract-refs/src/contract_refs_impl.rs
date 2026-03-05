@@ -14,11 +14,11 @@ pub mod contract_refs {
             AmountInSubunits, Component, GvmComponentId, Result, deploy, owner, public, view,
         };
 
-        // All contract reference types come from the provider's generated
-        // component_refs module. The consumer has no contract-refs metadata.
-        use ::token_mock::token_mock::component_refs::{
-            Alpha, Beta, Implementation, alpha, implementation,
-        };
+        // All contract reference types come from the provider's generated modules.
+        // The consumer has no contract-refs metadata - these types are provided
+        // by token-mock's `#[contract]` macro.
+        use token_mock::implementation::{Implementation, implementation};
+        use token_mock::instance::{Alpha, Beta, alpha};
 
         /// Pool configuration stored in the contract.
         ///
@@ -248,9 +248,7 @@ pub mod contract_refs {
                 &self,
                 holder: alpha::Holder,
             ) -> Result<GvmComponentId> {
-                // Extract the component ID from the Holder and wrap it as Alpha
-                // This should succeed because Holder is from the Alpha instance
-                let alpha = Alpha::new(*holder.component_id())?;
+                let alpha: Alpha = (*holder.component_id()).try_into()?;
 
                 // Call validate_alpha through the client - tests that Holder's ID works as Alpha
                 let self_id = Component::current_operation_context().to;
@@ -259,6 +257,65 @@ pub mod contract_refs {
                     .remote
                     .validate_alpha(alpha)
                     .await?;
+                Ok(result)
+            }
+
+            // =========================================================================
+            // Contract Ref Router Tests
+            // =========================================================================
+            //
+            // These methods test using `.local` and `.remote` routers on
+            // component-level contract ref types. Contract refs with routers
+            // allow direct method invocation without needing to manually
+            // construct a client.
+
+            /// Call `get_self_id` on an Alpha Root via its `.remote` router.
+            ///
+            /// Demonstrates that component-level contract refs (e.g., `alpha::Root`)
+            /// include `.remote` routers for async cross-entity calls.
+            #[owner]
+            pub async fn call_alpha_root_via_remote(
+                &self,
+                root: alpha::Root,
+            ) -> Result<GvmComponentId> {
+                let result = root.remote.get_self_id().await?;
+                Ok(result)
+            }
+
+            /// Call `get_balance` on an Alpha Holder via its `.remote` router.
+            ///
+            /// Demonstrates calling a method on a Holder component from a
+            /// different contract instance using the embedded remote router.
+            #[owner]
+            pub async fn call_alpha_holder_get_balance_via_remote(
+                &self,
+                holder: alpha::Holder,
+            ) -> Result<AmountInSubunits> {
+                let result = holder.remote.get_balance().await?;
+                Ok(result)
+            }
+
+            /// Call `get_self_id` on an Alpha Root via its `.local` router.
+            ///
+            /// Demonstrates that component-level contract refs include `.local`
+            /// routers for synchronous same-entity calls. Only works when the
+            /// referenced component is on the same entity as the caller.
+            #[owner]
+            pub fn call_alpha_root_via_local(&self, root: alpha::Root) -> Result<GvmComponentId> {
+                let result = root.local.get_self_id()?;
+                Ok(result)
+            }
+
+            /// Call `get_self_id` on an Implementation Root via its `.remote` router.
+            ///
+            /// Demonstrates that implementation-level component refs also
+            /// include `.remote` routers.
+            #[owner]
+            pub async fn call_impl_root_via_remote(
+                &self,
+                root: implementation::Root,
+            ) -> Result<GvmComponentId> {
+                let result = root.remote.get_self_id().await?;
                 Ok(result)
             }
 

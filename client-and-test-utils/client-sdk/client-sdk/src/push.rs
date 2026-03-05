@@ -7,15 +7,16 @@ use bytes::Bytes;
 use ecalls::types::{ComponentCall, ENTITY_MANAGER_PUSH_FUNC};
 use gen_contract_metadata::artifacts_manifest::ContractArtifactsManifest;
 use gen_riscv_artifact::RiscvCodeArtifact;
-use gen_rpc_client::errors::HexValidationError;
 use gen_rpc_client::types::Base64Bytes;
-use gen_rpc_client::validations::validate_hex_id_str;
-use hex::decode;
+use gen_rpc_wire::{
+    EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
+    EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
+};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use tokio::fs::read;
 use vm_primitives::{
-    BlockIndex, EntityId, EntityNonce,
+    BlockIndex, EddsaSignature, EntityId, EntityIdSigner,
     gvm::{
         ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
         GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
@@ -26,10 +27,6 @@ use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_byt
 use crate::entity_manager::EntityManagerClient;
 use crate::errors::{Result, SdkError};
 use crate::{Transport, errors::TracePollingError};
-use gen_rpc_wire::ExternalActivation;
-
-/// Entity ID string length: 64 hex characters (32 bytes) + 2 for "0x" = 66 total length
-const ENTITY_ID_STR_LENGTH: usize = 66;
 
 /// Error type for push operations.
 #[derive(Debug, Error)]
@@ -102,11 +99,7 @@ pub enum PushError {
 
     /// Invalid entity ID format.
     #[error("invalid entity ID: {0}")]
-    InvalidEntityId(HexValidationError),
-
-    /// Failed to decode hex string for entity ID.
-    #[error("failed to decode hex string for entity ID: {0}")]
-    DecodeHexFailed(String),
+    InvalidEntityId(String),
 
     /// Failed to serialize external activation.
     #[error("failed to serialize external activation: {0}")]
@@ -342,7 +335,7 @@ where
     Ok(GvmContractCodeId::new(pusher_entity, push_index))
 }
 
-/// Creates a push activation payload and signature from a contract artifacts manifest.
+/// Creates a push activation payload from a contract artifacts manifest.
 ///
 /// This function reads the manifest file, loads all ELF files referenced in the manifest,
 /// converts them to RiscvCodeArtifact, and creates an external activation payload for
@@ -355,9 +348,8 @@ where
 ///
 /// # Returns
 ///
-/// Returns `Ok((payload, signature))` where:
+/// Returns `Ok(payload)` where:
 /// - `payload` - Base64-encoded activation payload
-/// - `signature` - Base64-encoded signature (currently a dummy signature for testing)
 ///
 /// # Errors
 ///
@@ -365,40 +357,21 @@ where
 pub async fn push_payload_from_manifest(
     manifest_path: impl AsRef<Path>,
     entity_id: &str,
-) -> PushResult<(Base64Bytes, Base64Bytes)> {
+) -> PushResult<Base64Bytes> {
     let manifest_path = manifest_path.as_ref();
     let code_artifacts = code_artifacts_from_manifest_with_reader(manifest_path, read).await?;
 
-    // Serialize code artifacts using borsh
     let serialized_artifacts =
         borsh::to_vec(&code_artifacts).map_err(PushError::SerializeArtifactsFailed)?;
 
-    // Validate entity ID format: 64 hex characters (32 bytes) + 2 for "0x" = 66 total length
-    validate_hex_id_str(entity_id, Some(ENTITY_ID_STR_LENGTH))
-        .map_err(PushError::InvalidEntityId)?;
+    let entity_id: EntityId = entity_id
+        .parse()
+        .map_err(|e| PushError::InvalidEntityId(format!("{e}")))?;
 
-    // Decode hex string to bytes (EntityId::from_str_id only copies ASCII bytes, not hex-decoded)
-    // Since we validated the length above, we know it's exactly 64 hex chars = 32 bytes
-    let hex_without_prefix = entity_id.strip_prefix("0x").unwrap_or(entity_id);
-    let decoded_bytes =
-        decode(hex_without_prefix).map_err(|e| PushError::DecodeHexFailed(format!("{e}")))?;
-
-    if decoded_bytes.len() != 32 {
-        return Err(PushError::DecodeHexFailed(format!(
-            "decoded hex length is not 32 bytes (got {} bytes)",
-            decoded_bytes.len()
-        )));
-    }
-
-    let mut entity_id_bytes = [0u8; 32];
-    entity_id_bytes.copy_from_slice(&decoded_bytes);
-    let entity_id = EntityId::from_bytes(entity_id_bytes);
-
-    // Convert RPC EntityId to blockchain-core EntityId
     let entity_manager_component_id = GvmComponentId::new(
         entity_id,
         GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
+            .version(ContractVersion::LATEST)
             .index(GvmComponentIndex::ENTITY_MANAGER)
             .contract(GvmContract::new(
                 entity_id,
@@ -419,24 +392,21 @@ pub async fn push_payload_from_manifest(
         serialized_artifacts,
     );
 
-    // Build activation payload (server will convert to GenExternalActivation)
+    // Build canonical external activation wire payload.
+    // TODO(CORE-561): Use canonical signing flow and protocol-config header fields.
     let payload = ExternalActivation::builder()
         .component_call(component_call)
-        .sender_entity_id(entity_id)
-        .nonce(EntityNonce::new(0)) // TODO(DVNV-96): Get actual nonce from entity state
-        .max_block(BlockIndex::new(u128::MAX))
+        .to(entity_id)
+        .signer(EntityIdSigner::new(entity_id))
+        .signature(EddsaSignature::new([0u8; 64]))
+        .version(EXTERNAL_ACTIVATION_VERSION)
+        .chain_id(EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS)
+        .valid_until_block(BlockIndex::new(u128::MAX))
+        .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
         .build();
 
     // Serialize payload to borsh bytes
     let activation_bytes = borsh::to_vec(&payload).map_err(PushError::SerializeActivationFailed)?;
 
-    // Wrap in Base64Bytes
-    let payload = Base64Bytes::from(Bytes::from(activation_bytes));
-
-    // Create dummy signature (non-empty to satisfy RPC validation)
-    // TODO: NET-52 Replace with real signature over the payload in production
-    // For now, using a dummy signature for testing purposes
-    let signature = Base64Bytes::from(Bytes::from_static(b"dummy_signature_for_testing_only"));
-
-    Ok((payload, signature))
+    Ok(Base64Bytes::from(Bytes::from(activation_bytes)))
 }

@@ -59,7 +59,7 @@ pub trait MyRpcApi {
     ///
     /// # Returns
     /// - EntityInfo (Entity details including owner, balance, and components)
-    #[method(name = "get_entity")]
+    #[method(name = "getEntity")]
     async fn get_entity(&self, entity_id: EntityId) -> RpcResult<EntityInfo>;
 }
 ```

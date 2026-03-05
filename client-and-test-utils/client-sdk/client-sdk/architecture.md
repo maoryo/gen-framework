@@ -69,7 +69,7 @@ clients that internally delegate to the same API.
 
 The SDK exposes two receipt types for different activation-chain traversal needs:
 
-- `ActivationReceipt<T>`: waits only for the **single activation** identified by the `RpcActivationId` to reach a terminal status and returns the terminal `ActivationInfo`. Use `receipt.wait_for_info().await?` when you only need the terminal status/events (for logging, debugging, or custom result decoding) and **do not** need the SDK to traverse continuations.
+- `ActivationReceipt<T>`: waits only for the **single activation** identified by the `ActivationId` to reach a terminal status and returns the terminal `ActivationInfo`. Use `receipt.wait_for_info().await?` when you only need the terminal status/events (for logging, debugging, or custom result decoding) and **do not** need the SDK to traverse continuations.
 - `TraceReceipt<T, R>`: follows the full activation chain (continuations) to obtain the final, typed result. Use `receipt.wait_for_outcome().await?` for normal contract `/call` usage where you want a decoded `R`.
   - The terminal outcome is returned as `TraceOutcome<R>`, which contains both the decoded result and the originating terminal `ActivationInfo` (so you can inspect status/events alongside the decoded value).
 
@@ -78,7 +78,7 @@ In this SDK, “continuations” are activation IDs that represent follow-up/chi
 **`ActivationReceipt<T>` flow**
 
 1. `receipt.wait_for_info().await?` polls via `Transport::get_activation_info`.
-2. Polling continues until the *single* `RpcActivationId` reaches a terminal status (not `pending`/`running`).
+2. Polling continues until the *single* `ActivationId` reaches a terminal status (not `pending`/`running`).
 3. Returns the terminal `ActivationInfo`.
 
 **`TraceReceipt<T, R>` flow**

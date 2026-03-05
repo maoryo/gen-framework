@@ -5,6 +5,7 @@ use gen_test_tools::{
     ValidatorContainer, ValidatorContainerConfig, ValidatorContainerError, ValidatorMode,
     create_test_context,
 };
+use rpc_types::GetBlockRequest;
 
 /// Test that verifies we can start a validator container and communicate via RPC.
 #[tokio::test]
@@ -14,7 +15,7 @@ async fn validator_container_starts_and_responds_to_rpc() {
 
     // Test basic RPC call - get genesis block
     let block = client
-        .get_block(BlockIndex::from(0u64))
+        .get_block(GetBlockRequest::new(BlockIndex::from(0u64)))
         .await
         .expect("should get genesis block");
 

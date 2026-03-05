@@ -363,8 +363,8 @@ mod tests {
         let entity = EntityId::from_u64(43);
         let owner = make_component_owner(
             entity,
-            GvmComponentIndex::Specified(VmComponentIndex::new(3)),
-            ContractVersion::Specific(9),
+            GvmComponentIndex::specified(VmComponentIndex::new(3)),
+            ContractVersion::specific(9),
         );
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
@@ -380,7 +380,7 @@ mod tests {
         assert!(matches!(
             compact.owner(),
             DefaultGvmOrigin::Component(component_id)
-                if component_id.header().version() == &ContractVersion::Latest
+                if component_id.header().version() == &ContractVersion::LATEST
         ));
     }
 
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn from_entity_manager_component_info_fails_with_non_required_version() {
         let owner = make_test_owner();
-        let non_required_version = ContractVersion::Specific(100);
+        let non_required_version = ContractVersion::specific(100);
 
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
@@ -505,13 +505,13 @@ mod tests {
         let owner_component_index = VmComponentIndex::new(9);
         let owner = make_component_owner(
             entity,
-            GvmComponentIndex::Specified(owner_component_index),
-            ContractVersion::Specific(4),
+            GvmComponentIndex::specified(owner_component_index),
+            ContractVersion::specific(4),
         );
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+                GvmComponentIndex::specified(VmComponentIndex::new(1)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -520,7 +520,7 @@ mod tests {
             ))
             .owner(owner)
             .status(ComponentInstallationStatus::Ready)
-            .installed_version(ContractVersion::Specific(11))
+            .installed_version(ContractVersion::specific(11))
             .build();
 
         let compact = InstalledCompactComponentInfo::from_component_info(&full_info)
@@ -543,7 +543,7 @@ mod tests {
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+                GvmComponentIndex::specified(VmComponentIndex::new(1)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -552,7 +552,7 @@ mod tests {
             ))
             .owner(owner)
             .status(ComponentInstallationStatus::Ready)
-            .installed_version(ContractVersion::Specific(9))
+            .installed_version(ContractVersion::specific(9))
             .build();
 
         let result = InstalledCompactComponentInfo::from_component_info(&full_info);
@@ -565,15 +565,12 @@ mod tests {
     #[test]
     fn compact_from_component_info_maps_unspecified_owner_to_entity_manager_index() {
         let entity = EntityId::from_u64(303);
-        let owner = make_component_owner(
-            entity,
-            GvmComponentIndex::Unspecified,
-            ContractVersion::Latest,
-        );
+        let owner =
+            make_component_owner(entity, GvmComponentIndex::ACCOUNT, ContractVersion::LATEST);
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(2)),
+                GvmComponentIndex::specified(VmComponentIndex::new(2)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -582,7 +579,7 @@ mod tests {
             ))
             .owner(owner)
             .status(ComponentInstallationStatus::Installing)
-            .installed_version(ContractVersion::Specific(5))
+            .installed_version(ContractVersion::specific(5))
             .build();
 
         let compact = InstalledCompactComponentInfo::from_component_info(&full_info)
@@ -599,11 +596,11 @@ mod tests {
         let owner_component_id = GvmComponentId::new(
             entity,
             GvmComponentHeader::builder()
-                .version(ContractVersion::Specific(3))
-                .index(GvmComponentIndex::Specified(VmComponentIndex::new(6)))
+                .version(ContractVersion::specific(3))
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(6)))
                 .contract(GvmContract::new(
                     entity,
-                    GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+                    GvmComponentIndex::specified(VmComponentIndex::new(1)),
                 ))
                 .component_code_id(GvmComponentCodeId::new(
                     entity,
@@ -615,7 +612,7 @@ mod tests {
         let compact = InstalledCompactComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+                GvmComponentIndex::specified(VmComponentIndex::new(7)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -624,7 +621,7 @@ mod tests {
             ))
             .owner_component_index_in_entity(VmComponentIndex::new(6))
             .status(ComponentInstallationStatus::Ready)
-            .installed_version(ContractVersion::Specific(12))
+            .installed_version(ContractVersion::specific(12))
             .build();
 
         let reconstructed = compact
@@ -647,11 +644,11 @@ mod tests {
         let owner_component_id = GvmComponentId::new(
             actual_owner_entity,
             GvmComponentHeader::builder()
-                .version(ContractVersion::Specific(3))
-                .index(GvmComponentIndex::Specified(VmComponentIndex::new(6)))
+                .version(ContractVersion::specific(3))
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(6)))
                 .contract(GvmContract::new(
                     actual_owner_entity,
-                    GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+                    GvmComponentIndex::specified(VmComponentIndex::new(1)),
                 ))
                 .component_code_id(GvmComponentCodeId::new(
                     actual_owner_entity,
@@ -663,7 +660,7 @@ mod tests {
         let compact = InstalledCompactComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 expected_entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+                GvmComponentIndex::specified(VmComponentIndex::new(7)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 expected_entity,
@@ -672,7 +669,7 @@ mod tests {
             ))
             .owner_component_index_in_entity(VmComponentIndex::new(6))
             .status(ComponentInstallationStatus::Ready)
-            .installed_version(ContractVersion::Specific(12))
+            .installed_version(ContractVersion::specific(12))
             .build();
 
         let result = compact.to_component_info(expected_entity, owner_component_id);
@@ -691,11 +688,11 @@ mod tests {
         let owner_component_id = GvmComponentId::new(
             entity,
             GvmComponentHeader::builder()
-                .version(ContractVersion::Specific(3))
-                .index(GvmComponentIndex::Specified(VmComponentIndex::new(7)))
+                .version(ContractVersion::specific(3))
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(7)))
                 .contract(GvmContract::new(
                     entity,
-                    GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+                    GvmComponentIndex::specified(VmComponentIndex::new(1)),
                 ))
                 .component_code_id(GvmComponentCodeId::new(
                     entity,
@@ -707,7 +704,7 @@ mod tests {
         let compact = InstalledCompactComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+                GvmComponentIndex::specified(VmComponentIndex::new(7)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -716,7 +713,7 @@ mod tests {
             ))
             .owner_component_index_in_entity(VmComponentIndex::new(6))
             .status(ComponentInstallationStatus::Ready)
-            .installed_version(ContractVersion::Specific(12))
+            .installed_version(ContractVersion::specific(12))
             .build();
 
         let result = compact.to_component_info(entity, owner_component_id);
@@ -735,7 +732,7 @@ mod tests {
         let original = InstalledCompactComponentInfo::builder()
             .gvm_contract(GvmContract::new(
                 entity,
-                GvmComponentIndex::Specified(VmComponentIndex::new(4)),
+                GvmComponentIndex::specified(VmComponentIndex::new(4)),
             ))
             .component_code_id(GvmComponentCodeId::new(
                 entity,
@@ -744,7 +741,7 @@ mod tests {
             ))
             .owner_component_index_in_entity(VmComponentIndex::new(1))
             .status(ComponentInstallationStatus::Installing)
-            .installed_version(ContractVersion::Specific(18))
+            .installed_version(ContractVersion::specific(18))
             .build();
 
         let bytes = borsh::to_vec(&original).expect("serialization should succeed");

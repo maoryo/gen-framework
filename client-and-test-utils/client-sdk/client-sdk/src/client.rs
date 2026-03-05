@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bon::bon;
 use borsh::BorshDeserialize;
-use gen_rpc_client::types::ActivationId as RpcActivationId;
+use gen_rpc_client::types::ActivationId;
 
 use crate::FromContract;
 use crate::activation_info_polling::ActivationInfoPollConfig;
@@ -65,13 +65,13 @@ impl<T: Transport> Client<T> {
         C::from_contract(contract)
     }
 
-    pub fn receipt(&self, activation_id: RpcActivationId) -> ActivationReceipt<T> {
+    pub fn receipt(&self, activation_id: ActivationId) -> ActivationReceipt<T> {
         ActivationReceipt::new(self.clone(), activation_id)
     }
 
     pub fn trace_receipt<R: BorshDeserialize>(
         &self,
-        activation_id: RpcActivationId,
+        activation_id: ActivationId,
     ) -> TraceReceipt<T, R> {
         TraceReceipt::new(self.receipt(activation_id))
     }

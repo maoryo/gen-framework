@@ -5,6 +5,90 @@
   "component_type_index": 0,
   "methods": [
     {
+      "name": "call_alpha_holder_get_balance_via_remote",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "holder",
+          "type": {
+            "named": "token_mock::alpha::Holder"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "call_alpha_root_via_local",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "token_mock::alpha::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "call_alpha_root_via_remote",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "token_mock::alpha::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "call_impl_root_via_remote",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "root",
+          "type": {
+            "named": "token_mock::implementation::Root"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
       "name": "deploy",
       "access_modifier": "runtime_only",
       "params": [
@@ -416,54 +500,22 @@
                         {
                           "name": "version",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Latest",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specific",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
                         {
                           "name": "index",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Unspecified",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specified",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "tuple": [
-                                          {
-                                            "primitive": "u32"
-                                          }
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
@@ -499,29 +551,11 @@
                                 {
                                   "name": "component_index",
                                   "type": {
-                                    "enum": {
-                                      "variants": [
-                                        {
-                                          "name": "Unspecified",
-                                          "docs": []
-                                        },
-                                        {
-                                          "name": "Specified",
-                                          "fields": {
-                                            "tuple": [
-                                              {
-                                                "tuple": [
-                                                  {
-                                                    "primitive": "u32"
-                                                  }
-                                                ]
-                                              }
-                                            ]
-                                          },
-                                          "docs": []
-                                        }
-                                      ]
-                                    }
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
                                   },
                                   "docs": []
                                 }

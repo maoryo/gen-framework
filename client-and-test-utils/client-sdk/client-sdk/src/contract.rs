@@ -1,7 +1,6 @@
 //! Contract runtime helper.
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use gen_rpc_client::conversions;
 use vm_primitives::UserOperationMetadata;
 use vm_primitives::gvm::{GvmComponentId, GvmContract};
 
@@ -85,8 +84,7 @@ impl<T: Transport> Contract<T> {
             .transport()
             .send_call(&self.component_id, func, args, self.metadata.clone())
             .await?;
-        let rpc_activation_id = conversions::activation_id_to_rpc(activation_id);
-        Ok(self.client.trace_receipt(rpc_activation_id))
+        Ok(self.client.trace_receipt(activation_id))
     }
 
     /// Invoke a state-changing contract function via `/call`, expecting no return value.
@@ -155,10 +153,7 @@ mod tests {
             .call::<_, ()>("set", (1u64,))
             .await
             .expect("call result");
-        assert_eq!(
-            receipt.activation_id(),
-            &conversions::activation_id_to_rpc(expected)
-        );
+        assert_eq!(receipt.activation_id(), &expected);
     }
 
     #[tokio::test]
@@ -177,10 +172,7 @@ mod tests {
             .call_no_return("set", (1u64,))
             .await
             .expect("call_no_return result");
-        assert_eq!(
-            receipt.activation_id(),
-            &conversions::activation_id_to_rpc(expected)
-        );
+        assert_eq!(receipt.activation_id(), &expected);
     }
 
     #[tokio::test]
