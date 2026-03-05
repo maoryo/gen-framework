@@ -8,9 +8,9 @@
 //! implemented via a common internal helper to avoid duplication.
 
 use gen_contract_metadata::abi::abi_v1::{
-    AbiContractRefDef, AbiEnumDef, AbiMethodValueType, AbiSelfStorageSchema, AbiStructDef,
-    AbiTypeDefinition, AbiValueType, AbiVariant, AbiVariantFields, CONTRACT_REF_SEPARATOR,
-    PrimitiveType, parse_compact_address,
+    AbiContractRefDef, AbiEnumDef, AbiImportedDef, AbiMethodValueType, AbiSelfStorageSchema,
+    AbiStructDef, AbiTypeDefinition, AbiValueType, AbiVariant, AbiVariantFields,
+    CONTRACT_REF_SEPARATOR, PrimitiveType, parse_compact_address,
 };
 use gen_contract_metadata::abi::storage_key_to_hex;
 use gen_system_types::system_types;
@@ -938,7 +938,7 @@ fn value_type_to_tokens_impl(
             let inner_tokens = value_type_to_tokens_impl(inner, span, named_qualification)?;
             Ok(quote!(::client_sdk::types::IndexSet<#inner_tokens>))
         }
-        AbiMethodValueType::Imported(imported) => map_imported_path(imported.path.as_ref(), span),
+        AbiMethodValueType::Imported(imported) => map_imported_path(imported, span),
         AbiMethodValueType::ContractRef(_) => {
             // ContractRef types (including SelfRef variants) are wrappers around GvmComponentId.
             // For client SDK purposes, we treat them as their underlying GvmComponentId type.
@@ -1183,7 +1183,6 @@ fn named_to_tokens_with_qualification(
             local_type_names,
             module_prefix,
         } => {
-            // Handle path-style names like "token_mock::Alpha"
             let type_tokens = named_to_tokens(name);
             if local_type_names.contains(name) {
                 Ok(quote!(#module_prefix::#type_tokens))
@@ -1222,12 +1221,15 @@ fn tuple_tokens(elements: &[TokenStream2]) -> TokenStream2 {
     }
 }
 
-/// Maps an imported type path to `::client_sdk::types::TypeName`.
+/// Maps an imported type to `::client_sdk::types::TypeName` (or
+/// `::client_sdk::types::TypeName<Args...>` for generic imports).
 ///
 /// Types from the `genie` crate are mapped to `::client_sdk::types::TypeName`.
-/// This allows both system types (like `GvmComponentId`) and builtin component
-/// types (like `EntityManagerYieldData`) to be used in generated clients.
-fn map_imported_path(path: &str, span: proc_macro2::Span) -> Result<TokenStream2> {
+/// Generic type arguments are resolved structurally from [`AbiImportedDef::type_args`],
+/// avoiding any string-based parsing of parameterized type names.
+fn map_imported_path(imported: &AbiImportedDef, span: proc_macro2::Span) -> Result<TokenStream2> {
+    let path = imported.path.as_ref();
+
     // Validate path prefix
     if !path.starts_with(IMPORTED_TYPE_PATH_PREFIX) {
         return Err(syn::Error::new(
@@ -1249,8 +1251,17 @@ fn map_imported_path(path: &str, span: proc_macro2::Span) -> Result<TokenStream2
         ));
     }
 
-    let ident = format_ident!("{}", type_name);
-    Ok(quote!(::client_sdk::types::#ident))
+    let type_ident = format_ident!("{}", type_name);
+    if imported.type_args.is_empty() {
+        Ok(quote!(::client_sdk::types::#type_ident))
+    } else {
+        let args = imported
+            .type_args
+            .iter()
+            .map(|arg| value_type_to_tokens(arg, span))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(quote!(::client_sdk::types::#type_ident<#(#args),*>))
+    }
 }
 
 // =============================================================================
@@ -1307,7 +1318,7 @@ fn field_type_to_tokens(
             let inner_tokens = field_type_to_tokens(inner, span, registry)?;
             Ok(quote!(::client_sdk::types::IndexSet<#inner_tokens>))
         }
-        AbiValueType::Imported(imported) => map_imported_path(imported.path.as_ref(), span),
+        AbiValueType::Imported(imported) => map_imported_path(imported, span),
         AbiValueType::ContractRef(_) => {
             // Contract ref types in struct fields use GvmComponentId.
             // The protocol-level wrapper types are at a different module level,

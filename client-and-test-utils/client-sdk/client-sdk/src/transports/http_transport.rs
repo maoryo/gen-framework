@@ -17,18 +17,19 @@ use gen_rpc_client::types::{
     ActivationId as RpcActivationId, ActivationInfo, Base64Bytes, EntityId as RpcEntityId,
     ViewResult,
 };
-use gen_rpc_wire::{ExternalActivation, ReadOnlyActivation};
+use gen_rpc_wire::{
+    EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
+    EXTERNAL_ACTIVATION_VERSION, ExternalActivation, ReadOnlyActivation,
+};
 use rpc_types::{GetAbiByContractCodeIdResponse, GetAbiByContractIdResponse};
 use vm_primitives::{
     ActivationId,
     gvm::{GvmComponentId, GvmContract, GvmContractCodeId},
 };
-use vm_primitives::{BlockIndex, EntityId, EntityNonce, UserOperationMetadata};
+use vm_primitives::{BlockIndex, EddsaSignature, EntityId, EntityIdSigner, UserOperationMetadata};
 
 use crate::errors::{Result, SdkError, TransportError};
 use crate::transport::Transport;
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 /// JSON-RPC HTTP transport using the `ValidatorRpcApi` generated client.
 ///
@@ -39,7 +40,6 @@ use tokio::sync::Mutex;
 pub struct HttpTransport {
     client: HttpClient,
     sender_entity_id: EntityId,
-    next_nonce: Arc<Mutex<EntityNonce>>,
 }
 
 impl HttpTransport {
@@ -52,28 +52,7 @@ impl HttpTransport {
         Ok(Self {
             client,
             sender_entity_id,
-            next_nonce: Arc::new(Mutex::new(EntityNonce::new(0))),
         })
-    }
-
-    fn dummy_signature() -> Base64Bytes {
-        // Non-empty to satisfy server-side validation.
-        Base64Bytes::from(Bytes::from_static(b"dummy_signature_for_testing_only"))
-    }
-
-    async fn next_nonce(&self) -> Result<EntityNonce> {
-        // NOTE: This is a minimal nonce strategy for sequential calls from the same sender.
-        // It intentionally avoids relying on network state (DVNV-96) and instead keeps an
-        // in-transport counter shared across clones.
-        //
-        // We intentionally use an async mutex here since most of this code runs on green-threaded
-        // runtimes (Tokio), and blocking `std::sync::Mutex` is discouraged.
-        let mut guard = self.next_nonce.lock().await;
-        let current = *guard;
-        *guard = current
-            .increment_by_one()
-            .map_err(|err| SdkError::NonceOverflow(err.to_string()))?;
-        Ok(current)
     }
 
     fn build_function_call<A: BorshSerialize>(func: &str, args: A) -> Result<FunctionCall> {
@@ -88,17 +67,21 @@ impl HttpTransport {
         args: A,
         metadata: Option<UserOperationMetadata>,
     ) -> Result<Base64Bytes> {
-        let nonce = self.next_nonce().await?;
         let call_data = Self::build_function_call(func, args)?;
         let mut component_call = ComponentCall::new(*contract, func, call_data.input);
         if let Some(m) = metadata {
             component_call = component_call.with_metadata(m);
         }
+        // TODO(CORE-561): Replace placeholders with canonical signing and protocol config values.
         let payload = ExternalActivation::builder()
             .component_call(component_call)
-            .sender_entity_id(self.sender_entity_id)
-            .nonce(nonce)
-            .max_block(BlockIndex::new(u128::MAX))
+            .to(*contract.component_entity_id())
+            .signer(EntityIdSigner::new(self.sender_entity_id))
+            .signature(EddsaSignature::new([0u8; 64]))
+            .version(EXTERNAL_ACTIVATION_VERSION)
+            .chain_id(EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS)
+            .valid_until_block(BlockIndex::new(u128::MAX))
+            .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
             .build();
         let bytes = borsh::to_vec(&payload).map_err(|err| SdkError::Encode(err.to_string()))?;
         Ok(Base64Bytes::from(Bytes::from(bytes)))
@@ -130,14 +113,11 @@ impl Transport for HttpTransport {
         let payload = self
             .build_external_activation_payload(contract, func, args, metadata)
             .await?;
-        let signature = Self::dummy_signature();
-        let rpc_id = self
-            .client
-            .send_activation(payload, signature)
-            .await
-            .map_err(|err| TransportError::RequestFailed {
+        let rpc_id = self.client.send_activation(payload).await.map_err(|err| {
+            TransportError::RequestFailed {
                 message: err.to_string(),
-            })?;
+            }
+        })?;
         conversions::activation_id_from_rpc(rpc_id).map_err(|err| SdkError::Decode(err.to_string()))
     }
 
@@ -196,7 +176,6 @@ impl HttpTransport {
     /// # Arguments
     ///
     /// * `payload` - Base64-encoded activation payload
-    /// * `signature` - Base64-encoded signature
     ///
     /// # Returns
     ///
@@ -205,18 +184,12 @@ impl HttpTransport {
     /// # Errors
     ///
     /// Returns an [`SdkError`] if the request fails.
-    pub async fn send_raw_activation(
-        &self,
-        payload: Base64Bytes,
-        signature: Base64Bytes,
-    ) -> Result<ActivationId> {
-        let rpc_id = self
-            .client
-            .send_activation(payload, signature)
-            .await
-            .map_err(|err| TransportError::RequestFailed {
+    pub async fn send_raw_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        let rpc_id = self.client.send_activation(payload).await.map_err(|err| {
+            TransportError::RequestFailed {
                 message: err.to_string(),
-            })?;
+            }
+        })?;
         conversions::activation_id_from_rpc(rpc_id).map_err(|err| SdkError::Decode(err.to_string()))
     }
 
@@ -292,7 +265,6 @@ mod tests {
         expected_call_func: String,
         expected_call_contract: GvmComponentId,
         expected_sender: EntityId,
-        expected_first_nonce: EntityNonce,
         rpc_activation_id: RpcActivationId,
         abi_by_contract_id_result: std::result::Result<GetAbiByContractIdResponse, String>,
         abi_by_contract_code_id_result: std::result::Result<GetAbiByContractCodeIdResponse, String>,
@@ -303,19 +275,11 @@ mod tests {
         async fn send_activation(
             &self,
             payload: Base64Bytes,
-            signature: Base64Bytes,
         ) -> jsonrpsee::core::RpcResult<RpcActivationId> {
             if payload.as_ref().is_empty() {
                 return Err(jsonrpsee::types::ErrorObjectOwned::owned(
                     -32602,
                     "payload must not be empty",
-                    None::<()>,
-                ));
-            }
-            if signature.as_ref().is_empty() {
-                return Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                    -32602,
-                    "signature must not be empty",
                     None::<()>,
                 ));
             }
@@ -334,12 +298,20 @@ mod tests {
                 activation_payload.component_call.target,
                 self.expected_call_contract
             );
-            assert_eq!(activation_payload.sender_entity_id, self.expected_sender);
-            assert_eq!(activation_payload.nonce, self.expected_first_nonce);
             assert_eq!(
-                activation_payload.max_block,
+                activation_payload.signer,
+                EntityIdSigner::from(self.expected_sender)
+            );
+            assert_eq!(
+                activation_payload
+                    .to
+                    .unwrap_or(*self.expected_call_contract.component_entity_id()),
+                *self.expected_call_contract.component_entity_id()
+            );
+            assert_eq!(
+                activation_payload.valid_until_block,
                 BlockIndex::new(u128::MAX),
-                "client sends max_block = u128::MAX"
+                "client sends valid_until_block = u128::MAX"
             );
             assert_eq!(
                 activation_payload.component_call.call_data.entry_point,
@@ -456,11 +428,11 @@ mod tests {
             }
         }
 
-        async fn get_transaction(
+        async fn get_trace(
             &self,
-            _transaction_id: gen_rpc_client::types::TransactionId,
+            _trace_id: gen_rpc_client::types::TraceId,
             _expanded_info: bool,
-        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::TransactionInfo> {
+        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::TraceInfo> {
             Err(jsonrpsee::types::ErrorObjectOwned::owned(
                 -32601,
                 "not implemented",
@@ -485,6 +457,18 @@ mod tests {
             _activation_id: RpcActivationId,
         ) -> jsonrpsee::core::RpcResult<Option<ActivationInfo>> {
             Ok(None)
+        }
+
+        async fn run_trace(
+            &self,
+            _payload: Base64Bytes,
+            _block_index: gen_rpc_client::types::BlockIndex,
+        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::RunTraceJsonResponse> {
+            Err(jsonrpsee::types::ErrorObjectOwned::owned(
+                -32009,
+                "run_trace RPC method is not supported on HttpTransport",
+                None::<()>,
+            ))
         }
 
         async fn fund_account(
@@ -535,7 +519,6 @@ mod tests {
             expected_call_func: "noop".to_string(),
             expected_call_contract: contract,
             expected_sender: sender,
-            expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id,
             abi_by_contract_id_result: Err("not implemented".to_string()),
             abi_by_contract_code_id_result: Err("not implemented".to_string()),
@@ -576,7 +559,6 @@ mod tests {
             expected_call_func: "set".to_string(),
             expected_call_contract: contract,
             expected_sender: sender,
-            expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id: rpc_activation_id.clone(),
             abi_by_contract_id_result: Err("not implemented".to_string()),
             abi_by_contract_code_id_result: Err("not implemented".to_string()),
@@ -616,7 +598,6 @@ mod tests {
             expected_call_func: "noop".to_string(),
             expected_call_contract: contract,
             expected_sender: sender,
-            expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id,
             abi_by_contract_id_result: Ok(expected_contract_response.clone()),
             abi_by_contract_code_id_result: Ok(expected_contract_code_response.clone()),
@@ -634,7 +615,7 @@ mod tests {
 
         let contract_id = GvmContract::new(
             sender,
-            GvmComponentIndex::Specified(VmComponentIndex::new(0)),
+            GvmComponentIndex::specified(VmComponentIndex::new(0)),
         );
         let contract_response = transport
             .get_abi_by_contract_id(contract_id)
@@ -671,7 +652,6 @@ mod tests {
             expected_call_func: "noop".to_string(),
             expected_call_contract: contract,
             expected_sender: sender,
-            expected_first_nonce: EntityNonce::new(0),
             rpc_activation_id,
             abi_by_contract_id_result: Err(contract_err_message.to_string()),
             abi_by_contract_code_id_result: Err(contract_code_err_message.to_string()),
@@ -689,7 +669,7 @@ mod tests {
 
         let contract_id = GvmContract::new(
             sender,
-            GvmComponentIndex::Specified(VmComponentIndex::new(0)),
+            GvmComponentIndex::specified(VmComponentIndex::new(0)),
         );
         let contract_err = transport
             .get_abi_by_contract_id(contract_id)

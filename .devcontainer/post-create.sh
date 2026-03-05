@@ -6,7 +6,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "=== Setting up Gen smart contract development environment ==="
 
@@ -27,24 +26,22 @@ else
 fi
 
 # --- Gen CLI + Rust + RISC-V toolchain ---
-# Check: already in PATH > local binary in .devcontainer/ > install.sh from releases
+# Prefer already available gen (PATH or pre-placed .devcontainer/gen), then
+# fall back to release install.sh when authenticated.
 if command -v gen &>/dev/null; then
     echo "gen CLI already installed: $(command -v gen)"
-    # Ensure RISC-V toolchain is set up
     gen genie install-env --install
 elif [ -f "${SCRIPT_DIR}/gen" ]; then
     echo "Found local gen binary in .devcontainer/"
     cp "${SCRIPT_DIR}/gen" "${HOME}/bin/gen"
     chmod +x "${HOME}/bin/gen"
     echo "gen CLI installed at ${HOME}/bin/gen"
-    # Install RISC-V toolchain
     "${HOME}/bin/gen" genie install-env --install
 else
-    # Download requires GitHub authentication
     if ! gh auth status &>/dev/null; then
         echo ""
         echo "============================================================"
-        echo "  GitHub authentication required to download gen CLI"
+        echo "  GitHub authentication required to install gen CLI"
         echo ""
         echo "  Run the following command and choose HTTPS when prompted:"
         echo ""
@@ -60,7 +57,11 @@ else
         exit 0
     fi
 
-    bash "${REPO_ROOT}/install.sh" --install-dir "${HOME}/bin" --non-interactive
+    echo "Downloading and running install.sh from release..."
+    TEMP_INSTALL_SCRIPT="$(mktemp)"
+    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O "${TEMP_INSTALL_SCRIPT}" --clobber
+    bash "${TEMP_INSTALL_SCRIPT}" --install-dir "${HOME}/bin" --non-interactive
+    rm -f "${TEMP_INSTALL_SCRIPT}"
 fi
 
 # Ensure newly installed binaries are visible to the rest of this script.

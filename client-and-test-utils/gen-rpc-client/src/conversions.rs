@@ -2,7 +2,7 @@
 //!
 //! This module holds conversions that involve types defined in vm-primitives
 //! (or re-exported by blockchain-core from vm-primitives, e.g. `ActivationId`,
-//! `EntityId`, `BlockIndex`, `TransactionId`, `ComponentId`) and the
+//! `EntityId`, `BlockIndex`, `TransactionId`/`TraceId`, `ComponentId`) and the
 //! corresponding RPC types from this crate.
 
 use borsh::{from_slice, to_vec};
@@ -100,11 +100,11 @@ pub fn activation_id_to_rpc(value: ActivationId) -> crate::types::ActivationId {
     crate::types::ActivationId(value.to_string())
 }
 
-/// Converts `crate::types::TransactionId` to `TransactionId` (vm-primitives).
-pub fn transaction_id_from_rpc(
-    value: crate::types::TransactionId,
+/// Converts `crate::types::TraceId` to `TransactionId` (vm-primitives).
+pub fn trace_id_from_rpc(
+    value: crate::types::TraceId,
 ) -> Result<TransactionId, VmRpcConversionError> {
-    let bytes = decode_fixed_hex::<ACTIVATION_ID_BYTES_LENGTH>(&value.0, "TransactionId")?;
+    let bytes = decode_fixed_hex::<ACTIVATION_ID_BYTES_LENGTH>(&value.0, "TraceId")?;
     let entity_id = EntityId::from_slice(
         &bytes[ACTIVATION_ID_ENTITY_ID_STARTS_BYTES_INDEX..ACTIVATION_ID_BYTES_LENGTH],
     );
@@ -115,9 +115,9 @@ pub fn transaction_id_from_rpc(
     Ok(TransactionId::new(activation_id))
 }
 
-/// Converts `TransactionId` (vm-primitives) to `crate::types::TransactionId`.
-pub fn transaction_id_to_rpc(value: TransactionId) -> crate::types::TransactionId {
-    crate::types::TransactionId(encode_prefixed_hex(&value.to_array()))
+/// Converts `TransactionId` (vm-primitives) to `crate::types::TraceId`.
+pub fn trace_id_to_rpc(value: TransactionId) -> crate::types::TraceId {
+    crate::types::TraceId(encode_prefixed_hex(&value.to_array()))
 }
 
 /// Converts `crate::types::ComponentId` to `ComponentId` (vm-primitives).

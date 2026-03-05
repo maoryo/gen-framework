@@ -104,7 +104,7 @@ mod tests {
         let entity_id = EntityId::from([0x22; 32]);
         let gvm_contract = GvmContract::new(
             entity_id,
-            GvmComponentIndex::Specified(VmComponentIndex::new(5)),
+            GvmComponentIndex::specified(VmComponentIndex::new(5)),
         );
 
         // Create request directly from GvmContract

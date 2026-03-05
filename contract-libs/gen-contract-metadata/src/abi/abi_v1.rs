@@ -1243,12 +1243,29 @@ impl AbiEnumDef {
 
 /// Imported type definition metadata
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    bon::Builder,
+)]
 pub struct AbiImportedDef {
     /// Fully-qualified path that can be resolved by downstream tooling.
     pub path: SystemPath,
     /// Canonical fallback describing the physical layout of the import.
     pub layout: Box<AbiValueType>,
+    /// Generic type arguments, empty for non-generic types.
+    ///
+    /// For generic system types like `CallbackResult<T>`, this contains the
+    /// concrete type arguments (e.g., `[Primitive(Bool)]` for `CallbackResult<bool>`).
+    #[builder(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_args: Vec<AbiMethodValueType>,
 }
 
 /// Contract reference definition with validation metadata.
@@ -2202,10 +2219,12 @@ mod tests {
                 AbiTypeDefinition::builder()
                     .name("AmountInSubunits".into())
                     .docs(vec![" System import".into()])
-                    .def(AbiValueType::Imported(AbiImportedDef {
-                        path: SystemPath::from("genie::AmountInSubunits"),
-                        layout: Box::new(AbiValueType::primitive(PrimitiveType::U128)),
-                    }))
+                    .def(AbiValueType::Imported(
+                        AbiImportedDef::builder()
+                            .path(SystemPath::from("genie::AmountInSubunits"))
+                            .layout(Box::new(AbiValueType::primitive(PrimitiveType::U128)))
+                            .build(),
+                    ))
                     .build(),
             ])
             .build();
@@ -2381,10 +2400,12 @@ mod tests {
         let definition = AbiTypeDefinition {
             name: "AmountInSubunits".into(),
             docs: vec![],
-            def: AbiValueType::Imported(AbiImportedDef {
-                path: SystemPath::from("genie::AmountInSubunits"),
-                layout: Box::new(AbiValueType::primitive(PrimitiveType::U128)),
-            }),
+            def: AbiValueType::Imported(
+                AbiImportedDef::builder()
+                    .path(SystemPath::from("genie::AmountInSubunits"))
+                    .layout(Box::new(AbiValueType::primitive(PrimitiveType::U128)))
+                    .build(),
+            ),
         };
 
         let serialized =

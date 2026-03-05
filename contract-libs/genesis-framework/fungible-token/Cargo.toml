@@ -22,3 +22,9 @@ workspace = true
 
 [lib]
 crate-type = ["rlib"]
+
+[package.metadata.genie]
+implementation = { code_id = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
+
+[package.metadata.genie.instances]
+gen_token = { contract = "656e746974795f30000000000000000000000000000000000000000000000000::1" }

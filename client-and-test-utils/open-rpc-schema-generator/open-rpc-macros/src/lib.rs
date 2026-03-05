@@ -81,12 +81,12 @@ use quote::{format_ident, quote};
 /// #[rpc(server, client)]
 /// pub trait ValidatorRpcApi {
 ///     /// Sends a signed activation to the network.
-///     #[method(name = "send_activation")]
+///     #[method(name = "submitActivation")]
 ///     async fn send_activation(&self, payload: Base64Bytes) -> RpcResult<String>;
 /// }
 /// ```
 ///
-/// The generated OpenRPC spec will show method name as `"gen_send_activation"` (namespace + method name).
+/// The generated OpenRPC spec will show method name as `"gen_submitActivation"` (namespace + method name).
 ///
 /// ## Known Limitations
 ///
@@ -181,7 +181,7 @@ fn generate_single_method_registration(
     method: &parser::RpcMethod,
     attr: &OpenRpcAttr,
 ) -> proc_macro2::TokenStream {
-    // Prefix method name with namespace to match wire format (e.g., "gen_send_activation")
+    // Prefix method name with namespace to match wire format (e.g., "gen_submitActivation")
     let method_name = format!("{}_{}", attr.namespace, method.name);
     let description = &method.description;
 

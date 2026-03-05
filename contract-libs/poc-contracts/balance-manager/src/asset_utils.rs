@@ -4,7 +4,8 @@
 //! reducing code duplication across deposit, withdraw, get_balance, and send_order methods.
 
 use crate::balance_manager_errors::BalanceManagerError;
-use genie::{GvmComponentId, GvmContract, Result};
+use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
+use genie::{GvmContract, Result};
 
 /// Represents the type of asset (base or quote)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,10 +23,10 @@ pub struct AssetConfig {
     pub base_asset: GvmContract,
     /// The quote asset contract
     pub quote_asset: GvmContract,
-    /// The base token holder component ID
-    pub base_token_holder: GvmComponentId,
-    /// The quote token holder component ID
-    pub quote_token_holder: GvmComponentId,
+    /// The base token holder
+    pub base_token_holder: ft_impl::Holder,
+    /// The quote token holder
+    pub quote_token_holder: ft_impl::Holder,
 }
 
 /// Validates that base and quote assets are configured and returns them
@@ -59,8 +60,8 @@ pub fn validate_assets_configured(
 ///
 /// # Arguments
 ///
-/// * `base_token_holder` - Optional base token holder component ID
-/// * `quote_token_holder` - Optional quote token holder component ID
+/// * `base_token_holder` - Optional base token holder
+/// * `quote_token_holder` - Optional quote token holder
 ///
 /// # Returns
 ///
@@ -70,9 +71,9 @@ pub fn validate_assets_configured(
 ///
 /// Returns error if either holder is not installed
 pub fn validate_holders_installed(
-    base_token_holder: Option<GvmComponentId>,
-    quote_token_holder: Option<GvmComponentId>,
-) -> Result<(GvmComponentId, GvmComponentId)> {
+    base_token_holder: Option<ft_impl::Holder>,
+    quote_token_holder: Option<ft_impl::Holder>,
+) -> Result<(ft_impl::Holder, ft_impl::Holder)> {
     let base = base_token_holder.ok_or_else(|| BalanceManagerError::HolderNotInstalled {
         holder_name: "Base token".into(),
     })?;
@@ -88,8 +89,8 @@ pub fn validate_holders_installed(
 ///
 /// * `base_asset` - Optional base asset contract
 /// * `quote_asset` - Optional quote asset contract
-/// * `base_token_holder` - Optional base token holder component ID
-/// * `quote_token_holder` - Optional quote token holder component ID
+/// * `base_token_holder` - Optional base token holder
+/// * `quote_token_holder` - Optional quote token holder
 ///
 /// # Returns
 ///
@@ -101,8 +102,8 @@ pub fn validate_holders_installed(
 pub fn build_asset_config(
     base_asset: Option<GvmContract>,
     quote_asset: Option<GvmContract>,
-    base_token_holder: Option<GvmComponentId>,
-    quote_token_holder: Option<GvmComponentId>,
+    base_token_holder: Option<ft_impl::Holder>,
+    quote_token_holder: Option<ft_impl::Holder>,
 ) -> Result<AssetConfig> {
     let (base_asset, quote_asset) = validate_assets_configured(base_asset, quote_asset)?;
     let (base_token_holder, quote_token_holder) =
@@ -133,7 +134,7 @@ pub fn build_asset_config(
 pub fn resolve_token_holder(
     config: &AssetConfig,
     asset_contract: GvmContract,
-) -> Result<(GvmComponentId, AssetType)> {
+) -> Result<(ft_impl::Holder, AssetType)> {
     if asset_contract == config.base_asset {
         Ok((config.base_token_holder, AssetType::Base))
     } else if asset_contract == config.quote_asset {

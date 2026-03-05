@@ -19,7 +19,7 @@ use tempfile::NamedTempFile;
 pub struct UnresolvedAbiType {
     /// Name as it appears in the consumer's ABI (e.g. `Alpha`).
     abi_name: String,
-    /// Full Rust import path segments (e.g. `["token_mock", "component_refs", "Alpha"]`).
+    /// Full Rust import path segments (e.g. `["token_mock", "instance", "Alpha"]`).
     rust_path: Vec<String>,
 }
 

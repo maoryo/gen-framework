@@ -50,8 +50,8 @@ use syn::{Error, ItemMod, ItemUse, UseTree, parse2};
 use super::generation::{
     OuterScopeReexportContext, SelfRefComponentInfo, build_role_map_and_components_metadata,
     generate_all_components, generate_component_traits, generate_component_type_names,
-    generate_contract_infrastructure, generate_implementation_type, generate_instance_types,
-    generate_outer_scope_reexports, generate_provider_component_refs, generate_self_ref_types,
+    generate_contract_infrastructure, generate_outer_scope_reexports,
+    generate_provider_component_refs, generate_self_ref_types,
 };
 use super::metadata::read_genie_metadata;
 use super::parsing::parse_contract_module;
@@ -120,6 +120,41 @@ fn collect_imported_type_paths(imports: &[ItemUse]) -> BTreeMap<String, String> 
         collect_use_tree_paths(&import.tree, "", &mut imported_type_paths);
     }
     imported_type_paths
+}
+
+/// Propagates the root component's installation_request return type import path
+/// to non-root components so that generated contract ref router code can
+/// resolve the type by its fully qualified path.
+///
+/// Without this, types like `Metadata` that are only imported into non-root
+/// modules via the macro-generated `use super::root::Metadata;` statement
+/// would remain unresolvable in the contract ref module scope.
+fn propagate_installation_return_type_import(
+    component_infos: &[ComponentInfo],
+    self_ref_infos: &mut [SelfRefComponentInfo],
+) {
+    let root = component_infos.iter().find(|c| c.is_root);
+    let return_type_name = root.and_then(|r| r.root_installation_return_type.as_deref());
+
+    let Some(type_name) = return_type_name else {
+        return;
+    };
+    if type_name == "()" {
+        return;
+    }
+
+    let root_imports = root.map(|r| collect_imported_type_paths(&r.imports));
+    let full_path = root_imports
+        .as_ref()
+        .and_then(|imports| imports.get(type_name))
+        .cloned()
+        .unwrap_or_else(|| type_name.to_string());
+
+    for info in self_ref_infos.iter_mut() {
+        if info.component_type_index() != 0 {
+            info.add_imported_type_path(type_name.to_string(), full_path.clone());
+        }
+    }
 }
 
 /// Build a `SelfRefComponentInfo` from a `ComponentInfo` and role map.
@@ -295,8 +330,6 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
 
     // Generate contract reference types from Cargo.toml metadata (if present)
     let metadata = read_genie_metadata().unwrap_or_default();
-    let instance_types = generate_instance_types(&metadata);
-    let implementation_type = generate_implementation_type(contract_name, &metadata);
 
     // Generate self-reference types for components within this contract
     // These allow type-safe references to components of the same contract instance
@@ -305,10 +338,13 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
     let role_map = build_role_map_and_components_metadata(contract_name, component_infos)
         .map_err(|err| Error::new(Span::call_site(), err.to_string()))?
         .role_map;
-    let self_ref_component_infos: Vec<SelfRefComponentInfo> = component_infos
+    let mut self_ref_component_infos: Vec<SelfRefComponentInfo> = component_infos
         .iter()
         .filter_map(|info| build_self_ref_component_info(info, &role_map))
         .collect();
+
+    propagate_installation_return_type_import(component_infos, &mut self_ref_component_infos);
+
     let self_ref_types = generate_self_ref_types(&self_ref_component_infos);
 
     // Generate provider-side component reference types
@@ -357,19 +393,12 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
 
             #contract_infra
 
-            // Contract reference types (instances and implementation)
-            #instance_types
-
-            #implementation_type
-
             // Self-reference types for components within this contract
             #self_ref_types
 
-            // Provider-side component reference types (importable by consumers)
             #provider_component_refs
         }
 
-        // Outer-scope re-exports for ergonomic imports
         #outer_scope_reexports
     })
 }

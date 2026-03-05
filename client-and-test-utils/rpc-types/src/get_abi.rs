@@ -148,7 +148,7 @@ mod tests {
             let entity_id = EntityId::from([0x22; 32]);
             let gvm_contract = GvmContract::new(
                 entity_id,
-                GvmComponentIndex::Specified(VmComponentIndex::new(5)),
+                GvmComponentIndex::specified(VmComponentIndex::new(5)),
             );
 
             let request = GetAbiByContractIdRequest::from(gvm_contract);
@@ -200,7 +200,7 @@ mod tests {
             let entity_id = EntityId::from([0xab; 32]);
             let gvm_contract = GvmContract::new(
                 entity_id,
-                GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+                GvmComponentIndex::specified(VmComponentIndex::new(7)),
             );
 
             let request = GetAbiByContractIdRequest::from(gvm_contract);

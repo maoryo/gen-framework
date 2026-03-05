@@ -76,7 +76,6 @@ mod tests {
         ActivationInfo {
             from: EntityId("0x".to_string()),
             to: EntityId("0x".to_string()),
-            gas_payer: EntityId("0x".to_string()),
             gas_used: ConsumedGas::default(),
             parent_activation: None,
             continuations: continuations

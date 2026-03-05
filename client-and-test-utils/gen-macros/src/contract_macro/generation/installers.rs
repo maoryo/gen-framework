@@ -163,7 +163,7 @@ pub(crate) fn generate_component_installer(
             ).await?;
 
             let new_component_header = genie::GvmComponentHeader::builder()
-                .version(genie::ContractVersion::Latest)
+                .version(genie::ContractVersion::LATEST)
                 .index(new_component.new_component_index)
                 .contract(gvm_contract)
                 .component_code_id(new_component.component_code_id)

@@ -22,10 +22,14 @@ use crate::contract_macro::generation::helpers::{
     extract_non_self_param_names, extract_non_self_params, generate_entry_point_name,
     generate_param_serialization, generate_param_serialization_remote, generate_tuple_type,
 };
-use crate::contract_macro::metadata::{
-    GenieMetadata, InstanceConfig, ParsedCodeId, ParsedComponentType,
-};
+#[cfg(test)]
+use crate::contract_macro::metadata::GenieMetadata;
+use crate::contract_macro::metadata::{InstanceConfig, ParsedCodeId, ParsedComponentType};
 use crate::contract_macro::types::FunctionInfo;
+
+fn exclude_from_contract_build_cfg() -> TokenStream2 {
+    quote! { #[cfg(not(all(feature = "genie_contract", target_arch = "riscv32")))] }
+}
 
 // =============================================================================
 // Router context for component-level contract refs
@@ -673,15 +677,12 @@ const INVALID_INSTANCE_CONFIG_MSG: &str = "expected either \
     `{ deployer_entity = \"0x...\", component_index = N }` or \
     `{ contract = \"entity::index\" }`";
 
-/// Error message template for invalid implementation configuration.
+#[cfg(test)]
 const INVALID_IMPL_CONFIG_MSG: &str = "expected either \
     `{ pusher_entity = \"0x...\", push_index = N }` or \
     `{ code_id = \"entity::index\" }`";
 
-/// Build a single instance type from configuration.
-///
-/// Returns a compile_error if the configuration is invalid, rather than
-/// silently skipping the instance.
+#[cfg(test)]
 fn build_instance_type(name: &str, config: &InstanceConfig) -> TokenStream2 {
     let Some(parsed) = config.parse_contract() else {
         let error_msg =
@@ -694,21 +695,7 @@ fn build_instance_type(name: &str, config: &InstanceConfig) -> TokenStream2 {
     generate_single_instance_type(&type_name, &parsed.deployer_entity, parsed.component_index)
 }
 
-/// Generate instance wrapper types from Cargo.toml metadata.
-///
-/// For each instance declared in `[package.metadata.genie.instances]`, this generates
-/// a wrapper struct at the contract level that validates the contract address.
-///
-/// Instance types are placed directly at the contract level (e.g., `token_mock::Alpha`)
-/// rather than in a nested module, since name collisions at the contract level are rare.
-///
-/// # Arguments
-///
-/// * `metadata` - The parsed Genie metadata from Cargo.toml.
-///
-/// # Returns
-///
-/// Token stream containing all instance types at contract level.
+#[cfg(test)]
 pub(crate) fn generate_instance_types(metadata: &GenieMetadata) -> TokenStream2 {
     if metadata.instances.is_empty() {
         return quote! {};
@@ -759,7 +746,7 @@ fn generate_single_instance_type(
                 let entity_bytes: [u8; 32] = [#(#byte_literals),*];
                 let entity_id = ::genie::EntityId::from_bytes(entity_bytes);
                 let vm_index = ::genie::VmComponentIndex::new(#component_index_literal);
-                let component_index = ::genie::GvmComponentIndex::Specified(vm_index);
+                let component_index = ::genie::GvmComponentIndex::specified(vm_index);
                 ::genie::GvmContract::new(entity_id, component_index)
             }
 
@@ -783,8 +770,8 @@ fn generate_single_instance_type(
                 let actual_contract = *id.header().contract();
                 if actual_contract != expected_contract {
                     return ::core::result::Result::Err(::genie::ContractRefError::InstanceMismatch {
-                        expected: expected_contract,
-                        actual: actual_contract,
+                        expected: ::alloc::boxed::Box::new(expected_contract),
+                        actual: ::alloc::boxed::Box::new(actual_contract),
                     });
                 }
                 ::core::result::Result::Ok(Self(id))
@@ -800,22 +787,7 @@ fn generate_single_instance_type(
     }
 }
 
-/// Generate implementation wrapper type from Cargo.toml metadata.
-///
-/// If `[package.metadata.genie.implementation]` is declared, this generates
-/// a wrapper struct named `Implementation` that validates the contract code ID.
-///
-/// The type is named simply `Implementation` and placed at the contract level
-/// (e.g., `token_mock::Implementation`) for consistency with instance types.
-///
-/// # Arguments
-///
-/// * `contract_name` - The name of the contract (for doc comments).
-/// * `metadata` - The parsed Genie metadata from Cargo.toml.
-///
-/// # Returns
-///
-/// Token stream containing the implementation type, or empty if not configured.
+#[cfg(test)]
 pub(crate) fn generate_implementation_type(
     contract_name: &str,
     metadata: &GenieMetadata,
@@ -899,8 +871,8 @@ fn generate_implementation_type_tokens(
                 let actual = id.header().component_code_id().contract_code_id();
                 if actual != expected {
                     return ::core::result::Result::Err(::genie::ContractRefError::ImplementationMismatch {
-                        expected,
-                        actual,
+                        expected: ::alloc::boxed::Box::new(expected),
+                        actual: ::alloc::boxed::Box::new(actual),
                     });
                 }
                 ::core::result::Result::Ok(Self(id))
@@ -1079,8 +1051,8 @@ fn generate_instance_component_type(
         let actual_contract = *id.header().contract();
         if actual_contract != expected_contract {
             return ::core::result::Result::Err(::genie::ContractRefError::InstanceMismatch {
-                expected: expected_contract,
-                actual: actual_contract,
+                expected: ::alloc::boxed::Box::new(expected_contract),
+                actual: ::alloc::boxed::Box::new(actual_contract),
             });
         }
 
@@ -1100,7 +1072,7 @@ fn generate_instance_component_type(
             let entity_bytes: [u8; 32] = [#(#byte_literals),*];
             let entity_id = ::genie::EntityId::from_bytes(entity_bytes);
             let vm_index = ::genie::VmComponentIndex::new(#component_index_literal);
-            let component_index = ::genie::GvmComponentIndex::Specified(vm_index);
+            let component_index = ::genie::GvmComponentIndex::specified(vm_index);
             ::genie::GvmContract::new(entity_id, component_index)
         }
 
@@ -1142,8 +1114,8 @@ fn generate_implementation_component_type(
         let actual_code_id = id.header().component_code_id().contract_code_id();
         if actual_code_id != expected_code_id {
             return ::core::result::Result::Err(::genie::ContractRefError::ImplementationMismatch {
-                expected: expected_code_id,
-                actual: actual_code_id,
+                expected: ::alloc::boxed::Box::new(expected_code_id),
+                actual: ::alloc::boxed::Box::new(actual_code_id),
             });
         }
 
@@ -1569,7 +1541,7 @@ fn self_ref_infos_to_parsed_components(
 
 /// Generate provider-side component reference types.
 ///
-/// This generates a `pub mod component_refs` containing:
+/// This generates a `pub(crate) mod component_refs` containing:
 /// - An `implementation` submodule with per-component types (Root, Holder)
 ///   that validate code_id + component_type_index
 /// - An `Implementation` type (if code_id declared)
@@ -1744,12 +1716,14 @@ pub(crate) fn generate_provider_component_refs(
         }
     }
 
+    let cfg_gate = exclude_from_contract_build_cfg();
     quote! {
         /// Provider-side component reference types for this contract.
         ///
-        /// These types can be imported by consumer contracts to reference
-        /// specific components and instances of this contract.
-        pub mod component_refs {
+        /// This module is `pub(crate)` — external consumers should use the
+        /// `instance` and `implementation` re-export modules instead.
+        #cfg_gate
+        pub(crate) mod component_refs {
             #(#module_items)*
         }
     }
@@ -1800,6 +1774,10 @@ impl SelfRefComponentInfo {
 
     pub(crate) fn imported_type_paths(&self) -> &BTreeMap<String, String> {
         &self.imported_type_paths
+    }
+
+    pub(crate) fn add_imported_type_path(&mut self, name: String, path: String) {
+        self.imported_type_paths.entry(name).or_insert(path);
     }
 }
 
@@ -2049,8 +2027,8 @@ fn generate_self_ref_validation_logic(component_type_index: u32) -> TokenStream2
             // Validate same contract instance
             if current_contract != target_contract {
                 return ::core::result::Result::Err(::genie::SelfRefError::ContractMismatch {
-                    expected: current_contract,
-                    actual: target_contract,
+                    expected: ::alloc::boxed::Box::new(current_contract),
+                    actual: ::alloc::boxed::Box::new(target_contract),
                 });
             }
 
@@ -2254,8 +2232,9 @@ fn build_instance_reexport_items(module_ident: &Ident, name: &str) -> Vec<TokenS
 /// Generate outer-scope re-exports for consumer ergonomics.
 ///
 /// These re-exports flatten the contract module namespace to make `self_refs`,
-/// `component_refs`, instance types, and implementation types accessible at
-/// the crate root level for convenient imports.
+/// instance types, and implementation types accessible at the crate root level
+/// for convenient imports. `component_refs` is kept `pub(crate)` — external
+/// consumers use `instance::*` and `implementation::*` instead.
 ///
 /// # Generated Structure
 ///
@@ -2263,14 +2242,14 @@ fn build_instance_reexport_items(module_ident: &Ident, name: &str) -> Vec<TokenS
 /// // Flatten the contract module namespace
 /// pub use token_mock::*;
 ///
-/// // Instance-related re-exports
+/// // Instance-related re-exports (public API)
 /// pub mod instance {
 ///     pub use super::token_mock::component_refs::Alpha;
 ///     pub use super::token_mock::component_refs::alpha;
 ///     // ... more instances
 /// }
 ///
-/// // Implementation-related re-exports
+/// // Implementation-related re-exports (public API)
 /// pub mod implementation {
 ///     pub use super::token_mock::component_refs::Implementation;
 ///     pub use super::token_mock::component_refs::implementation;
@@ -2282,21 +2261,21 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
     // Determine if component_refs exists (only when there's metadata)
     let has_component_refs = ctx.has_implementation || !ctx.instance_names.is_empty();
 
-    // Re-export specific modules from the contract module (not glob to avoid ambiguity).
-    // `self_refs` stays crate-visible for safety; `component_refs` can be public.
-    // Only re-export `component_refs` if it exists (has implementation or instances).
-    let selective_reexports = if has_component_refs {
-        quote! {
-            pub(crate) use #module_ident::self_refs;
-            pub use #module_ident::component_refs;
-        }
-    } else {
-        quote! {
-            pub(crate) use #module_ident::self_refs;
-        }
+    let cfg_gate = exclude_from_contract_build_cfg();
+
+    let self_refs_reexport = quote! {
+        pub(crate) use #module_ident::self_refs;
     };
 
-    // Generate instance module re-exports
+    let component_refs_reexport = if has_component_refs {
+        quote! {
+            #cfg_gate
+            pub(crate) use #module_ident::component_refs;
+        }
+    } else {
+        quote! {}
+    };
+
     let instance_reexports = if ctx.instance_names.is_empty() {
         quote! {}
     } else {
@@ -2306,7 +2285,9 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
             .flat_map(|name| build_instance_reexport_items(module_ident, name))
             .collect();
 
+        let cfg_gate = exclude_from_contract_build_cfg();
         quote! {
+            #cfg_gate
             /// Instance-related contract reference types.
             ///
             /// This module re-exports instance types and their component submodules
@@ -2317,25 +2298,24 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
         }
     };
 
-    // Generate implementation module re-exports (only when code_id is configured)
     let implementation_reexports = if !ctx.has_implementation {
         quote! {}
     } else {
         let mut impl_items = Vec::new();
 
-        // Re-export Implementation type
         impl_items.push(quote! {
             pub use super::#module_ident::component_refs::Implementation;
         });
 
-        // Re-export the implementation component submodule
         if !ctx.component_names.is_empty() {
             impl_items.push(quote! {
                 pub use super::#module_ident::component_refs::implementation;
             });
         }
 
+        let cfg_gate = exclude_from_contract_build_cfg();
         quote! {
+            #cfg_gate
             /// Implementation-related contract reference types.
             ///
             /// This module re-exports the Implementation type and its component submodule
@@ -2347,7 +2327,8 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
     };
 
     quote! {
-        #selective_reexports
+        #self_refs_reexport
+        #component_refs_reexport
         #instance_reexports
         #implementation_reexports
     }

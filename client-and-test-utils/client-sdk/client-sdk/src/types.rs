@@ -30,6 +30,7 @@ pub use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub use ecalls::types::NewComponent;
 
 // Types from gen-types
+pub use gen_types::CallbackResult;
 pub use gen_types::Result as GenieResult;
 pub use gen_types::{AmountInSubunits, CallerIdentity, GenieError, GvmError};
 
@@ -103,6 +104,9 @@ mod tests {
                 SystemType::GenieResult => {
                     // GenieResult is a generic type alias Result<T, GenieError>
                     assert_type_exported!(super::GenieResult<()>);
+                }
+                SystemType::CallbackResult => {
+                    assert_type_exported!(super::CallbackResult<()>);
                 }
                 SystemType::GvmError => {
                     assert_type_exported!(super::GvmError);

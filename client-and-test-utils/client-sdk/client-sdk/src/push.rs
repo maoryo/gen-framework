@@ -10,12 +10,16 @@ use gen_riscv_artifact::RiscvCodeArtifact;
 use gen_rpc_client::errors::HexValidationError;
 use gen_rpc_client::types::Base64Bytes;
 use gen_rpc_client::validations::validate_hex_id_str;
+use gen_rpc_wire::{
+    EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
+    EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
+};
 use hex::decode;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use tokio::fs::read;
 use vm_primitives::{
-    BlockIndex, EntityId, EntityNonce,
+    BlockIndex, EddsaSignature, EntityId, EntityIdSigner,
     gvm::{
         ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
         GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
@@ -26,7 +30,6 @@ use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_byt
 use crate::entity_manager::EntityManagerClient;
 use crate::errors::{Result, SdkError};
 use crate::{Transport, errors::TracePollingError};
-use gen_rpc_wire::ExternalActivation;
 
 /// Entity ID string length: 64 hex characters (32 bytes) + 2 for "0x" = 66 total length
 const ENTITY_ID_STR_LENGTH: usize = 66;
@@ -342,7 +345,7 @@ where
     Ok(GvmContractCodeId::new(pusher_entity, push_index))
 }
 
-/// Creates a push activation payload and signature from a contract artifacts manifest.
+/// Creates a push activation payload from a contract artifacts manifest.
 ///
 /// This function reads the manifest file, loads all ELF files referenced in the manifest,
 /// converts them to RiscvCodeArtifact, and creates an external activation payload for
@@ -355,9 +358,8 @@ where
 ///
 /// # Returns
 ///
-/// Returns `Ok((payload, signature))` where:
+/// Returns `Ok(payload)` where:
 /// - `payload` - Base64-encoded activation payload
-/// - `signature` - Base64-encoded signature (currently a dummy signature for testing)
 ///
 /// # Errors
 ///
@@ -365,7 +367,7 @@ where
 pub async fn push_payload_from_manifest(
     manifest_path: impl AsRef<Path>,
     entity_id: &str,
-) -> PushResult<(Base64Bytes, Base64Bytes)> {
+) -> PushResult<Base64Bytes> {
     let manifest_path = manifest_path.as_ref();
     let code_artifacts = code_artifacts_from_manifest_with_reader(manifest_path, read).await?;
 
@@ -398,7 +400,7 @@ pub async fn push_payload_from_manifest(
     let entity_manager_component_id = GvmComponentId::new(
         entity_id,
         GvmComponentHeader::builder()
-            .version(ContractVersion::Latest)
+            .version(ContractVersion::LATEST)
             .index(GvmComponentIndex::ENTITY_MANAGER)
             .contract(GvmContract::new(
                 entity_id,
@@ -419,24 +421,21 @@ pub async fn push_payload_from_manifest(
         serialized_artifacts,
     );
 
-    // Build activation payload (server will convert to GenExternalActivation)
+    // Build canonical external activation wire payload.
+    // TODO(CORE-561): Use canonical signing flow and protocol-config header fields.
     let payload = ExternalActivation::builder()
         .component_call(component_call)
-        .sender_entity_id(entity_id)
-        .nonce(EntityNonce::new(0)) // TODO(DVNV-96): Get actual nonce from entity state
-        .max_block(BlockIndex::new(u128::MAX))
+        .to(entity_id)
+        .signer(EntityIdSigner::new(entity_id))
+        .signature(EddsaSignature::new([0u8; 64]))
+        .version(EXTERNAL_ACTIVATION_VERSION)
+        .chain_id(EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS)
+        .valid_until_block(BlockIndex::new(u128::MAX))
+        .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
         .build();
 
     // Serialize payload to borsh bytes
     let activation_bytes = borsh::to_vec(&payload).map_err(PushError::SerializeActivationFailed)?;
 
-    // Wrap in Base64Bytes
-    let payload = Base64Bytes::from(Bytes::from(activation_bytes));
-
-    // Create dummy signature (non-empty to satisfy RPC validation)
-    // TODO: NET-52 Replace with real signature over the payload in production
-    // For now, using a dummy signature for testing purposes
-    let signature = Base64Bytes::from(Bytes::from_static(b"dummy_signature_for_testing_only"));
-
-    Ok((payload, signature))
+    Ok(Base64Bytes::from(Bytes::from(activation_bytes)))
 }

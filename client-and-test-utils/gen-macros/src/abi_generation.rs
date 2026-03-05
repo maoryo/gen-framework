@@ -361,22 +361,24 @@ impl<'a> TypeCollector<'a> {
         ty: &Type,
     ) -> Result<AbiMethodValueType, Error> {
         if Self::is_result_type(ty) {
-            // Result<T, E> is allowed as a method parameter (e.g. callback parameters),
-            // but we need to resolve and register the inner types in the TypeCollector.
-            let type_name = self.resolve_result_type(ty)?;
-            return Ok(AbiMethodValueType::named(type_name));
+            // Result<T, E> / CallbackResult<T> are allowed as method parameters
+            // (e.g. callback parameters). We resolve inner type args structurally
+            // and emit an Imported type with type_args, avoiding string-based parsing.
+            return self.resolve_result_type_as_imported(ty);
         }
 
         let value_type = self.resolve_value_type(ty)?;
         Self::convert_method_value_type(value_type, ty.span())
     }
 
-    /// Resolve a Result<T, E> type by resolving its inner types and returning
-    /// the type as a string.
+    /// Resolve a `Result<T, E>` or `CallbackResult<T>` type into an `Imported`
+    /// ABI type with structured type arguments.
     ///
-    /// This ensures that inner types are resolved and registered in the type collector,
-    /// and rejects nested Result types.
-    fn resolve_result_type(&mut self, ty: &Type) -> Result<String, Error> {
+    /// Inner types are resolved and registered in the type collector. Nested
+    /// Result types are rejected. The outer type name is mapped to the
+    /// corresponding system type path (`genie::CallbackResult` or
+    /// `genie::GenieResult`).
+    fn resolve_result_type_as_imported(&mut self, ty: &Type) -> Result<AbiMethodValueType, Error> {
         let Type::Path(type_path) = ty else {
             return Err(Error::new(ty.span(), "Expected Result to be a type path"));
         };
@@ -395,7 +397,8 @@ impl<'a> TypeCollector<'a> {
             ));
         };
 
-        // Resolve inner types to register their definitions
+        // Resolve inner type args structurally as AbiMethodValueType
+        let mut type_args = Vec::new();
         for arg in &args.args {
             if let GenericArgument::Type(inner_ty) = arg {
                 if Self::is_result_type(inner_ty) {
@@ -404,13 +407,27 @@ impl<'a> TypeCollector<'a> {
                         "Nested Result<> types are not supported",
                     ));
                 }
-                // Resolve to register any struct definitions
-                let _resolved = self.resolve_value_type(inner_ty)?;
+                let resolved = self.resolve_value_type(inner_ty)?;
+                let method_type = Self::convert_method_value_type(resolved, inner_ty.span())?;
+                type_args.push(method_type);
             }
         }
 
-        // Use type_to_string for the final formatting
-        type_to_string(ty).map_err(|err| Error::new(ty.span(), err.to_string()))
+        // Map outer ident to system type path
+        let outer_ident = &segment.ident;
+        let system_type = if outer_ident == "CallbackResult" {
+            SystemType::CallbackResult
+        } else {
+            SystemType::GenieResult
+        };
+
+        let imported = AbiImportedDef::builder()
+            .path(SystemPath::from(system_type.path()))
+            .layout(Box::new(AbiValueType::tuple(Vec::new())))
+            .type_args(type_args)
+            .build();
+
+        Ok(AbiMethodValueType::Imported(imported))
     }
 
     fn convert_method_value_type(
@@ -690,7 +707,7 @@ impl<'a> TypeCollector<'a> {
         }
 
         if type_path.path.segments.len() >= 2 {
-            // Fully qualified path like `alpha::Root` or `token_mock::component_refs::Alpha`.
+            // Fully qualified path like `alpha::Root` or `token_mock::instance::Alpha`.
             // Expand the first segment via import_map so the resolver gets the absolute path.
             // Use the source-level path as the ABI name to prevent collisions between
             // paths sharing the same final segment (e.g., alpha::Root vs implementation::Root).
@@ -1192,10 +1209,12 @@ impl<'a> TypeCollector<'a> {
             AbiTypeDefinition {
                 name: type_name.into(),
                 docs: Vec::new(),
-                def: AbiValueType::Imported(AbiImportedDef {
-                    path: SystemPath::from(system_type.path()),
-                    layout: Box::new(layout.clone()),
-                }),
+                def: AbiValueType::Imported(
+                    AbiImportedDef::builder()
+                        .path(SystemPath::from(system_type.path()))
+                        .layout(Box::new(layout.clone()))
+                        .build(),
+                ),
             },
         );
 

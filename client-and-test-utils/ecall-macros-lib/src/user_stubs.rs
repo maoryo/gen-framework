@@ -127,37 +127,33 @@ fn get_result_prepare_and_asm_statement(
         Some(boxed_type) => {
             let rust_type = &**boxed_type;
             let result_prepare_assignment = quote! {
-                // TODO: demand the user to give us the max output size
-                // https://linear.app/genlabs/issue/GF-178/max-output-size-argument-on-the-user-side
                 #[cfg(target_arch = "riscv32")]
-                let max_return_size = 0x10000; // 64KB
+                const MAX_RETURN_SIZE: usize = 1024 * 64;
                 #[cfg(target_arch = "riscv32")]
-                let mut return_size = max_return_size;
+                let mut return_size = MAX_RETURN_SIZE;
                 #[cfg(target_arch = "riscv32")]
-                let mut return_data: Vec<u8> = vec![0; max_return_size];
+                let mut return_data = [0u8; MAX_RETURN_SIZE];
                 #[cfg(target_arch = "riscv32")]
-                let return_data_ptr = return_data.as_ptr() as u32;
+                let mut return_data_ptr = return_data.as_mut_ptr() as u32;
             };
             let result_asm_statement = quote! {
                 // TODO: support return without serialization for simple or known types
                 // https://linear.app/genlabs/issue/GF-179/support-return-without-serialization-for-simple-or-known-types
                 inout("a5") return_size,
-                in("a6") return_data_ptr
+                inout("a6") return_data_ptr
             };
             let return_handling_statement = quote! {
                 #[cfg(target_arch = "riscv32")]
                 {
-                    if return_size > max_return_size {
+                    if return_size > MAX_RETURN_SIZE {
                         return Err(EcallError::ReturnSizeTooLarge);
                     }
                     match EcallError::try_from(return_data_ptr) {
-                        Ok(error_code) => { // Error code, so we return the error
+                        Ok(error_code) => {
                             Err(error_code)
                         }
-                        Err(_) => { // No error code, so we can return the result
-                            // TODO(GF-289): https://linear.app/genlabs/issue/GF-289/use-register-a4-for-returning-ecall-error-code
-                            return_data.resize(return_size, 0);
-                            let return_val: #rust_type = borsh::from_slice(&return_data)
+                        Err(_) => {
+                            let return_val: #rust_type = borsh::from_slice(&return_data[..return_size])
                                 .map_err(|_| EcallError::InternalError)?;
                             Ok(return_val)
                         }
@@ -165,7 +161,6 @@ fn get_result_prepare_and_asm_statement(
                 }
                 #[cfg(not(target_arch = "riscv32"))]
                 {
-                    // Native build stub - these functions should not be called on native
                     Err(EcallError::InternalError)
                 }
             };

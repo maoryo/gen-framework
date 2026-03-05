@@ -14,14 +14,7 @@
     {
       "name": "install",
       "access_modifier": "runtime_only",
-      "params": [
-        {
-          "name": "_metadata",
-          "type": {
-            "named": "Metadata"
-          }
-        }
-      ],
+      "params": [],
       "returns": [],
       "is_async": true
     },
@@ -32,7 +25,7 @@
         {
           "name": "destination",
           "type": {
-            "named": "GvmComponentId"
+            "named": "self_refs::Holder"
           }
         },
         {
@@ -143,54 +136,22 @@
                                     {
                                       "name": "version",
                                       "type": {
-                                        "enum": {
-                                          "variants": [
-                                            {
-                                              "name": "Latest",
-                                              "docs": []
-                                            },
-                                            {
-                                              "name": "Specific",
-                                              "fields": {
-                                                "tuple": [
-                                                  {
-                                                    "primitive": "u32"
-                                                  }
-                                                ]
-                                              },
-                                              "docs": []
-                                            }
-                                          ]
-                                        }
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
                                       },
                                       "docs": []
                                     },
                                     {
                                       "name": "index",
                                       "type": {
-                                        "enum": {
-                                          "variants": [
-                                            {
-                                              "name": "Unspecified",
-                                              "docs": []
-                                            },
-                                            {
-                                              "name": "Specified",
-                                              "fields": {
-                                                "tuple": [
-                                                  {
-                                                    "tuple": [
-                                                      {
-                                                        "primitive": "u32"
-                                                      }
-                                                    ]
-                                                  }
-                                                ]
-                                              },
-                                              "docs": []
-                                            }
-                                          ]
-                                        }
+                                        "tuple": [
+                                          {
+                                            "primitive": "u32"
+                                          }
+                                        ]
                                       },
                                       "docs": []
                                     },
@@ -226,29 +187,11 @@
                                             {
                                               "name": "component_index",
                                               "type": {
-                                                "enum": {
-                                                  "variants": [
-                                                    {
-                                                      "name": "Unspecified",
-                                                      "docs": []
-                                                    },
-                                                    {
-                                                      "name": "Specified",
-                                                      "fields": {
-                                                        "tuple": [
-                                                          {
-                                                            "tuple": [
-                                                              {
-                                                                "primitive": "u32"
-                                                              }
-                                                            ]
-                                                          }
-                                                        ]
-                                                      },
-                                                      "docs": []
-                                                    }
-                                                  ]
-                                                }
+                                                "tuple": [
+                                                  {
+                                                    "primitive": "u32"
+                                                  }
+                                                ]
                                               },
                                               "docs": []
                                             }
@@ -342,21 +285,6 @@
       }
     },
     {
-      "name": "Decimals",
-      "docs": [
-        "Number of decimal places for the token.",
-        "",
-        "For example, a token with `Decimals(9)` means 1 token = 1,000,000,000 subunits."
-      ],
-      "def": {
-        "tuple": [
-          {
-            "primitive": "u8"
-          }
-        ]
-      }
-    },
-    {
       "name": "GvmComponentId",
       "docs": [],
       "def": {
@@ -397,54 +325,22 @@
                         {
                           "name": "version",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Latest",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specific",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
                         {
                           "name": "index",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Unspecified",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specified",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "tuple": [
-                                          {
-                                            "primitive": "u32"
-                                          }
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
@@ -480,29 +376,11 @@
                                 {
                                   "name": "component_index",
                                   "type": {
-                                    "enum": {
-                                      "variants": [
-                                        {
-                                          "name": "Unspecified",
-                                          "docs": []
-                                        },
-                                        {
-                                          "name": "Specified",
-                                          "fields": {
-                                            "tuple": [
-                                              {
-                                                "tuple": [
-                                                  {
-                                                    "primitive": "u32"
-                                                  }
-                                                ]
-                                              }
-                                            ]
-                                          },
-                                          "docs": []
-                                        }
-                                      ]
-                                    }
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
                                   },
                                   "docs": []
                                 }
@@ -589,102 +467,16 @@
       }
     },
     {
-      "name": "Metadata",
+      "name": "self_refs::Holder",
       "docs": [
-        "Complete metadata for a fungible token.",
-        "",
-        "Stored in the system component and provides the \"single source of truth\"",
-        "for token configuration and supply tracking."
+        "Self-reference to holder component"
       ],
       "def": {
-        "struct": {
-          "fields": [
-            {
-              "name": "name",
-              "type": {
-                "primitive": "string"
-              },
-              "docs": [
-                "Human-readable name (e.g., \"Gen Token\")"
-              ]
-            },
-            {
-              "name": "symbol",
-              "type": {
-                "primitive": "string"
-              },
-              "docs": [
-                "Short ticker symbol (e.g., \"GEN\")"
-              ]
-            },
-            {
-              "name": "decimals",
-              "type": {
-                "named": "Decimals"
-              },
-              "docs": [
-                "Number of decimal places"
-              ]
-            },
-            {
-              "name": "icon_uri",
-              "type": {
-                "option": {
-                  "primitive": "string"
-                }
-              },
-              "docs": [
-                "Optional URI to token icon"
-              ]
-            },
-            {
-              "name": "website_uri",
-              "type": {
-                "option": {
-                  "primitive": "string"
-                }
-              },
-              "docs": [
-                "Optional URI to token website"
-              ]
-            },
-            {
-              "name": "current_supply",
-              "type": {
-                "named": "AmountInSubunits"
-              },
-              "docs": [
-                "Current circulating supply (updated on mint/burn)"
-              ]
-            },
-            {
-              "name": "maximum_supply",
-              "type": {
-                "named": "AmountInSubunits"
-              },
-              "docs": [
-                "Maximum allowed supply (enforced during minting)"
-              ]
-            },
-            {
-              "name": "mint_capability",
-              "type": {
-                "primitive": "bool"
-              },
-              "docs": [
-                "Whether minting is enabled"
-              ]
-            },
-            {
-              "name": "issuer",
-              "type": {
-                "named": "CallerIdentity"
-              },
-              "docs": [
-                "The authorized issuer (set at deploy time: either explicitly or defaults to deployer)"
-              ]
-            }
-          ]
+        "contract_ref": {
+          "self_ref": {
+            "component_name": "holder",
+            "component_type_index": 2
+          }
         }
       }
     }

@@ -83,10 +83,12 @@ pub(crate) fn make_get_balance_method() -> AbiMethod {
         .params(vec![])
         .returns(vec![AbiParam::new(
             "balance",
-            AbiMethodValueType::Imported(AbiImportedDef {
-                path: SystemPath::from("genie::AmountInSubunits"),
-                layout: Box::new(AbiValueType::primitive(PrimitiveType::U128)),
-            }),
+            AbiMethodValueType::Imported(
+                AbiImportedDef::builder()
+                    .path(SystemPath::from("genie::AmountInSubunits"))
+                    .layout(Box::new(AbiValueType::primitive(PrimitiveType::U128)))
+                    .build(),
+            ),
         )])
         .is_async(false)
         .build()

@@ -17,7 +17,7 @@
         {
           "name": "source",
           "type": {
-            "named": "GvmComponentId"
+            "named": "fungible_token::ft_impl::Holder"
           }
         },
         {
@@ -243,7 +243,7 @@
         {
           "name": "recipient",
           "type": {
-            "named": "GvmComponentId"
+            "named": "fungible_token::ft_impl::Holder"
           }
         },
         {
@@ -347,54 +347,22 @@
                         {
                           "name": "version",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Latest",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specific",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "primitive": "u32"
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
                         {
                           "name": "index",
                           "type": {
-                            "enum": {
-                              "variants": [
-                                {
-                                  "name": "Unspecified",
-                                  "docs": []
-                                },
-                                {
-                                  "name": "Specified",
-                                  "fields": {
-                                    "tuple": [
-                                      {
-                                        "tuple": [
-                                          {
-                                            "primitive": "u32"
-                                          }
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "docs": []
-                                }
-                              ]
-                            }
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
                           },
                           "docs": []
                         },
@@ -430,29 +398,11 @@
                                 {
                                   "name": "component_index",
                                   "type": {
-                                    "enum": {
-                                      "variants": [
-                                        {
-                                          "name": "Unspecified",
-                                          "docs": []
-                                        },
-                                        {
-                                          "name": "Specified",
-                                          "fields": {
-                                            "tuple": [
-                                              {
-                                                "tuple": [
-                                                  {
-                                                    "primitive": "u32"
-                                                  }
-                                                ]
-                                              }
-                                            ]
-                                          },
-                                          "docs": []
-                                        }
-                                      ]
-                                    }
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
                                   },
                                   "docs": []
                                 }
@@ -574,29 +524,11 @@
                 {
                   "name": "component_index",
                   "type": {
-                    "enum": {
-                      "variants": [
-                        {
-                          "name": "Unspecified",
-                          "docs": []
-                        },
-                        {
-                          "name": "Specified",
-                          "fields": {
-                            "tuple": [
-                              {
-                                "tuple": [
-                                  {
-                                    "primitive": "u32"
-                                  }
-                                ]
-                              }
-                            ]
-                          },
-                          "docs": []
-                        }
-                      ]
-                    }
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
                   },
                   "docs": []
                 }
@@ -755,6 +687,19 @@
           ]
         }
       }
+    },
+    {
+      "name": "fungible_token::ft_impl::Holder",
+      "docs": [],
+      "def": {
+        "contract_ref": {
+          "implementation": {
+            "component_code_name": "fungible-token",
+            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "component_type_index": 2
+          }
+        }
+      }
     }
   ],
   "errors": [],
@@ -776,7 +721,7 @@
         "name": "base_token_holder",
         "type": {
           "option": {
-            "named": "GvmComponentId"
+            "named": "fungible_token::ft_impl::Holder"
           }
         },
         "docs": []
@@ -785,7 +730,7 @@
         "name": "quote_token_holder",
         "type": {
           "option": {
-            "named": "GvmComponentId"
+            "named": "fungible_token::ft_impl::Holder"
           }
         },
         "docs": []

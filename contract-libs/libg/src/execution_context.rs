@@ -380,17 +380,28 @@ impl ExecutionContext {
         // Release the borrow before making the ecall to avoid reentrancy issues
         EcallClient::yield_execution(pending_changes, next_step)?;
 
-        let result = match EcallClient::get_call_result() {
-            Ok(Some(result)) => result,
-            Ok(None) => return Err(EcallError::NoCallResult),
-            Err(e) => return Err(e),
-        };
+        // fetch_call_result is #[inline(never)] so the ecall return buffer
+        // (64 KB) stays in its own stack frame, not in ours during suspend.
+        let result = Self::fetch_call_result()?;
 
         // Run prologue after resume: reload component fields from storage
         // This updates the self pointer with fresh data that may have changed during yield
         Self::run_prologue();
 
         Ok(result)
+    }
+
+    /// Wrapper that keeps `EcallClient::get_call_result()` in a separate stack
+    /// frame. The ecall stub allocates a large on-stack return buffer; without
+    /// this barrier the optimizer inlines it into `yield_execution`, inflating
+    /// the frame that is live during VM suspend by 64 KB.
+    #[inline(never)]
+    fn fetch_call_result() -> Result<ComponentCallResult, EcallError> {
+        match EcallClient::get_call_result() {
+            Ok(Some(result)) => Ok(result),
+            Ok(None) => Err(EcallError::NoCallResult),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn panic(error: ExecutionError) {

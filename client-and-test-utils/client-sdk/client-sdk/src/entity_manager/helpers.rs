@@ -35,7 +35,7 @@ pub fn component_id_from_new_component_entity_id(
     new_component: &NewComponent,
 ) -> GvmComponentId {
     let header = GvmComponentHeader::builder()
-        .version(ContractVersion::Latest)
+        .version(ContractVersion::LATEST)
         .index(new_component.new_component_index)
         .contract(root)
         .component_code_id(new_component.component_code_id)

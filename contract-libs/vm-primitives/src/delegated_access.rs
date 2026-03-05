@@ -424,8 +424,8 @@ mod tests {
         GvmComponentId::new(
             entity_id,
             GvmComponentHeader::builder()
-                .version(ContractVersion::Latest)
-                .index(GvmComponentIndex::Specified(VmComponentIndex::new(index)))
+                .version(ContractVersion::LATEST)
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(index)))
                 .contract(root)
                 .component_code_id(code_id)
                 .build(),

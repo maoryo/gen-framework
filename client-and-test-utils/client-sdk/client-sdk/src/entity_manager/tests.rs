@@ -44,7 +44,6 @@ fn activation_info(continuations: Vec<RpcActivationId>, events: Vec<Event>) -> A
     ActivationInfo {
         from: RpcEntityId("0x".to_string()),
         to: RpcEntityId("0x".to_string()),
-        gas_payer: RpcEntityId("0x".to_string()),
         gas_used: ConsumedGas::default(),
         parent_activation: None,
         continuations,
@@ -111,7 +110,7 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         GvmContractCodeId::new(VmEntityId::from_bytes([1; 32]), GvmPushIndex::new(7));
     let owner = None::<DefaultGvmOrigin>;
     let deploy_input = vec![9u8, 8, 7];
-    let requested_version = ContractVersion::Latest;
+    let requested_version = ContractVersion::LATEST;
     let expected_args = to_vec(&(
         contract_code_id,
         owner,
@@ -130,7 +129,7 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
             contract_code_id,
             None,
             deploy_input,
-            ContractVersion::Latest,
+            ContractVersion::LATEST,
         )
         .await
         .expect("deploy");
@@ -157,10 +156,7 @@ async fn install_sends_entity_manager_install_with_expected_bytes() {
         ActivationId::new(H256::from_bytes([13; 32]), VmEntityId::from_bytes([14; 32]));
     transport.push_call_response(Ok(expected_activation_id));
 
-    let gvm_root = GvmContract::new(
-        VmEntityId::from_bytes([2; 32]),
-        GvmComponentIndex::Unspecified,
-    );
+    let gvm_root = GvmContract::new(VmEntityId::from_bytes([2; 32]), GvmComponentIndex::ACCOUNT);
     let component_type_index = ComponentTypeIndex::new(3);
     let owner = None::<DefaultGvmOrigin>;
     let extra_install_params = vec![1u8, 2, 3, 4];
@@ -330,7 +326,7 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
             contract_code_id,
             None::<DefaultGvmOrigin>,
             vec![9, 8, 7],
-            ContractVersion::Latest,
+            ContractVersion::LATEST,
         )
         .await
         .expect("deploy");
@@ -347,7 +343,7 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
 
     let expected_owner = DefaultGvmOrigin::from(VmEntityId::from_bytes([9; 32]));
     let expected = NewComponent {
-        new_component_index: GvmComponentIndex::Specified(VmComponentIndex::new(7)),
+        new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(7)),
         owner: expected_owner,
         install_result: vec![1, 2, 3],
         component_code_id: GvmComponentCodeId::new(
@@ -386,7 +382,7 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
     let em = EntityManagerClient::new_with_client(test_component_id(), client);
     let gvm_root = GvmContract::new(
         VmEntityId::from_bytes([1; 32]),
-        GvmComponentIndex::Specified(VmComponentIndex::new(2)),
+        GvmComponentIndex::specified(VmComponentIndex::new(2)),
     );
     let receipt = em
         .install(
@@ -417,7 +413,7 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
 
     let expected_owner = DefaultGvmOrigin::from(VmEntityId::from_bytes([7; 32]));
     let expected = NewComponent {
-        new_component_index: GvmComponentIndex::Specified(VmComponentIndex::new(99)),
+        new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(99)),
         owner: expected_owner,
         install_result: vec![4, 5, 6],
         component_code_id: GvmComponentCodeId::new(

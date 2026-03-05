@@ -120,10 +120,12 @@ fn resolve_imported_type_prefers_local_definition() {
                 .params(vec![])
                 .returns(vec![AbiParam::new(
                     "amount",
-                    AbiMethodValueType::Imported(AbiImportedDef {
-                        path: SystemPath::from("genie::AmountInSubunits"),
-                        layout: Box::new(AbiValueType::primitive(PrimitiveType::U128)),
-                    }),
+                    AbiMethodValueType::Imported(
+                        AbiImportedDef::builder()
+                            .path(SystemPath::from("genie::AmountInSubunits"))
+                            .layout(Box::new(AbiValueType::primitive(PrimitiveType::U128)))
+                            .build(),
+                    ),
                 )])
                 .is_async(false)
                 .build()
@@ -174,10 +176,12 @@ fn resolve_unknown_imported_type_fails() {
                 .access_modifier(AccessModifier::Public)
                 .params(vec![AbiParam::new(
                     "value",
-                    AbiMethodValueType::Imported(AbiImportedDef {
-                        path: SystemPath::from("unknown::UnknownType"),
-                        layout: Box::new(AbiValueType::primitive(PrimitiveType::U64)),
-                    }),
+                    AbiMethodValueType::Imported(
+                        AbiImportedDef::builder()
+                            .path(SystemPath::from("unknown::UnknownType"))
+                            .layout(Box::new(AbiValueType::primitive(PrimitiveType::U64)))
+                            .build(),
+                    ),
                 )])
                 .returns(vec![])
                 .is_async(false)
@@ -346,10 +350,12 @@ fn resolve_complex_system_type() {
                 .params(vec![])
                 .returns(vec![AbiParam::new(
                     "caller",
-                    AbiMethodValueType::Imported(AbiImportedDef {
-                        path: SystemPath::from("genie::CallerIdentity"),
-                        layout: Box::new(AbiValueType::primitive(PrimitiveType::U64)), // ignored
-                    }),
+                    AbiMethodValueType::Imported(
+                        AbiImportedDef::builder()
+                            .path(SystemPath::from("genie::CallerIdentity"))
+                            .layout(Box::new(AbiValueType::primitive(PrimitiveType::U64))) // ignored
+                            .build(),
+                    ),
                 )])
                 .is_async(false)
                 .build()
@@ -478,11 +484,13 @@ fn resolve_imported_named_type_prevents_recursive_resolution() {
             AbiTypeDefinition::builder()
                 .name("AmountInSubunits".into())
                 .docs(vec![])
-                .def(AbiValueType::Imported(AbiImportedDef {
-                    path: SystemPath::from("genie::AmountInSubunits"),
-                    // Intentionally wrong: should be ignored for known system types.
-                    layout: Box::new(AbiValueType::primitive(PrimitiveType::U64)),
-                }))
+                .def(AbiValueType::Imported(
+                    AbiImportedDef::builder()
+                        .path(SystemPath::from("genie::AmountInSubunits"))
+                        // Intentionally wrong: should be ignored for known system types.
+                        .layout(Box::new(AbiValueType::primitive(PrimitiveType::U64)))
+                        .build(),
+                ))
                 .build(),
         ])
         .build();

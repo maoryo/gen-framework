@@ -670,7 +670,7 @@ fn generate_entity_manager_lifecycle_function(
                             contract_code_id,
                             None,
                             deploy_input,
-                            ::client_sdk::types::ContractVersion::Latest,
+                            ::client_sdk::types::ContractVersion::LATEST,
                         )
                         .await
                 },

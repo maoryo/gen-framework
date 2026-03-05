@@ -615,7 +615,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -631,7 +631,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
@@ -810,7 +810,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -826,7 +826,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
@@ -967,7 +967,7 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -1073,7 +1073,7 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -1174,7 +1174,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_1_component_id,
+            setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -1189,7 +1189,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
         .holder_1
         .transfer(
             AmountInSubunits::new(transfer_amount),
-            setup.holder_2_component_id,
+            setup.holder_2_component_id.into(),
             true,
         )
         .await
@@ -1546,7 +1546,7 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await
@@ -1773,7 +1773,7 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
     let mint_receipt = setup
         .issuer
         .mint(
-            setup.holder_component_id,
+            setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
         .await

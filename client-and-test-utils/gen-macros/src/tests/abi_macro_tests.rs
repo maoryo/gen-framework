@@ -116,7 +116,18 @@ pub(crate) mod tests {
             AbiMethodValueType::Set(inner) => {
                 format!("Set<{}>", abi_method_type_to_string(inner))
             }
-            AbiMethodValueType::Imported(imported) => imported.path.to_string(),
+            AbiMethodValueType::Imported(imported) => {
+                if imported.type_args.is_empty() {
+                    imported.path.to_string()
+                } else {
+                    let args: Vec<String> = imported
+                        .type_args
+                        .iter()
+                        .map(abi_method_type_to_string)
+                        .collect();
+                    format!("{}<{}>", imported.path, args.join(", "))
+                }
+            }
             AbiMethodValueType::ContractRef(contract_ref) => {
                 if contract_ref.is_self_ref() {
                     format!(
@@ -1555,7 +1566,7 @@ pub(crate) mod tests {
             .expect("deeply_nested not found");
         assert_method_type_string(
             &deeply_nested.params[0].r#type,
-            "Result<Vec<Option<String>>, String>",
+            "genie::GenieResult<Vec<Option<String>>, String>",
         );
 
         let multiple_nested = methods
@@ -1569,7 +1580,92 @@ pub(crate) mod tests {
         );
         assert_method_type_string(
             &multiple_nested.params[1].r#type,
-            "Result<Option<Vec<String>>, String>",
+            "genie::GenieResult<Option<Vec<String>>, String>",
+        );
+    }
+
+    #[test]
+    fn test_abi_generation_with_callback_result() {
+        let module_with_callback_result: ItemMod = parse_quote! {
+            pub mod callback_result_test {
+                use genie::{private, view};
+                use genie::{CallbackResult, Result};
+
+                pub struct CallbackResultTest;
+
+                impl CallbackResultTest {
+                    #[private]
+                    pub fn on_bool_callback(result: CallbackResult<bool>) -> Result<()> {
+                        Ok(())
+                    }
+
+                    #[private]
+                    pub fn on_string_callback(
+                        result: CallbackResult<String>,
+                        extra: u32,
+                    ) -> Result<()> {
+                        Ok(())
+                    }
+
+                    #[private]
+                    pub fn on_nested_callback(
+                        result: CallbackResult<Vec<Option<u64>>>,
+                    ) -> Result<()> {
+                        Ok(())
+                    }
+
+                    #[view]
+                    pub fn view_with_result_param(
+                        data: Result<String, String>,
+                    ) -> Result<()> {
+                        Ok(())
+                    }
+                }
+            }
+        };
+
+        let info = extract_component_info(&module_with_callback_result)
+            .expect("Failed to extract component info");
+        let abi = AbiGenerator::new(&info)
+            .generate()
+            .expect("Failed to generate ABI methods");
+        let methods = abi.methods;
+
+        assert_eq!(methods.len(), 4);
+
+        let on_bool = methods
+            .iter()
+            .find(|m| m.name == "on_bool_callback")
+            .expect("on_bool_callback not found");
+        assert_eq!(on_bool.params.len(), 1);
+        assert_method_type_string(&on_bool.params[0].r#type, "genie::CallbackResult<bool>");
+
+        let on_string = methods
+            .iter()
+            .find(|m| m.name == "on_string_callback")
+            .expect("on_string_callback not found");
+        assert_eq!(on_string.params.len(), 2);
+        assert_method_type_string(&on_string.params[0].r#type, "genie::CallbackResult<String>");
+        assert_method_type_string(&on_string.params[1].r#type, "u32");
+
+        let on_nested = methods
+            .iter()
+            .find(|m| m.name == "on_nested_callback")
+            .expect("on_nested_callback not found");
+        assert_eq!(on_nested.params.len(), 1);
+        assert_method_type_string(
+            &on_nested.params[0].r#type,
+            "genie::CallbackResult<Vec<Option<u64>>>",
+        );
+
+        let view_with_result = methods
+            .iter()
+            .find(|m| m.name == "view_with_result_param")
+            .expect("view_with_result_param not found");
+        assert_eq!(view_with_result.params.len(), 1);
+        assert_method_type_string(
+            &view_with_result.params[0].r#type,
+            "genie::GenieResult<String, String>",
         );
     }
 

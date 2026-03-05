@@ -12,11 +12,11 @@
       "name": "Apache-2.0",
       "url": "https://www.apache.org/licenses/LICENSE-2.0"
     },
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "methods": [
     {
-      "name": "gen_entity_faucet",
+      "name": "gen_entityFaucet",
       "description": "Create an entity which eventually, will have an initialized balance to test your smart contracts, apps, and blockchain integrations.",
       "params": [
         {
@@ -39,7 +39,7 @@
       }
     },
     {
-      "name": "gen_fund_account",
+      "name": "gen_fundAccount",
       "tags": [
         {
           "name": "Test"
@@ -76,6 +76,82 @@
       }
     },
     {
+      "name": "gen_getAbiByContractCodeId",
+      "description": "Returns contract ABIs by contract code ID.",
+      "params": [
+        {
+          "name": "contract_code_id",
+          "summary": "GVM contract code identifier (`0x<...>`) that uniquely identifies the pushed code",
+          "description": "GVM contract code identifier (`0x<...>`) that uniquely identifies the pushed code",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GvmContractCodeId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
+        "description": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
+        "schema": {
+          "$ref": "#/components/schemas/GetAbiByContractCodeIdResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_getAbiByContractId",
+      "description": "Returns contract ABIs by contract ID.",
+      "params": [
+        {
+          "name": "root_id",
+          "summary": "GVM contract root identifier (`0x<...>`) that uniquely identifies the contract",
+          "description": "GVM contract root identifier (`0x<...>`) that uniquely identifies the contract",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GvmContract"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "GetAbiByContractIdResponse containing the ABIs for all contract components",
+        "description": "GetAbiByContractIdResponse containing the ABIs for all contract components",
+        "schema": {
+          "$ref": "#/components/schemas/GetAbiByContractIdResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_getActivation",
+      "description": "Returns activation details by id.",
+      "params": [
+        {
+          "name": "activation_id",
+          "summary": "Activation ID (`0x<128_hex_chars>`)",
+          "description": "Activation ID (`0x<128_hex_chars>`)",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ActivationId"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "ActivationInfo",
+        "description": "Activation details if found, null otherwise",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/ActivationInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "gen_getBlock",
       "description": "Returns an aggregated closed block for a given block index.  The RPC unit fans out `GetBlock` to all shards and blocks until either: - all shards return (including `null` for not-found), or - a timeout is reached.",
       "params": [
@@ -95,6 +171,80 @@
         "description": "ClosedBlock aggregated from all shards",
         "schema": {
           "$ref": "#/components/schemas/ClosedBlock"
+        }
+      }
+    },
+    {
+      "name": "gen_getComponent",
+      "description": "Returns component metadata and ABI.",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "GetComponentResponse",
+        "description": "Component metadata and ABI",
+        "schema": {
+          "$ref": "#/components/schemas/GetComponentResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_getContract",
+      "description": "Returns contract metadata and ABI.",
+      "params": [
+        {
+          "name": "root_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GvmContract"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "ContractInfo",
+        "description": "Contract metadata and ABI",
+        "schema": {
+          "$ref": "#/components/schemas/GetContractResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_getEntity",
+      "description": "Returns entity details by id.",
+      "params": [
+        {
+          "name": "entity_id",
+          "summary": "Entity ID (`0x<64_hex_chars>`)",
+          "description": "Entity ID (`0x<64_hex_chars>`)",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/EntityId2"
+          }
+        },
+        {
+          "name": "expanded_info",
+          "summary": "Flag used to request expanded info of the entity",
+          "description": "Flag used to request expanded info of the entity",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "GetEntityResponse",
+        "description": "Entity details including owner and components",
+        "schema": {
+          "$ref": "#/components/schemas/GetEntityResponse"
         }
       }
     },
@@ -138,140 +288,22 @@
       }
     },
     {
-      "name": "gen_get_abi_by_contract_code_id",
-      "description": "Returns contract ABIs by contract code ID.",
+      "name": "gen_getTrace",
+      "description": "Returns trace details by id.",
       "params": [
         {
-          "name": "contract_code_id",
-          "summary": "GVM contract code identifier (`0x<...>`) that uniquely identifies the pushed code",
-          "description": "GVM contract code identifier (`0x<...>`) that uniquely identifies the pushed code",
+          "name": "trace_id",
+          "summary": "Trace ID (`0x<128_hex_chars>`)",
+          "description": "Trace ID (`0x<128_hex_chars>`)",
           "required": true,
           "schema": {
-            "$ref": "#/components/schemas/GvmContractCodeId"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
-        "description": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
-        "schema": {
-          "$ref": "#/components/schemas/GetAbiByContractCodeIdResponse"
-        }
-      }
-    },
-    {
-      "name": "gen_get_abi_by_contract_id",
-      "description": "Returns contract ABIs by contract ID.",
-      "params": [
-        {
-          "name": "root_id",
-          "summary": "GVM contract root identifier (`0x<...>`) that uniquely identifies the contract",
-          "description": "GVM contract root identifier (`0x<...>`) that uniquely identifies the contract",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/GvmContract"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "GetAbiByContractIdResponse containing the ABIs for all contract components",
-        "description": "GetAbiByContractIdResponse containing the ABIs for all contract components",
-        "schema": {
-          "$ref": "#/components/schemas/GetAbiByContractIdResponse"
-        }
-      }
-    },
-    {
-      "name": "gen_get_activation",
-      "description": "Returns activation details by id.",
-      "params": [
-        {
-          "name": "activation_id",
-          "summary": "Activation ID (`0x<128_hex_chars>`)",
-          "description": "Activation ID (`0x<128_hex_chars>`)",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/ActivationId"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "ActivationInfo",
-        "description": "Activation details if found, null otherwise",
-        "schema": {
-          "anyOf": [
-            {
-              "$ref": "#/components/schemas/ActivationInfo"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "gen_get_component",
-      "description": "Returns component metadata and ABI.",
-      "params": [
-        {
-          "name": "id",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "GetComponentResponse",
-        "description": "Component metadata and ABI",
-        "schema": {
-          "$ref": "#/components/schemas/GetComponentResponse"
-        }
-      }
-    },
-    {
-      "name": "gen_get_contract",
-      "description": "Returns contract metadata and ABI.",
-      "params": [
-        {
-          "name": "root_id",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/GvmContract"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "ContractInfo",
-        "description": "Contract metadata and ABI",
-        "schema": {
-          "$ref": "#/components/schemas/GetContractResponse"
-        }
-      }
-    },
-    {
-      "name": "gen_get_entity",
-      "description": "Returns entity details by id.",
-      "params": [
-        {
-          "name": "entity_id",
-          "summary": "Entity ID (`0x<64_hex_chars>`)",
-          "description": "Entity ID (`0x<64_hex_chars>`)",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/EntityId2"
+            "$ref": "#/components/schemas/TraceId"
           }
         },
         {
           "name": "expanded_info",
-          "summary": "Flag used to request expanded info of the entity",
-          "description": "Flag used to request expanded info of the entity",
+          "summary": "Flag used to request expanded info of the trace",
+          "description": "Flag used to request expanded info of the trace",
           "required": true,
           "schema": {
             "type": "boolean"
@@ -280,47 +312,15 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetEntityResponse",
-        "description": "Entity details including owner and components",
+        "summary": "TraceInfo",
+        "description": "Trace details including activation IDs",
         "schema": {
-          "$ref": "#/components/schemas/GetEntityResponse"
+          "$ref": "#/components/schemas/TraceInfo"
         }
       }
     },
     {
-      "name": "gen_get_transaction",
-      "description": "Returns transaction details by id.",
-      "params": [
-        {
-          "name": "transaction_id",
-          "summary": "Transaction ID (`0x<128_hex_chars>`)",
-          "description": "Transaction ID (`0x<128_hex_chars>`)",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/TransactionId"
-          }
-        },
-        {
-          "name": "expanded_info",
-          "summary": "Flag used to request expanded info of the transaction",
-          "description": "Flag used to request expanded info of the transaction",
-          "required": true,
-          "schema": {
-            "type": "boolean"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "TransactionInfo",
-        "description": "Transaction details including activation IDs",
-        "schema": {
-          "$ref": "#/components/schemas/TransactionInfo"
-        }
-      }
-    },
-    {
-      "name": "gen_reset_state",
+      "name": "gen_resetState",
       "tags": [
         {
           "name": "Test"
@@ -338,22 +338,45 @@
       }
     },
     {
-      "name": "gen_send_activation",
-      "description": "Sends a signed activation to the network. The server adapter enforces non-empty payload and signature.",
+      "name": "gen_runTrace",
+      "description": "Executes a simulation trace for the given activation at a specific block height.  The activation is executed locally and all continuations are followed BFS-style. State queries are resolved against the specified block height.",
       "params": [
         {
           "name": "payload",
-          "summary": "Base64-encoded activation bytes",
-          "description": "The activation payload encoded as base64",
+          "summary": "Borsh-encoded GenExternalActivation (base64)",
+          "description": "Borsh-encoded GenExternalActivation (base64)",
           "required": true,
           "schema": {
             "$ref": "#/components/schemas/Base64Bytes"
           }
         },
         {
-          "name": "signature",
-          "summary": "Base64-encoded signature",
-          "description": "Signature over the payload, encoded as base64",
+          "name": "block_index",
+          "summary": "Target block height for point-in-time state reads",
+          "description": "Target block height for point-in-time state reads",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/U128String"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "JSON response with per-activation results",
+        "description": "outcome, operation_results, activation bytes",
+        "schema": {
+          "$ref": "#/components/schemas/RunTraceJsonResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_submitActivation",
+      "description": "Sends a signed activation to the network. The server adapter enforces non-empty payload and signature.",
+      "params": [
+        {
+          "name": "payload",
+          "summary": "Base64-encoded activation bytes",
+          "description": "The activation payload encoded as base64",
           "required": true,
           "schema": {
             "$ref": "#/components/schemas/Base64Bytes"
@@ -672,6 +695,13 @@
                 "$ref": "#/components/schemas/SystemPath"
               }
             ]
+          },
+          "type_args": {
+            "description": "Generic type arguments, empty for non-generic types.\n\nFor generic system types like `CallbackResult<T>`, this contains the concrete type arguments (e.g., `[Primitive(Bool)]` for `CallbackResult<bool>`).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AbiMethodValueType"
+            }
           }
         }
       },
@@ -1397,7 +1427,6 @@
           "end_block",
           "events",
           "from",
-          "gas_payer",
           "gas_used",
           "start_block",
           "status",
@@ -1435,14 +1464,6 @@
           },
           "from": {
             "description": "Sender address (hex).",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EntityId2"
-              }
-            ]
-          },
-          "gas_payer": {
-            "description": "Gas payer address (hex).",
             "allOf": [
               {
                 "$ref": "#/components/schemas/EntityId2"
@@ -1701,30 +1722,9 @@
       },
       "ContractVersion": {
         "description": "Version of a GVM system implementation.",
-        "oneOf": [
-          {
-            "description": "Use the latest deployed contract implementation.",
-            "type": "string",
-            "enum": [
-              "Latest"
-            ]
-          },
-          {
-            "description": "Use a specific contract implementation version.",
-            "type": "object",
-            "required": [
-              "Specific"
-            ],
-            "properties": {
-              "Specific": {
-                "type": "integer",
-                "format": "uint32",
-                "minimum": 0.0
-              }
-            },
-            "additionalProperties": false
-          }
-        ]
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
       },
       "EntityId": {
         "description": "Unique identifier for entities inside the Gen VM.\n\nThe type is a thin wrapper around [`H256`] that adds helpers contract authors rely on (`from_str_id`, hashing helpers, and deref to `H256`) while remaining `no_std`.",
@@ -1995,7 +1995,7 @@
         }
       },
       "GvmComponentId": {
-        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\n**Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.\n\n# Equality and Hashing Semantics\n\n`GvmComponentId` uses custom equality, hashing, and ordering: if either component has `ContractVersion::Latest`, the version comparison is skipped. This allows `Latest` to act as a wildcard that matches any version, which is useful for checks where the exact version shouldn't matter.\n\n**Important**: The version field is NOT included in hashing or equality comparisons when `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.",
+        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\n**Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.\n\n# Equality and Hashing Semantics\n\n`GvmComponentId` uses custom equality, hashing, and ordering: if either component has `ContractVersion::LATEST`, the version comparison is skipped. This allows latest-version matching to act as a wildcard that matches any version, which is useful for checks where the exact version shouldn't matter.\n\n**Important**: The version field is NOT included in hashing or equality comparisons when `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.",
         "type": "object",
         "required": [
           "component_entity_id",
@@ -2011,28 +2011,10 @@
         }
       },
       "GvmComponentIndex": {
-        "description": "Index of a component within a GVM system.\n\nThis enum distinguishes between unspecified (entity manager) and explicitly specified component indices, while allowing both to route correctly.",
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "Unspecified"
-            ]
-          },
-          {
-            "description": "Explicit component index. Use [`From<VmComponentIndex>`] to construct; it normalizes 0 to [`Unspecified`](Self::Unspecified) so Display/FromStr round-trip is unique.",
-            "type": "object",
-            "required": [
-              "Specified"
-            ],
-            "properties": {
-              "Specified": {
-                "$ref": "#/components/schemas/VmComponentIndex"
-              }
-            },
-            "additionalProperties": false
-          }
-        ]
+        "description": "Index of a component within a GVM system.\n\n`0` is reserved for the account/entity-manager component, while values greater than `0` represent explicit user component indices.",
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
       },
       "GvmContract": {
         "title": "GvmContract",
@@ -2153,6 +2135,74 @@
           "i128"
         ]
       },
+      "RunTraceActivationResponse": {
+        "description": "Per-activation result in a simulation trace.",
+        "type": "object",
+        "required": [
+          "activation",
+          "activation_id",
+          "entity_id",
+          "operation_results",
+          "outcome"
+        ],
+        "properties": {
+          "activation": {
+            "description": "Borsh-serialized activation envelope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Base64Bytes"
+              }
+            ]
+          },
+          "activation_id": {
+            "description": "ID of the activation that was executed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivationId"
+              }
+            ]
+          },
+          "entity_id": {
+            "description": "Entity targeted by this activation.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntityId2"
+              }
+            ]
+          },
+          "operation_results": {
+            "description": "Per-operation results (changes, events, continuations).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationResult"
+            }
+          },
+          "outcome": {
+            "description": "Execution outcome (success or failure with message).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionOutcome"
+              }
+            ]
+          }
+        }
+      },
+      "RunTraceJsonResponse": {
+        "description": "Response from a `run_trace` simulation.",
+        "type": "object",
+        "required": [
+          "activation_results"
+        ],
+        "properties": {
+          "activation_results": {
+            "description": "Per-activation results in BFS execution order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunTraceActivationResponse"
+            }
+          }
+        }
+      },
       "StorageChange": {
         "description": "A single storage key/value write.",
         "type": "object",
@@ -2190,22 +2240,22 @@
         "description": "Fully-qualified path for imported system types (e.g. \"sys::Address\")",
         "type": "string"
       },
-      "TransactionId": {
-        "title": "TransactionId",
+      "TraceId": {
+        "title": "TraceId",
         "type": "string",
         "maxLength": 130,
         "minLength": 130,
         "pattern": "^0x[0-9a-fA-F]{128}$"
       },
-      "TransactionInfo": {
-        "description": "Transaction metadata returned by the API.",
+      "TraceInfo": {
+        "description": "Trace metadata returned by the API.",
         "type": "object",
         "required": [
           "activations"
         ],
         "properties": {
           "activations": {
-            "description": "Activation ids included in this transaction.",
+            "description": "Activation ids included in this trace.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ActivationId"
@@ -2244,12 +2294,6 @@
             ]
           }
         }
-      },
-      "VmComponentIndex": {
-        "description": "An index that identifies a specific component within a virtual machine.\n\nVM component indices provide a way to uniquely identify different components that can run within a specific virtual machine. Each component gets its own index within the VM's namespace, allowing for organized component management and execution routing.",
-        "type": "integer",
-        "format": "uint32",
-        "minimum": 0.0
       }
     }
   }

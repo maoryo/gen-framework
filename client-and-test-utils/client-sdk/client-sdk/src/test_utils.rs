@@ -39,11 +39,11 @@ pub fn test_component_id() -> GvmComponentId {
     let component_code_id = GvmComponentCodeId::new_root(push_id);
     let gvm_root = GvmContract::new(
         entity,
-        GvmComponentIndex::Specified(VmComponentIndex::new(1)),
+        GvmComponentIndex::specified(VmComponentIndex::new(1)),
     );
     let header = GvmComponentHeader::builder()
-        .version(ContractVersion::Latest)
-        .index(GvmComponentIndex::Specified(VmComponentIndex::new(1)))
+        .version(ContractVersion::LATEST)
+        .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
         .contract(gvm_root)
         .component_code_id(component_code_id)
         .build();

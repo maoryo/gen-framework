@@ -1,17 +1,20 @@
 use crate::escrow_errors::EscrowError;
 use borsh::{BorshDeserialize, BorshSerialize};
 use fungible_token::FungibleTokenClient;
+use fungible_token::fungible_token_contract::instance::GenToken;
+use fungible_token::fungible_token_contract::instance::gen_token::Holder;
 use genie::prelude::{Component, Storage};
-use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, ensure};
+use genie::{AmountInSubunits, GvmContract, Result, ensure};
+
 /// Configuration for escrow operations
 ///
-/// Stores the funding source and holder component IDs for escrow management.
+/// Stores the funding source and holder contract refs for escrow management.
 #[derive(BorshSerialize, BorshDeserialize, Clone)]
 pub struct EscrowConfig {
-    /// Optional funding source component ID that provides tokens for escrow
-    pub funding_source: Option<GvmComponentId>,
+    /// Optional funding source holder that provides tokens for escrow
+    pub funding_source: Option<Holder>,
     /// The holder component that temporarily stores escrowed tokens
-    pub my_holder: GvmComponentId,
+    pub my_holder: Holder,
 }
 
 impl EscrowConfig {
@@ -22,8 +25,7 @@ impl EscrowConfig {
     /// Returns error if:
     /// - Configuration cannot be loaded from storage
     /// - No funding source is configured
-    pub fn get_holder_and_funding_source_boxed_component()
-    -> Result<(GvmComponentId, GvmComponentId)> {
+    pub fn get_holder_and_funding_source() -> Result<(Holder, Holder)> {
         let config = Storage::load::<EscrowConfig>()?;
         match config.funding_source {
             Some(funding_source) => Ok((config.my_holder, funding_source)),
@@ -37,42 +39,39 @@ pub struct EscrowCommon;
 impl EscrowCommon {
     pub fn burn(amount: AmountInSubunits) -> Result<()> {
         let config = Storage::load::<EscrowConfig>()?;
-        let fungible_token_client: FungibleTokenClient = FungibleTokenClient::new(config.my_holder);
-        Ok(fungible_token_client.holder.local.burn(amount)?)
+        Ok(config.my_holder.local.burn(amount)?)
     }
 
-    pub async fn install(holder_system: GvmComponentId) -> Result<()> {
-        let my_holder = FungibleTokenClient::installer()
+    pub async fn install(holder_system: GenToken) -> Result<()> {
+        let installed = FungibleTokenClient::installer()
             .holder
-            .install(*holder_system.header().contract())
-            .await?
-            .installed_component;
+            .install(*holder_system.component_id().header().contract())
+            .await?;
+        let my_holder: Holder = installed.installed_component.try_into()?;
+
+        Component::set_default_route(None, *my_holder.component_id()).await?;
 
         Storage::save(EscrowConfig {
             funding_source: None,
             my_holder,
         })?;
 
-        // Set default route: when someone targets this component with the holder's contract
-        Component::set_default_route(None, my_holder).await?;
-
         Ok(())
     }
 
-    pub fn set_funding_source(
-        funding_source: GvmComponentId,
-        funding_source_local: bool,
-    ) -> Result<()> {
+    pub fn set_funding_source(funding_source: Holder, funding_source_local: bool) -> Result<()> {
+        let funding_source_component_id = funding_source.component_id();
         ensure!(
-            funding_source_local == Component::is_same_entity(&funding_source),
+            funding_source_local == Component::is_same_entity(funding_source_component_id),
             EscrowError::FundingSourceMisconfiguration
         );
         ensure!(
             Storage::load::<EscrowConfig>()?
                 .my_holder
+                .component_id()
                 .header()
                 .contract()
-                == funding_source.header().contract(),
+                == funding_source_component_id.header().contract(),
             EscrowError::HolderSystemsMismatch
         );
         let mut config = Storage::load_guarded::<EscrowConfig>()?;
@@ -80,29 +79,27 @@ impl EscrowCommon {
         Ok(())
     }
 
-    pub fn validate_rebate_balance_and_get_local_client(
+    pub fn validate_rebate_balance(
         amount: AmountInSubunits,
         burn: Option<AmountInSubunits>,
-        my_holder: GvmComponentId,
-    ) -> Result<FungibleTokenClient> {
-        let fungible_token_client = FungibleTokenClient::new(my_holder);
-        let balance = fungible_token_client.holder.local.balance()?;
+        my_holder: &Holder,
+    ) -> Result<()> {
+        let balance = my_holder.local.balance()?;
 
         let total_required = amount
             .checked_add(burn.unwrap_or(AmountInSubunits::new(0)))
             .ok_or(EscrowError::IntegerArithmeticOverflow)?;
         ensure!(balance >= total_required, EscrowError::InsufficientFunds);
-        Ok(fungible_token_client)
+        Ok(())
     }
 
     pub fn escrow_balance() -> Result<AmountInSubunits> {
         let config = Storage::load_zero_copy::<EscrowConfig>()?;
-        let fungible_token_client = FungibleTokenClient::new(config.my_holder);
-        Ok(fungible_token_client.holder.local.balance()?)
+        Ok(config.my_holder.local.balance()?)
     }
 
     pub fn my_holders_system() -> Result<GvmContract> {
         let config = Storage::load_zero_copy::<EscrowConfig>()?;
-        Ok(*config.my_holder.header().contract())
+        Ok(*config.my_holder.component_id().header().contract())
     }
 }

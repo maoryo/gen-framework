@@ -134,15 +134,14 @@ pub(crate) fn get_handle_result_statement(return_type: &Option<Box<Type>>) -> To
         quote! {
             let result_data = borsh::to_vec(&result)
                                 .expect("failed to serialize result");
-            let result_data_addr = registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_DATA] as u32;
-            let max_return_size = registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] as usize;
-            registers.fn_args_registers[REGISTER_INDEX_FOR_RETURN_VALUE_LENGTH] = result_data.len() as i32;
+            let max_return_size = registers.get_output_data_size() as usize;
+            registers.set_output_data_size(result_data.len() as u32);
             if result_data.len() <= max_return_size {
-                memory_accessor.write_memory(result_data_addr, &result_data).unwrap_or_else(|_| {
-                    registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = EcallError::InternalError as i32;
+                memory_accessor.write_memory(registers.get_output_data_ptr(), &result_data).unwrap_or_else(|_| {
+                    registers.set_ecall_error(EcallError::InternalError as i32);
                 });
             } else {
-                registers.fn_args_registers[REGISTER_INDEX_FOR_ERROR_CODE] = EcallError::ReturnSizeTooLarge as i32;
+                registers.set_error_code(EcallError::ReturnSizeTooLarge as i32);
             }
         }
     } else {

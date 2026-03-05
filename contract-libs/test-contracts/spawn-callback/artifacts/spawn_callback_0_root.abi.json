@@ -61,7 +61,17 @@
         {
           "name": "result",
           "type": {
-            "named": "CallbackResult<bool>"
+            "imported": {
+              "path": "genie::CallbackResult",
+              "layout": {
+                "tuple": []
+              },
+              "type_args": [
+                {
+                  "primitive": "bool"
+                }
+              ]
+            }
           }
         },
         {

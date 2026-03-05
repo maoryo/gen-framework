@@ -80,6 +80,7 @@ pub mod balance_manager {
             EnhancedOrderType as ClobEnhancedOrderType, OrderId as ClobOrderId, OrderRequest,
         };
         use fungible_token::FungibleTokenClient;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::Component;
         use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, view};
 
@@ -91,8 +92,8 @@ pub mod balance_manager {
         #[derive(Debug, Clone, BorshSerialize, BorshDeserialize)]
         pub struct BalanceManager {
             clob_account: Option<GvmComponentId>,
-            base_token_holder: Option<GvmComponentId>,
-            quote_token_holder: Option<GvmComponentId>,
+            base_token_holder: Option<ft_impl::Holder>,
+            quote_token_holder: Option<ft_impl::Holder>,
             book_component_id: Option<GvmComponentId>,
             order_id_counter: u64,
             base_asset: Option<GvmContract>,
@@ -132,6 +133,10 @@ pub mod balance_manager {
                         caller.to,
                     )
                     .await?;
+                let base_token_holder: ft_impl::Holder =
+                    base_token_holder_id.installed_component.try_into()?;
+                let quote_token_holder: ft_impl::Holder =
+                    quote_token_holder_id.installed_component.try_into()?;
 
                 // Install CLOB account as a sub-component
                 let clob_account_id = ClobSystemClient::installer()
@@ -146,15 +151,15 @@ pub mod balance_manager {
                     .account
                     .local
                     .set_balance_manager_token_holders(
-                        base_token_holder_id.installed_component,
-                        quote_token_holder_id.installed_component,
+                        *base_token_holder.component_id(),
+                        *quote_token_holder.component_id(),
                     )?;
 
                 // Return Self with initialized fields - framework saves automatically
                 Ok(Self {
                     clob_account: Some(clob_account_id.installed_component),
-                    base_token_holder: Some(base_token_holder_id.installed_component),
-                    quote_token_holder: Some(quote_token_holder_id.installed_component),
+                    base_token_holder: Some(base_token_holder),
+                    quote_token_holder: Some(quote_token_holder),
                     book_component_id: None,
                     order_id_counter: 0,
                     base_asset: None,
@@ -177,7 +182,7 @@ pub mod balance_manager {
             pub async fn deposit(
                 &self,
                 amount: AmountInSubunits,
-                source: GvmComponentId,
+                source: ft_impl::Holder,
                 asset_contract: GvmContract,
             ) -> Result<()> {
                 use crate::asset_utils;
@@ -192,9 +197,7 @@ pub mod balance_manager {
 
                 // Balance manager initiates transfer from source to its own token holder
                 // Use transfer to handle cross-entity transfers
-                let source_client = FungibleTokenClient::new(source);
-                source_client
-                    .holder
+                source
                     .remote
                     .transfer(
                         amount,
@@ -222,7 +225,7 @@ pub mod balance_manager {
             pub async fn withdraw(
                 &self,
                 amount: AmountInSubunits,
-                recipient: GvmComponentId,
+                recipient: ft_impl::Holder,
                 asset_contract: GvmContract,
                 with_confirmation: bool,
             ) -> Result<()> {
@@ -237,8 +240,7 @@ pub mod balance_manager {
                 let (token_holder, _) = asset_utils::resolve_token_holder(&config, asset_contract)?;
 
                 // Use the fungible token client to transfer tokens
-                let ft_client = FungibleTokenClient::new(token_holder);
-                let balance = ft_client.holder.local.balance()?;
+                let balance = token_holder.local.balance()?;
 
                 if balance < amount {
                     use crate::balance_manager_errors::BalanceManagerError;
@@ -249,8 +251,7 @@ pub mod balance_manager {
                     .into());
                 }
 
-                ft_client
-                    .holder
+                token_holder
                     .remote
                     .transfer(amount, recipient, with_confirmation)
                     .await?;
@@ -279,8 +280,7 @@ pub mod balance_manager {
                 )?;
                 let (token_holder, _) = asset_utils::resolve_token_holder(&config, asset_contract)?;
 
-                let ft_client = FungibleTokenClient::new(token_holder);
-                let balance = ft_client.holder.local.balance()?;
+                let balance = token_holder.local.balance()?;
                 Ok(balance)
             }
 
@@ -308,12 +308,15 @@ pub mod balance_manager {
             #[view]
             pub fn get_base_token_holder(&self) -> Result<GvmComponentId> {
                 use crate::balance_manager_errors::BalanceManagerError;
-                self.base_token_holder.ok_or_else(|| {
-                    BalanceManagerError::HolderNotInstalled {
-                        holder_name: "Base token".into(),
-                    }
-                    .into()
-                })
+                self.base_token_holder
+                    .as_ref()
+                    .map(|h| *h.component_id())
+                    .ok_or_else(|| {
+                        BalanceManagerError::HolderNotInstalled {
+                            holder_name: "Base token".into(),
+                        }
+                        .into()
+                    })
             }
 
             /// Gets the quote token holder component ID
@@ -324,12 +327,15 @@ pub mod balance_manager {
             #[view]
             pub fn get_quote_token_holder(&self) -> Result<GvmComponentId> {
                 use crate::balance_manager_errors::BalanceManagerError;
-                self.quote_token_holder.ok_or_else(|| {
-                    BalanceManagerError::HolderNotInstalled {
-                        holder_name: "Quote token".into(),
-                    }
-                    .into()
-                })
+                self.quote_token_holder
+                    .as_ref()
+                    .map(|h| *h.component_id())
+                    .ok_or_else(|| {
+                        BalanceManagerError::HolderNotInstalled {
+                            holder_name: "Quote token".into(),
+                        }
+                        .into()
+                    })
             }
 
             /// Gets the book component ID
@@ -515,8 +521,8 @@ pub mod balance_manager {
                 // Track locked assets transfer for compensation if send_order fails
                 // Option<(bm_token_holder, locked_assets_holder, amount)>
                 let mut locked_assets_transfer: Option<(
-                    GvmComponentId,
-                    GvmComponentId,
+                    ft_impl::Holder,
+                    ft_impl::Holder,
                     AmountInSubunits,
                 )> = None;
 
@@ -545,8 +551,7 @@ pub mod balance_manager {
                     };
 
                     // Check balance in Balance Manager's token holder
-                    let ft_client = FungibleTokenClient::new(token_holder);
-                    let balance = ft_client.holder.local.balance()?;
+                    let balance = token_holder.local.balance()?;
 
                     let required_amount = AmountInSubunits::from(collateral_info.amount as u128);
 
@@ -573,16 +578,17 @@ pub mod balance_manager {
                             .get_quote_locked_assets_holder()
                             .await?
                     };
+                    let locked_assets_holder_ref: ft_impl::Holder =
+                        locked_assets_holder_id.try_into()?;
 
                     // Transfer assets from Balance Manager holder to locked assets holder
-                    ft_client
-                        .holder
+                    token_holder
                         .local
-                        .transfer_same_entity(required_amount, locked_assets_holder_id)?;
+                        .transfer_same_entity(required_amount, locked_assets_holder_ref)?;
 
                     // Track transfer for potential compensation
                     locked_assets_transfer =
-                        Some((token_holder, locked_assets_holder_id, required_amount));
+                        Some((token_holder, locked_assets_holder_ref, required_amount));
                 }
 
                 // Create OrderRequest using utility function for quantity calculation
@@ -601,8 +607,8 @@ pub mod balance_manager {
                     option: clob_option,
                     timestamp: 0,
                     // Include token holders for P2P transfers when orders match
-                    base_token_holder: self.base_token_holder,
-                    quote_token_holder: self.quote_token_holder,
+                    base_token_holder: self.base_token_holder.as_ref().map(|h| *h.component_id()),
+                    quote_token_holder: self.quote_token_holder.as_ref().map(|h| *h.component_id()),
                 };
 
                 // Send order to CLOB account, which forwards it to the book
@@ -617,14 +623,8 @@ pub mod balance_manager {
                 if let Err(e) = send_result {
                     if let Some((bm_holder, locked_holder, amount)) = locked_assets_transfer {
                         // Transfer assets back from locked_assets_holder to Balance Manager's holder
-                        let locked_ft_client = FungibleTokenClient::new(locked_holder);
                         // Best effort refund - if this fails, assets are stuck but we still return the original error
-                        drop(
-                            locked_ft_client
-                                .holder
-                                .local
-                                .transfer_same_entity(amount, bm_holder),
-                        );
+                        drop(locked_holder.local.transfer_same_entity(amount, bm_holder));
                     }
                     return Err(e.into());
                 }

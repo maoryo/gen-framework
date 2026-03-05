@@ -25,6 +25,7 @@ mod signer;
 mod storage;
 mod transaction_id;
 mod u256;
+mod u32_le;
 mod unique_execution_id;
 mod vm_id;
 
@@ -81,9 +82,10 @@ pub use operation_metadata::{
     InvalidMetadataError, OperationMetadata, OperationMetadataFullOptionExt,
 };
 pub use shard_id::{EncodedOptionShardId, ShardCountError, ShardId, ShardIdError};
-pub use signer::{EntityIdSigner, Signer};
+pub use signer::{EddsaSignature, EntityIdSigner, Signer};
 pub use storage::{StorageKeyType, string_to_storage_key};
 pub use transaction_id::TransactionId;
+pub use u32_le::U32Le;
 pub use u256::U256;
 pub use unique_execution_id::UniqueExecutionId;
 pub use vm_id::{VmId, VmIdConversionError};

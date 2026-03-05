@@ -40,7 +40,7 @@ pub struct DefaultGvmOrigin(pub String);
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(transparent)]
-pub struct TransactionId(pub String);
+pub struct TraceId(pub String);
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash, defmt::Format)]
 #[serde(transparent)]
@@ -120,7 +120,7 @@ impl_hex_id_deserialize!(
     Some(hex_string_len_with_prefix(COMPONENT_ID_BYTES_LEN))
 );
 impl_hex_id_deserialize!(
-    TransactionId,
+    TraceId,
     Some(hex_string_len_with_prefix(ACTIVATION_ID_BYTES_LENGTH))
 );
 impl_hex_id_deserialize!(
@@ -137,7 +137,7 @@ impl_hex_id_deserialize!(
 );
 
 impl_hex_id_json_schema!(ComponentId, COMPONENT_ID_BYTES_LEN);
-impl_hex_id_json_schema!(TransactionId, ACTIVATION_ID_BYTES_LENGTH);
+impl_hex_id_json_schema!(TraceId, ACTIVATION_ID_BYTES_LENGTH);
 impl_hex_id_json_schema!(EntityId, STANDARD_ID_BYTES);
 impl_hex_id_json_schema!(ActivationId, ACTIVATION_ID_BYTES_LENGTH);
 impl_hex_id_json_schema!(StorageKey, STANDARD_ID_BYTES);
@@ -777,10 +777,10 @@ pub struct AbiFunction {
     pub ret_value: AbiType,
 }
 
-/// Transaction metadata returned by the API.
+/// Trace metadata returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
-pub struct TransactionInfo {
-    /// Activation ids included in this transaction.
+pub struct TraceInfo {
+    /// Activation ids included in this trace.
     pub activations: Vec<ActivationId>,
 }
 
@@ -838,8 +838,6 @@ pub struct ActivationInfo {
     pub from: EntityId,
     /// Target address (hex).
     pub to: EntityId,
-    /// Gas payer address (hex).
-    pub gas_payer: EntityId,
     /// Gas used as strings to preserve precision (implementation dependent).
     pub gas_used: ConsumedGas,
     /// Parent activation id, if any.
@@ -858,4 +856,26 @@ pub struct ActivationInfo {
     pub activation_type: String,
     /// Domain-specific events emitted during execution.
     pub events: Vec<Event>,
+}
+
+/// Per-activation result in a simulation trace.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
+pub struct RunTraceActivationResponse {
+    /// ID of the activation that was executed.
+    pub activation_id: ActivationId,
+    /// Entity targeted by this activation.
+    pub entity_id: EntityId,
+    /// Execution outcome (success or failure with message).
+    pub outcome: ExecutionOutcome,
+    /// Per-operation results (changes, events, continuations).
+    pub operation_results: Vec<OperationResult>,
+    /// Borsh-serialized activation envelope.
+    pub activation: Base64Bytes,
+}
+
+/// Response from a `run_trace` simulation.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
+pub struct RunTraceJsonResponse {
+    /// Per-activation results in BFS execution order.
+    pub activation_results: Vec<RunTraceActivationResponse>,
 }

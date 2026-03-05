@@ -39,6 +39,7 @@ pub mod fungible_token {
     ///
     /// There is exactly ONE root component per token, deployed on the "token contract" entity.
     pub mod root {
+        use super::self_refs::Holder;
         use crate::fungible_token_errors::FungibleTokenError;
         use crate::fungible_token_events::MintEvent;
         use crate::token_store::{Decimals, Uris};
@@ -129,7 +130,7 @@ pub mod fungible_token {
             pub async fn installation_request(
                 &mut self,
                 component_type: FungibleTokenComponents,
-            ) -> Result<Metadata> {
+            ) -> Result<()> {
                 match component_type {
                     FungibleTokenComponents::Issuer => self.handle_issuer_installation(),
                     FungibleTokenComponents::Holder => self.handle_holder_installation(),
@@ -143,7 +144,7 @@ pub mod fungible_token {
             /// Validates and processes issuer component installation.
             ///
             /// Enforces single-issuer constraint and caller authorization.
-            fn handle_issuer_installation(&mut self) -> Result<Metadata> {
+            fn handle_issuer_installation(&mut self) -> Result<()> {
                 ensure!(
                     !self.issuer_installed,
                     FungibleTokenError::IssuerAlreadyInstalled
@@ -163,12 +164,12 @@ pub mod fungible_token {
 
                 self.issuer_installed = true;
 
-                Ok(self.metadata.clone())
+                Ok(())
             }
 
             /// Processes holder component installation (always approved).
-            fn handle_holder_installation(&self) -> Result<Metadata> {
-                Ok(self.metadata.clone())
+            fn handle_holder_installation(&self) -> Result<()> {
+                Ok(())
             }
         }
 
@@ -235,7 +236,7 @@ pub mod fungible_token {
             pub async fn root_mint(
                 &mut self,
                 amount: AmountInSubunits,
-                destination: GvmComponentId,
+                destination: Holder,
             ) -> Result<()> {
                 // Validate minting is enabled
                 ensure!(
@@ -260,20 +261,14 @@ pub mod fungible_token {
                 // Update supply
                 self.metadata.current_supply = new_supply;
 
-                // send a request to the holder to credit the tokens
-                let result = Self::client(destination)
-                    .holder
-                    .remote
-                    .receive(amount)
-                    .await;
+                let result = destination.remote.receive(amount).await;
                 if let Err(e) = result {
-                    // if the request fails, revert the supply increment
                     return self.handle_mint_receive_failure(e, amount);
                 }
 
                 MintEvent {
                     amount,
-                    destination,
+                    destination: *destination,
                     new_total_supply: new_supply,
                 }
                 .emit();
@@ -349,9 +344,10 @@ pub mod fungible_token {
     ///
     /// Only ONE issuer can be installed per token contract.
     pub mod issuer {
+        use super::self_refs::Holder;
         use crate::fungible_token_errors::FungibleTokenError;
         use crate::fungible_token_events::IssuerInstalledEvent;
-        use genie::{AmountInSubunits, GvmComponentId, Result, ensure, install, owner};
+        use genie::{AmountInSubunits, Result, ensure, install, owner};
 
         // ---------------------------------------------------------------------
         // Component Struct
@@ -370,7 +366,7 @@ pub mod fungible_token {
             /// No additional initialization is needed - the issuer is stateless
             /// and delegates all operations to the root component.
             #[install]
-            pub async fn install(_metadata: Metadata) -> Result<Self> {
+            pub async fn install() -> Result<Self> {
                 IssuerInstalledEvent {
                     issuer: Self::context().to,
                 }
@@ -395,11 +391,7 @@ pub mod fungible_token {
             /// * `destination` - The holder component to receive the minted tokens
             /// * `amount` - The amount of tokens to mint
             #[owner]
-            pub async fn mint(
-                &self,
-                destination: GvmComponentId,
-                amount: AmountInSubunits,
-            ) -> Result<()> {
+            pub async fn mint(&self, destination: Holder, amount: AmountInSubunits) -> Result<()> {
                 ensure!(
                     amount > 0,
                     FungibleTokenError::AmountMustBeGreaterThanZero { amount }
@@ -444,16 +436,16 @@ pub mod fungible_token {
     ///
     /// Any number of holders can be installed (one per entity).
     pub mod holder {
+        use super::self_refs::Holder;
         use crate::fungible_token_errors::FungibleTokenError;
         use crate::fungible_token_events::{
             BurnedEvent, HolderInstalledEvent, ReceivedEvent, TransferCompletedEvent,
             TransferInitiatedEvent,
         };
+        use crate::token_store::Metadata;
         use crate::token_store::TokenStore;
         use alloc::format;
-        use genie::{
-            AmountInSubunits, GvmComponentId, GvmError, Result, install, owner, private, view,
-        };
+        use genie::{AmountInSubunits, GvmError, Result, install, owner, private, view};
 
         // ---------------------------------------------------------------------
         // Component Struct
@@ -478,7 +470,7 @@ pub mod fungible_token {
             /// Returns Self with initialized fields. The entry point wrapper automatically
             /// saves all fields to storage after successful installation.
             #[install]
-            pub async fn install(_metadata: Metadata) -> Result<Self> {
+            pub async fn install() -> Result<Self> {
                 HolderInstalledEvent {
                     holder: Self::context().to,
                 }
@@ -534,12 +526,7 @@ pub mod fungible_token {
                 }
                 .emit();
 
-                // Notify root component to update global supply (fire-and-forget with refund callback)
-                let root_component = Self::root_component();
-                let burn_future = Self::client(root_component)
-                    .root
-                    .remote
-                    .update_supply_after_burn(amount);
+                let burn_future = Self::root_client().remote.update_supply_after_burn(amount);
                 genie::spawn(burn_future)
                     .on_error(Self::callbacks().handle_burn_supply_update_failure);
 
@@ -558,23 +545,20 @@ pub mod fungible_token {
             pub fn transfer_same_entity(
                 &mut self,
                 amount: AmountInSubunits,
-                send_to: GvmComponentId,
+                destination: Holder,
             ) -> Result<()> {
                 let from = Self::context().to;
 
-                // Debit from sender
                 self.token_store.debit(amount)?;
 
                 TransferInitiatedEvent {
                     amount,
                     from,
-                    to: send_to,
+                    to: *destination,
                 }
                 .emit();
 
-                // Credit to recipient (synchronous - same entity)
-                // On failure, manually credit back to ensure the debit is rolled back and returns the error
-                let result = Self::client(send_to).holder.local.receive(amount);
+                let result = destination.local.receive(amount);
                 if let Err(e) = result {
                     return self.handle_receive_failure(e, amount);
                 }
@@ -582,7 +566,7 @@ pub mod fungible_token {
                 TransferCompletedEvent {
                     amount,
                     from,
-                    to: send_to,
+                    to: *destination,
                 }
                 .emit();
 
@@ -604,26 +588,23 @@ pub mod fungible_token {
             pub async fn transfer(
                 &mut self,
                 amount: AmountInSubunits,
-                send_to: GvmComponentId,
+                destination: Holder,
                 with_confirmation: bool,
             ) -> Result<()> {
                 let from = Self::context().to;
 
-                // Optimistically debit tokens (will refund on failure)
                 self.token_store.debit(amount)?;
 
                 TransferInitiatedEvent {
                     amount,
                     from,
-                    to: send_to,
+                    to: *destination,
                 }
                 .emit();
 
-                // Send to recipient
-                let receive_future = Self::client(send_to).holder.remote.receive(amount);
+                let receive_future = destination.remote.receive(amount);
 
                 if with_confirmation {
-                    // Wait for confirmation - refund on failure
                     if let Err(delivery_error) = receive_future.await {
                         return self.handle_receive_failure(delivery_error, amount);
                     }
@@ -631,11 +612,10 @@ pub mod fungible_token {
                     TransferCompletedEvent {
                         amount,
                         from,
-                        to: send_to,
+                        to: *destination,
                     }
                     .emit();
                 } else {
-                    // Fire-and-forget with automatic refund callback
                     genie::spawn(receive_future).on_error(Self::callbacks().handle_receive_failure);
                 }
 

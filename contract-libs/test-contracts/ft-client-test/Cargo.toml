@@ -1,0 +1,21 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "ft-client-test"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version = "0.1.0"
+
+[dependencies]
+borsh = { workspace = true }
+fungible-token = { workspace = true }
+genie = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true
