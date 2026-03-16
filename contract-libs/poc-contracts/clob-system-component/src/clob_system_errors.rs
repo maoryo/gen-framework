@@ -12,10 +12,6 @@ pub enum ClobSystemError {
     #[error("Order book has not been initialized - set base/quote assets first")]
     BookNotInitialized,
 
-    /// CLOB account must be installed by a component, not an external signer.
-    #[error("CLOB account must be installed by a component, not an external signer")]
-    InvalidInstaller,
-
     /// Order not found in account orders.
     #[error("Order {order_id:?} not found")]
     OrderNotFound { order_id: u64 },
@@ -31,4 +27,8 @@ pub enum ClobSystemError {
     /// Token holder not set for order - required for asset transfers.
     #[error("Token holder not set for matched order - cannot transfer assets")]
     TokenHolderNotSet,
+
+    /// CLOB account owner must be a component because it is used as a balance manager identity.
+    #[error("CLOB account owner must be a component")]
+    AccountOwnerMustBeComponent,
 }

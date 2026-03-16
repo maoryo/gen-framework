@@ -85,7 +85,7 @@ pub mod counter {
     pub const MANIFEST_PATH_ABS: &str = concat!(
         env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/protocol_counter_modules.json"
     );
-    /// Push all protocol module artifacts via the entity-manager.
+    /// Push all protocol module artifacts via the account.
     ///
     /// This is a thin convenience wrapper around [`client_sdk::push_from_manifest_with_reader`]
     /// using this protocol's `MANIFEST_PATH_ABS`.
@@ -105,12 +105,12 @@ pub mod counter {
         ReadFile: Fn(::std::path::PathBuf) -> ReadFut,
         ReadFut: ::std::future::Future<Output = ::std::io::Result<::std::vec::Vec<u8>>>,
     {
-        let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(
+        let account = ::client_sdk::AccountClient::new_for_entity(
             entity_id,
             client.clone(),
         );
         ::client_sdk::push_from_manifest_with_reader(
-                &entity_manager,
+                &account,
                 ::std::path::Path::new(MANIFEST_PATH_ABS),
                 read_file,
             )

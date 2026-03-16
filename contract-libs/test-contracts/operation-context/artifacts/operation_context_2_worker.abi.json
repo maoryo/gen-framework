@@ -19,16 +19,33 @@
       "is_async": false
     },
     {
-      "name": "install",
-      "access_modifier": "runtime_only",
-      "params": [
+      "name": "get_install_contexts",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
         {
-          "name": "_metadata",
+          "name": "return_0",
           "type": {
-            "tuple": []
+            "option": {
+              "named": "ContextInfo"
+            }
+          }
+        },
+        {
+          "name": "return_1",
+          "type": {
+            "option": {
+              "named": "ContextInfo"
+            }
           }
         }
       ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [],
       "returns": [],
       "is_async": true
     },
@@ -495,5 +512,29 @@
     }
   ],
   "errors": [],
-  "events": []
+  "events": [],
+  "storage": {
+    "struct_name": "OperationContextWorker",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "install_context",
+        "type": {
+          "option": {
+            "named": "ContextInfo"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "install_context_after_async_resume",
+        "type": {
+          "option": {
+            "named": "ContextInfo"
+          }
+        },
+        "docs": []
+      }
+    ]
+  }
 }

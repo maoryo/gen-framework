@@ -1,22 +1,22 @@
-//! Push contract code artifacts to the Entity Manager.
+//! Push contract code artifacts to the Account.
 //!
 //! This module provides functionality to read contract artifacts from a manifest file
-//! and create an activation payload for pushing code to the Entity Manager.
+//! and create an activation payload for pushing code to the Account.
 
 use bytes::Bytes;
-use ecalls::types::{ComponentCall, ENTITY_MANAGER_PUSH_FUNC};
+use ecalls::types::{ACCOUNT_PUSH_FUNC, ComponentCall};
 use gen_contract_metadata::artifacts_manifest::ContractArtifactsManifest;
 use gen_riscv_artifact::RiscvCodeArtifact;
 use gen_rpc_client::types::Base64Bytes;
 use gen_rpc_wire::{
-    EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
-    EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
+    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
 };
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use tokio::fs::read;
 use vm_primitives::{
-    BlockIndex, EddsaSignature, EntityId, EntityIdSigner,
+    BlockIndex, EddsaPublicKey, EddsaSignature, EntityId,
+    external_activation::ChainId,
     gvm::{
         ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
         GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
@@ -24,9 +24,11 @@ use vm_primitives::{
 };
 
 use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_bytes};
-use crate::entity_manager::EntityManagerClient;
+use crate::account::AccountClient;
 use crate::errors::{Result, SdkError};
 use crate::{Transport, errors::TracePollingError};
+
+const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
 /// Error type for push operations.
 #[derive(Debug, Error)]
@@ -92,6 +94,17 @@ pub enum PushError {
     /// Failed to create RiscvCodeArtifact from ELF file.
     #[error("failed to create RiscvCodeArtifact from ELF file '{0}': {1}")]
     CreateArtifactFailed(PathBuf, gen_riscv_artifact::AbiExtractionError),
+
+    /// Failed to populate artifact digest before push.
+    #[error(
+        "failed to populate digest for module '{module_name}' (artifact name: {artifact_name}): {source}"
+    )]
+    PopulateDigestFailed {
+        module_name: String,
+        artifact_name: String,
+        #[source]
+        source: gen_riscv_artifact::RiscvCodeArtifactError,
+    },
 
     /// Failed to serialize code artifacts.
     #[error("failed to serialize code artifacts: {0}")]
@@ -275,8 +288,15 @@ where
         }
 
         // Convert to RiscvCodeArtifact
-        let artifact = RiscvCodeArtifact::new_with_abi(elf_bytes)
+        let mut artifact = RiscvCodeArtifact::new_with_abi(elf_bytes)
             .map_err(|e| PushError::CreateArtifactFailed(elf_path, e))?;
+        artifact
+            .populate_digest()
+            .map_err(|source| PushError::PopulateDigestFailed {
+                module_name: module.name().to_string(),
+                artifact_name: artifact.name().to_string(),
+                source,
+            })?;
 
         code_artifacts.push(artifact);
     }
@@ -284,19 +304,19 @@ where
     Ok(code_artifacts)
 }
 
-/// Push all contract artifacts described by a genie artifacts manifest via the entity-manager.
+/// Push all contract artifacts described by a genie artifacts manifest via the account.
 ///
 /// This is runtime-agnostic: the caller provides the async file reader.
 ///
 /// # Arguments
 ///
-/// * `entity_manager` - Entity-manager client scoped to the pushing entity.
+/// * `account` - Account client scoped to the pushing entity.
 /// * `manifest_path` - Path to the `ContractArtifactsManifest` JSON file.
 /// * `read_file` - Async file reader (Tokio, MonoIO, etc.) that returns the file bytes.
 ///
 /// # Returns
 ///
-/// Returns the resulting `GvmPushIndex` if the entity-manager push succeeds.
+/// Returns the resulting `GvmContractCodeId` if the account push succeeds.
 ///
 /// # Errors
 ///
@@ -304,7 +324,7 @@ where
 /// - Returns `SdkError::TracePolling` if the activation trace does not produce exactly one
 ///   terminal activation-result event.
 pub async fn push_from_manifest_with_reader<T, ReadFile, ReadFut>(
-    entity_manager: &EntityManagerClient<T>,
+    account: &AccountClient<T>,
     manifest_path: &Path,
     read_file: ReadFile,
 ) -> PushResult<GvmContractCodeId>
@@ -316,7 +336,7 @@ where
     let artifacts = code_artifacts_from_manifest_with_reader(manifest_path, read_file).await?;
     let expected_artifacts = artifacts.len();
 
-    let push_receipt = entity_manager.push(artifacts).await?;
+    let push_receipt = account.push(artifacts).await?;
     let code_ids: Vec<GvmComponentCodeId> = push_receipt.wait_for_outcome().await?.into_result();
 
     if code_ids.len() != expected_artifacts {
@@ -331,7 +351,7 @@ where
         .first()
         .ok_or_else(|| SdkError::TracePolling(TracePollingError::NoRootActivationResult))?;
     let push_index = first.push_index();
-    let pusher_entity = *entity_manager.component_id().component_entity_id();
+    let pusher_entity = *account.component_id().component_entity_id();
     Ok(GvmContractCodeId::new(pusher_entity, push_index))
 }
 
@@ -339,7 +359,7 @@ where
 ///
 /// This function reads the manifest file, loads all ELF files referenced in the manifest,
 /// converts them to RiscvCodeArtifact, and creates an external activation payload for
-/// pushing the code to the Entity Manager.
+/// pushing the code to the Account.
 ///
 /// # Arguments
 ///
@@ -368,15 +388,12 @@ pub async fn push_payload_from_manifest(
         .parse()
         .map_err(|e| PushError::InvalidEntityId(format!("{e}")))?;
 
-    let entity_manager_component_id = GvmComponentId::new(
+    let account_component_id = GvmComponentId::new(
         entity_id,
         GvmComponentHeader::builder()
             .version(ContractVersion::LATEST)
-            .index(GvmComponentIndex::ENTITY_MANAGER)
-            .contract(GvmContract::new(
-                entity_id,
-                GvmComponentIndex::ENTITY_MANAGER,
-            ))
+            .index(GvmComponentIndex::ACCOUNT)
+            .contract(GvmContract::new(entity_id, GvmComponentIndex::ACCOUNT))
             .component_code_id(GvmComponentCodeId::new(
                 entity_id,
                 GvmPushIndex::new(0),
@@ -385,10 +402,10 @@ pub async fn push_payload_from_manifest(
             .build(),
     );
 
-    // Build component call for Entity Manager push
+    // Build component call for Account push
     let component_call = ComponentCall::new(
-        entity_manager_component_id,
-        ENTITY_MANAGER_PUSH_FUNC,
+        account_component_id,
+        ACCOUNT_PUSH_FUNC,
         serialized_artifacts,
     );
 
@@ -397,10 +414,10 @@ pub async fn push_payload_from_manifest(
     let payload = ExternalActivation::builder()
         .component_call(component_call)
         .to(entity_id)
-        .signer(EntityIdSigner::new(entity_id))
+        .signer(EddsaPublicKey::from(entity_id))
         .signature(EddsaSignature::new([0u8; 64]))
         .version(EXTERNAL_ACTIVATION_VERSION)
-        .chain_id(EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS)
+        .chain_id(PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID)
         .valid_until_block(BlockIndex::new(u128::MAX))
         .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
         .build();

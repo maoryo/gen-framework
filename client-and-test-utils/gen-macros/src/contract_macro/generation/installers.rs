@@ -142,12 +142,12 @@ pub(crate) fn generate_component_installer(
             let component_type_index = genie::ComponentTypeIndex::new(super::#component_trait_name::component_type_index());
 
             // Serialize additional install params separately as Vec<u8>
-            // This allows the entity manager to pass them through without knowing the types
+            // This allows the account to pass them through without knowing the types
             let extra_params_bytes: alloc::vec::Vec<u8> = borsh::to_vec(&(#(#param_names),*))
                 .map_err(|e| genie::GenieError::SerializationError(alloc::format!(#installer_error_msg, e)))?;
 
-            // Create GvmComponentId for the Entity Manager
-            let entity_manager_id = genie::GvmComponentId::entity_manager_for(installed_on_entity);
+            // Create GvmComponentId for the Account
+            let account_id = genie::GvmComponentId::account_for(installed_on_entity);
 
             let owner = genie::DefaultGvmOrigin::Component(owner);
 
@@ -157,8 +157,8 @@ pub(crate) fn generate_component_installer(
 
             // Use ComponentCallFuture to make the async request and deserialize as NewComponent
             let new_component: genie::NewComponent = genie::ComponentCallFuture::<genie::NewComponent, ()>::new(
-                entity_manager_id,
-                genie::ENTITY_MANAGER_INSTALL_FUNC,
+                account_id,
+                genie::ACCOUNT_INSTALL_FUNC,
                 input_bytes,
             ).await?;
 

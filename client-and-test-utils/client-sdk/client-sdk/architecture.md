@@ -17,10 +17,10 @@ communicates with Gen contracts, and how it cooperates with the
 
 | Module | Responsibility |
 | --- | --- |
-| `lib.rs` | Re-exports the core building blocks (`Client`, `Contract`, `EntityManagerClient`, `Transport`, `SdkError`, transports). |
+| `lib.rs` | Re-exports the core building blocks (`Client`, `Contract`, `AccountClient`, `Transport`, `SdkError`, transports). |
 | `client.rs` | High-level `Client<T>` struct that owns transport, wait strategy, and polling config. Entry point for SDK usage. |
 | `contract.rs` | `Contract<T>` wrapper that executes `/call` and `/view` requests over a `Transport` and (de)serializes Borsh payloads. |
-| `entity_manager.rs` | `EntityManagerClient<T>` for push/deploy/install lifecycle operations via the entity-manager builtin. |
+| `account.rs` | `AccountClient<T>` for push/deploy/install lifecycle operations via the account builtin. |
 | `from_contract.rs` | `FromContract<T>` trait enabling typed contract construction via `client.at()`. |
 | `activation_result/` | `ActivationReceipt<T>`, `TraceReceipt<T, R>`, `TraceOutcome<R>`, and result decoding helpers (built around `ActivationInfo`). |
 | `activation_info_polling.rs` | `ActivationInfoPollConfig` and polling helpers for waiting on activation completion. |
@@ -89,11 +89,11 @@ In this SDK, “continuations” are activation IDs that represent follow-up/chi
 4. The result bytes are Borsh-deserialized into `R`.
 5. Returns `TraceOutcome<R>` containing the decoded result and the terminal `ActivationInfo`.
 
-### Entity Manager Lifecycle
+### Account Lifecycle
 
-For push/deploy/install operations, `EntityManagerClient` follows multi-step activation chains:
+For push/deploy/install operations, `AccountClient` follows multi-step activation chains:
 
-1. The operations `em.push(artifacts)`, `em.deploy(...)`, and `em.install(...)` each send an operation.
+1. The operations `acct.push(artifacts)`, `acct.deploy(...)`, and `acct.install(...)` each send an operation.
 2. Returns a typed receipt (`PushReceipt`, `DeployReceipt`, `InstallReceipt`).
 3. `receipt.wait_for_outcome()` uses tree-walking to traverse continuation activations and locate the terminal activation-result event.
 4. Once the chain completes, the final activation's result is decoded.
@@ -183,7 +183,7 @@ investigate server for application errors, adjust timeouts for polling errors.
   - A strongly typed client struct parameterized over `Transport`.
   - Async wrapper methods for every ABI method that internally call `Contract::call` or `Contract::view`.
   - `FromContract<T>` implementation for use with `client.at()`.
-  - For lifecycle methods (`deploy`/`install`), generates wrappers that use `EntityManagerClient`.
+  - For lifecycle methods (`deploy`/`install`), generates wrappers that use `AccountClient`.
 - Generated modules depend only on the runtime traits and helpers, keeping runtime and macro crates decoupled.
 
 ## Feature Flags & Dependencies

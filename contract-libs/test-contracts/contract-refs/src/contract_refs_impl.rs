@@ -192,23 +192,23 @@ pub mod contract_refs {
             }
 
             // =========================================================================
-            // Cross-component call tests using Self::client
+            // Cross-component call tests using Self::contract_client
             // =========================================================================
             //
             // These methods test that contract ref types can be serialized and sent
-            // via Self::client() calls. They call another entry point on the same
+            // via Self::contract_client() calls. They call another entry point on the same
             // component, passing a contract ref type through the serialization layer.
 
             /// Validates an Alpha ref via a cross-component call to self.
             ///
             /// This method tests the serialization of contract ref types by calling
-            /// `validate_alpha` on itself through `Self::client()`. The Alpha type must
+            /// `validate_alpha` on itself through `Self::contract_client()`. The Alpha type must
             /// serialize correctly as a GvmComponentId for the call to succeed.
             #[owner]
             pub async fn validate_alpha_via_client(&self, alpha: Alpha) -> Result<GvmComponentId> {
                 // Call validate_alpha on self through the client - this tests serialization
                 let self_id = Component::current_operation_context().to;
-                let result = Self::client(self_id)
+                let result = Self::contract_client(self_id)
                     .root
                     .remote
                     .validate_alpha(alpha)
@@ -219,7 +219,7 @@ pub mod contract_refs {
             /// Validates an alpha::Holder ref via a cross-component call to self.
             ///
             /// This method tests the serialization of component-level contract ref types
-            /// by calling `validate_alpha_holder` on itself through `Self::client()`.
+            /// by calling `validate_alpha_holder` on itself through `Self::contract_client()`.
             /// The alpha::Holder type must serialize correctly as a GvmComponentId for the call to succeed.
             #[owner]
             pub async fn validate_alpha_holder_via_client(
@@ -228,7 +228,7 @@ pub mod contract_refs {
             ) -> Result<GvmComponentId> {
                 // Call validate_alpha_holder on self through the client - this tests serialization
                 let self_id = Component::current_operation_context().to;
-                let result = Self::client(self_id)
+                let result = Self::contract_client(self_id)
                     .root
                     .remote
                     .validate_alpha_holder(holder)
@@ -252,7 +252,7 @@ pub mod contract_refs {
 
                 // Call validate_alpha through the client - tests that Holder's ID works as Alpha
                 let self_id = Component::current_operation_context().to;
-                let result = Self::client(self_id)
+                let result = Self::contract_client(self_id)
                     .root
                     .remote
                     .validate_alpha(alpha)

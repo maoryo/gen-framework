@@ -1,0 +1,25 @@
+[package]
+name = "gen-activation-wire"
+version = "0.1.0"
+
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+
+[lints]
+workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+digest = { workspace = true }
+ecalls = { workspace = true }
+gen-digest = { workspace = true }
+thiserror = { workspace = true }
+vm-primitives = { workspace = true }
+
+[dev-dependencies]
+vm-primitives = { workspace = true, features = ["test-utils"] }

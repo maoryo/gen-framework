@@ -175,6 +175,26 @@ mod tests {
             output_str.as_str(),
             contains_patterns(&["pub enum ComprehensiveTestComponents", "Worker", "Manager",])
         );
+
+        // Test component client methods generation
+        // Each component should have both client() and contract_client() methods
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                // Component-scoped client (returns the component's own router)
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: manager :: ManagerEntryRouter",
+                // Contract client (returns full contract client)
+                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: ComprehensiveTestClient",
+            ])
+        );
+
+        // Test root_client method is generated (since root has entry points)
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&["pub fn root_client () -> super :: root :: RootEntryRouter",])
+        );
     }
 
     /// Test protocol with minimal root-only configuration
@@ -210,6 +230,150 @@ mod tests {
                 "pub struct MinimalClient",
                 "pub enum MinimalProtocol",
                 "pub trait RootComponentProtocol",
+            ])
+        );
+    }
+
+    /// Test that client() is not generated for components without entry/private functions
+    #[test]
+    fn test_client_not_generated_for_empty_component() {
+        let protocol: ItemMod = parse_quote! {
+            pub mod empty_component_test {
+                pub mod root {
+                    use genie::{deploy, installation_request, view};
+                    pub struct Root;
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> genie::Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[installation_request]
+                        pub async fn installation_request(
+                            &mut self,
+                            _component_type: EmptyComponentTestComponents,
+                        ) -> genie::Result<()> {
+                            Ok(())
+                        }
+
+                        #[view]
+                        pub fn get_value() -> genie::Result<u64> {
+                            Ok(42)
+                        }
+                    }
+                }
+
+                // Component with only install function, no entry/private functions
+                pub mod empty_worker {
+                    use genie::install;
+                    pub struct EmptyWorker;
+                    impl EmptyWorker {
+                        #[install]
+                        pub async fn install(_installation_return_value: ()) -> genie::Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol });
+        assert_that!(&result, compiles());
+
+        let output_str = result.to_string();
+
+        // Root should have client() since it has entry points (view)
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
+            ])
+        );
+
+        // EmptyWorker should NOT have client() since it has no entry/private functions
+        // (only #[install] which doesn't count)
+        assert_that!(
+            output_str.as_str(),
+            not(contains_substring(
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: empty_worker :: EmptyWorkerEntryRouter"
+            ))
+        );
+
+        // But contract_client should still be generated for all components
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: EmptyComponentTestClient",
+            ])
+        );
+    }
+
+    /// Test that root_client() is not generated when root has no entry points
+    #[test]
+    fn test_root_client_not_generated_without_entry_points() {
+        let protocol: ItemMod = parse_quote! {
+            pub mod no_root_entries {
+                pub mod root {
+                    use genie::{deploy, installation_request};
+                    pub struct Root;
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> genie::Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[installation_request]
+                        pub async fn installation_request(
+                            &mut self,
+                            _component_type: NoRootEntriesComponents,
+                        ) -> genie::Result<()> {
+                            Ok(())
+                        }
+                    }
+                }
+
+                pub mod worker {
+                    use genie::{install, view};
+                    pub struct Worker;
+                    impl Worker {
+                        #[install]
+                        pub async fn install(_installation_return_value: ()) -> genie::Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[view]
+                        pub fn get_status() -> genie::Result<u64> {
+                            Ok(0)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol });
+        assert_that!(&result, compiles());
+
+        let output_str = result.to_string();
+
+        // root_client should NOT be generated since root has no entry/private functions
+        assert_that!(
+            output_str.as_str(),
+            not(contains_substring("pub fn root_client"))
+        );
+
+        // Worker should still have client() since it has entry points
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                "pub fn client (dest : genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
+            ])
+        );
+
+        // contract_client should still be generated
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: NoRootEntriesClient",
             ])
         );
     }

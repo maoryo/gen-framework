@@ -197,6 +197,16 @@ impl OperationMetadataFullOptionExt for Option<OperationMetadata<DefaultGvmOrigi
     }
 }
 
+impl OperationMetadataFullOptionExt for Option<&OperationMetadata<DefaultGvmOrigin>> {
+    fn delegated_access_for_component(
+        &self,
+        component_id: &GvmComponentId,
+    ) -> Option<DelegatedAccessModifierContainer> {
+        self.as_ref()
+            .and_then(|metadata| metadata.delegated_access_for_component(component_id))
+    }
+}
+
 impl<Granter: HashDigest> HashDigest for OperationMetadata<Granter> {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
         self.delegated_access.hash_digest(state);
@@ -306,6 +316,44 @@ mod tests {
                 .expect("outgoing should have delegated access")
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn test_option_ref_delegated_access_for_component() {
+        let granter = make_origin(1);
+        let grantee = make_origin(2);
+        let component = make_component_id(5, 5);
+        let other_component = make_component_id(6, 6);
+        let owner = AbacAttributes::from_single(AbacAttribute::Owner);
+
+        let modifier = DelegatedAccessModifier::<DefaultGvmOrigin>::new(
+            granter,
+            grantee,
+            GrantScope::Specific(component),
+            owner,
+        )
+        .expect("DelegatedAccessModifier creation should succeed with valid inputs");
+
+        let metadata = OperationMetadata::<DefaultGvmOrigin>::default()
+            .with_delegated_access(DelegatedAccessModifierContainer::from_single(modifier));
+        let borrowed_metadata: Option<&OperationMetadata<DefaultGvmOrigin>> = Some(&metadata);
+        let no_metadata: Option<&OperationMetadata<DefaultGvmOrigin>> = None;
+
+        assert!(
+            no_metadata
+                .delegated_access_for_component(&component)
+                .is_none()
+        );
+        assert!(
+            borrowed_metadata
+                .delegated_access_for_component(&component)
+                .is_some()
+        );
+        assert!(
+            borrowed_metadata
+                .delegated_access_for_component(&other_component)
+                .is_none()
         );
     }
 

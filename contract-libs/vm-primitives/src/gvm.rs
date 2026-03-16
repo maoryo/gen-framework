@@ -7,6 +7,7 @@ use alloc::format;
 #[cfg(not(feature = "std"))]
 use alloc::{string::String, vec::Vec};
 use borsh::{BorshDeserialize, BorshSerialize};
+use bytes::Bytes;
 use core::{fmt, str::FromStr};
 use digest::Digest;
 use gen_contract_metadata_macros::DescribeAbi;
@@ -23,6 +24,8 @@ pub use storage_types::{
     InstalledAccountInfo, InstalledAccountInfoConversionError, InstalledCompactComponentInfo,
     InstalledCompactComponentInfoConversionError, InstalledCompactComponentInfoReconstructionError,
 };
+mod vm_bytes;
+pub use vm_bytes::{VmBytes, VmBytesWireError};
 
 /// HRP for bech32m encoding of GVM component IDs (Display format).
 ///
@@ -56,7 +59,7 @@ pub struct UserEvent {
     /// The name of the event, used for filtering and identification.
     name: String,
     /// The serialized event data. Consumers should know the schema to decode this.
-    serialized_data: Vec<u8>,
+    serialized_data: VmBytes,
 }
 
 impl UserEvent {
@@ -66,10 +69,10 @@ impl UserEvent {
     ///
     /// * `name` - The name of the event
     /// * `serialized_data` - The serialized event data
-    pub fn new(name: String, serialized_data: Vec<u8>) -> Self {
+    pub fn new(name: String, serialized_data: impl Into<VmBytes>) -> Self {
         Self {
             name,
-            serialized_data,
+            serialized_data: serialized_data.into(),
         }
     }
 
@@ -79,8 +82,8 @@ impl UserEvent {
     }
 
     /// Returns the serialized event data.
-    pub fn serialized_data(&self) -> &[u8] {
-        &self.serialized_data
+    pub fn serialized_data(&self) -> &Bytes {
+        self.serialized_data.as_inner()
     }
 
     /// Returns the total size of the event in bytes.
@@ -99,9 +102,13 @@ impl UserEvent {
     pub fn truncated(self) -> Self {
         Self {
             name: self.name,
-            serialized_data: TRUNCATED_DATA.to_vec(),
+            serialized_data: truncated_event_data_bytes(),
         }
     }
+}
+
+fn truncated_event_data_bytes() -> VmBytes {
+    VmBytes::from_static(TRUNCATED_DATA)
 }
 /// Version of a GVM system implementation.
 #[derive(
@@ -193,7 +200,7 @@ impl fmt::Debug for ContractVersion {
 
 /// Index of a component within a GVM system.
 ///
-/// `0` is reserved for the account/entity-manager component, while values
+/// `0` is reserved for the account component, while values
 /// greater than `0` represent explicit user component indices.
 #[derive(
     Default,
@@ -219,16 +226,13 @@ impl fmt::Debug for ContractVersion {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmComponentIndex(U32Le);
 
-/// Reserved component index for the GVM entity manager (scoped to GVM).
+/// Reserved component index for the GVM account (scoped to GVM).
 /// Must not collide with other GVM component indices.
-pub const GVM_ENTITY_MANAGER_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(0);
+pub const GVM_ACCOUNT_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(0);
 
 impl GvmComponentIndex {
-    /// Account-scoped component index (`0`) used for the entity manager.
+    /// Account-scoped component index (`0`) used for the account.
     pub const ACCOUNT: Self = Self(U32Le::new(0));
-
-    /// Reserved index for the GVM entity manager component.
-    pub const ENTITY_MANAGER: Self = Self::ACCOUNT;
 
     /// First index available for user-defined components.
     pub const FIRST_USER_COMPONENT_INDEX: Self = Self(U32Le::new(1));
@@ -263,11 +267,6 @@ impl GvmComponentIndex {
     /// Returns `true` if this index is [`ACCOUNT`](Self::ACCOUNT).
     pub fn is_account(&self) -> bool {
         self.0.get() == Self::ACCOUNT.0.get()
-    }
-
-    /// Returns `true` if this index refers to the entity manager component.
-    pub fn is_entity_manager(&self) -> bool {
-        self.is_account()
     }
 
     /// Returns `Some(VmComponentIndex)` for non-account indices.
@@ -359,6 +358,10 @@ impl fmt::Debug for GvmComponentIndex {
     DescribeAbi,
     serde::Serialize,
     serde::Deserialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[repr(transparent)]
@@ -564,7 +567,12 @@ pub enum GvmContractBytesError {
     BorshDeserialize,
     Default,
     DescribeAbi,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
+#[repr(C)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmContract {
     deployer: EntityId,
@@ -773,7 +781,12 @@ impl fmt::Display for GvmPushIndex {
     BorshSerialize,
     BorshDeserialize,
     DescribeAbi,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
+#[repr(C)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmContractCodeId {
     pub pusher_entity: EntityId,
@@ -876,8 +889,13 @@ gen_serialization::impl_hex_json_schema!(GvmContractCodeId, GVM_ROOT_BYTES_LEN);
     DescribeAbi,
     serde::Serialize,
     serde::Deserialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
 )]
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(C)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GvmComponentCodeId {
     contract_code_id: GvmContractCodeId,
@@ -1021,6 +1039,14 @@ impl GvmComponentHeader {
         }
     }
 
+    /// Returns true if this header represents the built-in account.
+    ///
+    /// The account is the component at index 0 with the default contract.
+    /// Any non-default contract at index 0 is user-deployed code, not the account.
+    pub fn is_account(&self) -> bool {
+        self.index.is_account() && self.contract == GvmContract::default()
+    }
+
     /// Returns a new header with the version replaced.
     pub fn with_version(&self, version: ContractVersion) -> Self {
         Self {
@@ -1161,17 +1187,17 @@ impl GvmComponentId {
         }
     }
 
-    pub fn entity_manager_component_id(&self) -> Self {
-        Self::entity_manager_for(*self.component_entity_id())
+    pub fn account_component_id(&self) -> Self {
+        Self::account_for(*self.component_entity_id())
     }
 
-    /// Creates a `GvmComponentId` for the Entity Manager (component index 0) of the given entity.
-    pub fn entity_manager_for(entity_id: EntityId) -> Self {
+    /// Creates a `GvmComponentId` for the Account (component index 0) of the given entity.
+    pub fn account_for(entity_id: EntityId) -> Self {
         Self {
             component_entity_id: entity_id,
             header: GvmComponentHeader::new(
                 ContractVersion::LATEST,
-                GvmComponentIndex::ENTITY_MANAGER,
+                GvmComponentIndex::ACCOUNT,
                 GvmContract::default(),
                 GvmComponentCodeId::default(),
             ),
@@ -1468,6 +1494,7 @@ pub type DefaultGvmOrigin = GvmOrigin<EntityIdSigner>;
     Eq,
     Default,
     strum_macros::EnumDiscriminants,
+    strum_macros::FromRepr,
 )]
 #[repr(u8)]
 #[borsh(use_discriminant = true)]

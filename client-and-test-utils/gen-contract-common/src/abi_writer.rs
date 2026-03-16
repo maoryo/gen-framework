@@ -2,7 +2,7 @@
 //!
 //! This module provides common functionality for writing ABI JSON files,
 //! used by both `gen-macros` (for genie contracts) and `builtin-component-macros`
-//! (for native components like EntityManager).
+//! (for native components like Account).
 
 use std::fs;
 use std::io::Write;
@@ -100,7 +100,7 @@ impl std::error::Error for AbiWriteError {
 /// # Arguments
 ///
 /// * `abi_contract` - The ABI contract to serialize
-/// * `filename` - The output filename (e.g., "entity_manager.abi.json")
+/// * `filename` - The output filename (e.g., "account.abi.json")
 /// * `output_dir` - The directory to write the file to
 ///
 /// # Errors

@@ -1,0 +1,29 @@
+{
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "rust-analyzer.checkOnSave": true,
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.cargo.features": "all",
+  "rust-analyzer.cargo.extraEnv": {
+    "CARGO": "${workspaceFolder}/.vscode/bin/cargo"
+  },
+  "rust-analyzer.runnables.extraEnv": {
+    "PATH": "${workspaceFolder}/.vscode/bin:${env:PATH}",
+    "CARGO": "${workspaceFolder}/.vscode/bin/cargo",
+    "GEN_VALIDATOR_MODE": "external",
+    "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
+  },
+  "rust-analyzer.server.extraEnv": {
+    "PATH": "${workspaceFolder}/.vscode/bin:${env:PATH}",
+    "RUST_LOG": "error"
+  },
+  "[toml]": {
+    "editor.defaultFormatter": "tamasfe.even-better-toml",
+    "editor.formatOnSave": true
+  },
+  "evenBetterToml.formatter.allowedBlankLines": 1,
+  "evenBetterToml.formatter.reorderArrays": true,
+  "evenBetterToml.formatter.reorderKeys": true
+}

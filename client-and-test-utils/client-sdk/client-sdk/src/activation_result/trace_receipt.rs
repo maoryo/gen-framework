@@ -73,6 +73,7 @@ impl<T: Transport, R: BorshDeserialize> TraceReceipt<T, R> {
     /// # Errors
     ///
     /// Returns an error if polling times out, the activation fails, or result decoding fails.
+    // TODO(GVM-860): Handle spawn-heavy traces where multiple leaves carry result events.
     pub async fn wait_for_outcome(self) -> SdkResult<TraceOutcome<R>> {
         let TraceReceipt {
             activation_receipt,
@@ -109,20 +110,9 @@ impl<T: Transport, R: BorshDeserialize> TraceReceipt<T, R> {
         };
 
         let result = decode_activation_result(terminal).map_err(SdkError::from)?;
+        let terminal_info = terminal.clone();
 
-        // Get the last activation for guaranteed access (avoids runtime assertions in TraceOutcome)
-        // This is safe because all_activations contains at least the terminal activation
-        let last = match all_activations.last() {
-            Some(last) => last.clone(),
-            None => {
-                // Cannot happen: we verified terminals is non-empty, which implies all_activations is non-empty
-                return Err(SdkError::TracePolling(
-                    TracePollingError::NoRootActivationResult,
-                ));
-            }
-        };
-
-        Ok(TraceOutcome::new(result, all_activations, last))
+        Ok(TraceOutcome::new(result, all_activations, terminal_info))
     }
 }
 
@@ -282,7 +272,7 @@ mod tests {
             .wait_for_outcome()
             .await
             .expect("wait_for_outcome")
-            .into_last_info();
+            .into_terminal_info();
         assert_eq!(got.status, "success");
     }
 
@@ -321,7 +311,7 @@ mod tests {
         assert_eq!(*outcome.result(), 42);
 
         // last_info should be the terminal activation
-        assert_eq!(outcome.last_info().status, "success");
+        assert_eq!(outcome.terminal_info().status, "success");
     }
 
     #[tokio::test]

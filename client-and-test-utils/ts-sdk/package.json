@@ -1,0 +1,21 @@
+{
+  "name": "@gen/ts-sdk",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.13.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "generate:test": "tsx scripts/generate.ts --test",
+    "build": "tsc --build",
+    "typecheck": "tsc --build"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "json-schema-to-typescript": "^15.0.4",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

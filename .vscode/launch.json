@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "gen-framework: build contract",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "${workspaceFolder}/scripts/genie-build.sh ${workspaceFolderBasename}",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "GEN_CLI_PATH": "${env:GEN_CLI_PATH}"
+      }
+    },
+    {
+      "name": "gen-framework: run contract tests",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "cargo test -p ${workspaceFolderBasename}-tests -- --nocapture",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "GEN_CLI_PATH": "${env:GEN_CLI_PATH}",
+        "GEN_VALIDATOR_MODE": "external",
+        "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
+      }
+    }
+  ]
+}

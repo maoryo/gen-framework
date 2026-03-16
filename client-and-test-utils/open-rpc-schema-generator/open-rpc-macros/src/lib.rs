@@ -82,7 +82,7 @@ use quote::{format_ident, quote};
 /// pub trait ValidatorRpcApi {
 ///     /// Sends a signed activation to the network.
 ///     #[method(name = "submitActivation")]
-///     async fn send_activation(&self, payload: Base64Bytes) -> RpcResult<String>;
+///     async fn submit_activation(&self, payload: Base64Bytes) -> RpcResult<String>;
 /// }
 /// ```
 ///

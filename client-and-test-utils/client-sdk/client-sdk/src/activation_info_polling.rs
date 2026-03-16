@@ -13,9 +13,14 @@ use crate::{
     transport::Transport,
 };
 
-fn is_terminal_status(status: &str) -> bool {
+pub const ACTIVATION_STATUS_PENDING: &str = "pending";
+pub const ACTIVATION_STATUS_RUNNING: &str = "running";
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const DEFAULT_MAX_ATTEMPTS: usize = 10;
+
+pub fn is_terminal_status(status: &str) -> bool {
     // TODO: change this when https://linear.app/genlabs/issue/CORE-376/refactor-activationinfo-to-use-status-based-enum-with-type-safe-field is merged
-    status != "pending" && status != "running"
+    status != ACTIVATION_STATUS_PENDING && status != ACTIVATION_STATUS_RUNNING
 }
 
 /// Polling configuration used by receipt waiters.
@@ -50,11 +55,9 @@ impl ActivationInfoPollConfig {
 
 impl Default for ActivationInfoPollConfig {
     fn default() -> Self {
-        // Conservative defaults for SDK helpers. Individual environments can tune as needed.
-        // 600 * 50ms = 30s total.
         Self {
-            poll_interval: Duration::from_millis(50),
-            max_attempts: 600,
+            poll_interval: DEFAULT_POLL_INTERVAL,
+            max_attempts: DEFAULT_MAX_ATTEMPTS,
         }
     }
 }

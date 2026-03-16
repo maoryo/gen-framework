@@ -16,11 +16,6 @@ pub fn book_not_initialized_error() -> ClobSystemError {
     ClobSystemError::BookNotInitialized
 }
 
-/// Creates an error for when a CLOB account is installed by a signer instead of a component
-pub fn invalid_installer_error() -> ClobSystemError {
-    ClobSystemError::InvalidInstaller
-}
-
 /// Creates an error for when an order is not found
 ///
 /// # Arguments

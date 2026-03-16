@@ -18,7 +18,7 @@ pub fn activation_result_event_ok_bytes(ok_bytes: Vec<u8>) -> gen_rpc_client::ty
 
     let gvm_payload = GvmEventPayload::KernelEvent(KernelEvent::async_entrypoint_call_result(
         UniqueExecutionId::default(),
-        Ok(ok_bytes),
+        Ok(ok_bytes.into()),
     ));
 
     let payload_bytes = to_vec(&gvm_payload).expect("borsh encode");

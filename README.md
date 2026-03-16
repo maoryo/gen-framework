@@ -13,6 +13,8 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
   - [Flow 2: Local Toolchain + `gen` Binary (No Devcontainer)](#flow-2-local-toolchain--gen-binary-no-devcontainer)
 - [Initialize a Contract](#initialize-a-contract)
 - [Build and Test](#build-and-test)
+  - [Recommended test workflows](#recommended-test-workflows)
+  - [Troubleshooting contract tests](#troubleshooting-contract-tests)
 - [More Information](#more-information)
 
 ## What is Gen?
@@ -142,6 +144,14 @@ Choose one top-level flow. They are independent.
 4. Click **Reopen in Container**.
 5. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
 
+The extracted bundle also includes the IDE integration and helper scripts
+(the same files that `init-contract` scaffolds automatically):
+
+- `.vscode/launch.json` — Run and Debug panel entries for building the contract and running contract tests
+- `.vscode/settings.json` — routes Rust Analyzer test/debug buttons through the validator-aware cargo wrapper
+- `.vscode/bin/cargo` — cargo shim that ensures a local validator for test commands
+- `scripts/` — `genie-build.sh`, `ensure-local-validator.sh`, `cargo-with-local-validator.sh`, `test-with-local-validator.sh`
+
 > If `GH_TOKEN` is not set, setup will prompt for `gh auth login` inside the container.
 
 ### Flow 2: Local Toolchain + `gen` Binary (No Devcontainer)
@@ -163,6 +173,10 @@ Choose one top-level flow. They are independent.
    gh release download -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh
    ```
 
+   If Docker is installed and reachable, `install.sh` also builds a local
+   `gen-cli:latest` Docker image so `gen-test-tools` can use `test-container`
+   mode without a manual `docker build`.
+
    To install a specific version:
 
    ```bash
@@ -177,6 +191,9 @@ Choose one top-level flow. They are independent.
    ```
 
 3. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
+
+`init-contract` scaffolds the IDE integration (`.vscode/`) and helper scripts
+(`scripts/`) automatically — no extra setup needed.
 
 <details>
 <summary>Manual setup (without install script)</summary>
@@ -261,13 +278,43 @@ cd my-contract
 gen genie build my-contract
 ```
 
-To run tests, ensure `gen` is on your `PATH` or set `GEN_CLI_PATH`:
+To run tests:
 
 ```bash
 cargo test -p my-contract-tests
-# or, if gen is not on your PATH:
-GEN_CLI_PATH=~/bin/gen cargo test -p my-contract-tests
 ```
+
+By default the test fixture starts a validator subprocess for each test run and
+tears it down when it finishes — no extra setup required. The IDE integration
+and helper scripts improve on this by keeping a single validator running across
+runs (see [Recommended test workflows](#recommended-test-workflows)).
+
+### Recommended test workflows
+
+`init-contract` scaffolds `.vscode/` and `scripts/` so the workflows below
+work out of the box (the devcontainer bundle includes the same files).
+
+| Environment | Recommended workflow | Notes |
+|-------------|----------------------|-------|
+| VS Code / Cursor | Click **Run Test** or **Debug** on any `#[test]`, or use the Run and Debug panel entries | The `.vscode/bin/cargo` shim starts a local validator automatically via `scripts/ensure-local-validator.sh` |
+| Terminal | `./scripts/test-with-local-validator.sh -p my-contract-tests` | Same as the IDE flow: starts a background validator, sets `GEN_VALIDATOR_MODE=external`, runs `cargo test` |
+| Docker (test-container) | `GEN_VALIDATOR_MODE=test-container cargo test -p my-contract-tests` | Requires `gen-cli:latest` image; `install.sh` builds it automatically when Docker is reachable |
+| Manual | Run `gen run-local-validator` in one terminal, then `GEN_VALIDATOR_MODE=external cargo test -p my-contract-tests` in another | Full control; no helper scripts needed |
+
+### Troubleshooting contract tests
+
+- **`cargo test` in the devcontainer fails because the validator is unavailable**
+  - The bundled devcontainer exports `GEN_VALIDATOR_MODE=external`.
+  - IDE test/debug buttons should start the validator automatically through the cargo wrapper.
+  - Direct shell `cargo test` should also use the wrapper because the devcontainer PATH prefers `.vscode/bin`.
+  - If you bypass that PATH ordering, start the validator first with `./scripts/ensure-local-validator.sh`.
+- **Docker is installed but tests still fall back to subprocess mode**
+  - Make sure the Docker daemon is running.
+  - Make sure `gen-cli:latest` exists locally. Re-run `install.sh` if needed.
+- **You want deterministic mode selection**
+  - Set `GEN_VALIDATOR_MODE` explicitly to `external`, `test-container`, or `subprocess`.
+- **You are not using VS Code**
+  - Use `./scripts/test-with-local-validator.sh` instead of relying on editor tasks.
 
 ## More Information
 

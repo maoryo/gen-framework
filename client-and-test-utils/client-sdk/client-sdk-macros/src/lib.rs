@@ -107,18 +107,18 @@ pub fn generate_component_client(attr: TokenStream, item: TokenStream) -> TokenS
 ///
 /// Similar to `generate_component_client`, but:
 /// - Allows additional items in the module body (for custom impl blocks, helper functions, etc.)
-/// - Intended for builtin components like EntityManager that need custom constructors
+/// - Intended for builtin components like Account that need custom constructors
 ///
 /// # Syntax
 /// ```ignore
 /// use client_sdk_macros::generate_builtin_client;
 ///
-/// #[generate_builtin_client("path/to/entity_manager.abi.json")]
-/// pub mod entity_manager {
+/// #[generate_builtin_client("path/to/account.abi.json")]
+/// pub mod account {
 ///     // Custom items are preserved and included after the generated code
-///     impl<T: ::client_sdk::Transport> EntityManager<T> {
+///     impl<T: ::client_sdk::Transport> Account<T> {
 ///         pub fn new_for_entity(entity_id: ::client_sdk::types::EntityId, client: ::client_sdk::Client<T>) -> Self {
-///             Self::new(::client_sdk::types::GvmComponentId::entity_manager_for(entity_id), client)
+///             Self::new(::client_sdk::types::GvmComponentId::account_for(entity_id), client)
 ///         }
 ///     }
 /// }
@@ -152,7 +152,7 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
 /// - **One submodule per manifest module** (by role index), each generated using `#[generate_component_client]`.
 /// - `ROLE_COUNT`: number of roles/modules found in the manifest.
 /// - `MANIFEST_PATH` and `MANIFEST_PATH_ABS` constants.
-/// - `push_contract(...)`: runtime-agnostic helper to push all module artifacts via entity-manager.
+/// - `push_contract(...)`: runtime-agnostic helper to push all module artifacts via account.
 /// - Optional lifecycle helpers (depending on ABI):
 ///   - `deploy_contract(...)` when role `0` contains a `deploy` method (returns the typed role-0 client).
 ///   - `install_<role>(...)` for each role that contains an `install` method (returns the typed role client).
@@ -162,16 +162,16 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
 /// Push artifacts using a runtime-provided file reader (Tokio / MonoIO / custom):
 ///
 /// ```ignore
-/// use client_sdk::EntityManagerClient;
+/// use client_sdk::AccountClient;
 /// use client_sdk_macros::generate_contract_client;
 ///
 /// #[generate_contract_client("path/to/contract/artifacts/fungible_token_modules.json")]
 /// pub mod fungible_token {}
 ///
 /// async fn push_all<T: client_sdk::Transport>(
-///     entity_manager: &EntityManagerClient<T>,
+///     account: &AccountClient<T>,
 /// ) -> client_sdk::errors::Result<client_sdk::types::PushId> {
-///     fungible_token::push_contract(entity_manager, monoio::fs::read).await
+///     fungible_token::push_contract(account, monoio::fs::read).await
 /// }
 /// ```
 ///

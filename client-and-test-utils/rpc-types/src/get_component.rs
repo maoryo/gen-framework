@@ -2,7 +2,7 @@
 //!
 //! This module defines the request and response types for the GetComponent RPC,
 //! which returns component ABI and metadata for a deployed component. Supports
-//! the default route path when the component index is unspecified.
+//! the default route path when the component index is 0 (account).
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use gen_contract_metadata::abi::Abi;
@@ -14,7 +14,7 @@ use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
 /// Request for the GetComponent RPC.
 ///
 /// Contains the component identifier to query. When the component index is
-/// unspecified (entity manager), the handler resolves via the default route table.
+/// 0 (account), the handler resolves via the default route table.
 #[derive(
     Debug,
     Clone,

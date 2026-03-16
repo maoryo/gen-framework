@@ -4,6 +4,8 @@ extern crate alloc;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 use borsh::{BorshDeserialize, BorshSerialize};
+use core::cmp::Ordering;
+use core::num::NonZeroU128;
 use core::{fmt, ops::Sub};
 use digest::Digest;
 use gen_digest::HashDigest;
@@ -64,6 +66,11 @@ impl BlockIndex {
         self.0.checked_sub(other.0)
     }
 
+    /// Returns the maximum possible block index (`u128::MAX`).
+    pub const fn max() -> Self {
+        Self(u128::MAX)
+    }
+
     /// Converts the block index to little-endian bytes.
     pub const fn to_le_bytes(&self) -> [u8; 16] {
         self.0.to_le_bytes()
@@ -111,13 +118,45 @@ impl Sub for BlockIndex {
     type Output = u128;
 
     fn sub(self, other: BlockIndex) -> Self::Output {
-        self.0 - other.0
+        self.0.saturating_sub(other.0)
+    }
+}
+
+impl Sub<NonZeroU128> for BlockIndex {
+    type Output = BlockIndex;
+
+    fn sub(self, other: NonZeroU128) -> Self::Output {
+        BlockIndex(self.0.saturating_sub(other.get()))
     }
 }
 
 impl From<u128> for BlockIndex {
     fn from(value: u128) -> Self {
         BlockIndex(value)
+    }
+}
+
+impl PartialEq<NonZeroU128> for BlockIndex {
+    fn eq(&self, other: &NonZeroU128) -> bool {
+        self.0 == other.get()
+    }
+}
+
+impl PartialEq<BlockIndex> for NonZeroU128 {
+    fn eq(&self, other: &BlockIndex) -> bool {
+        other.eq(self)
+    }
+}
+
+impl PartialOrd<NonZeroU128> for BlockIndex {
+    fn partial_cmp(&self, other: &NonZeroU128) -> Option<Ordering> {
+        Some(self.0.cmp(&other.get()))
+    }
+}
+
+impl PartialOrd<BlockIndex> for NonZeroU128 {
+    fn partial_cmp(&self, other: &BlockIndex) -> Option<Ordering> {
+        other.partial_cmp(self).map(Ordering::reverse)
     }
 }
 
@@ -194,5 +233,35 @@ mod tests {
         let a = BlockIndex::new(3);
         let b = BlockIndex::new(10);
         assert_eq!(a.checked_sub(b), None);
+    }
+
+    #[test]
+    fn max_returns_u128_max() {
+        assert_eq!(BlockIndex::max(), BlockIndex::new(u128::MAX));
+    }
+
+    #[test]
+    fn partial_eq_non_zero_u128() {
+        let block = BlockIndex::new(5);
+        let nz = NonZeroU128::new(5).unwrap();
+        assert_eq!(block, nz);
+        assert_eq!(nz, block);
+        assert_ne!(block, NonZeroU128::new(6).unwrap());
+    }
+
+    #[test]
+    fn sub_non_zero_u128() {
+        let block = BlockIndex::new(10);
+        let nz = NonZeroU128::new(3).unwrap();
+        assert_eq!(block - nz, BlockIndex::new(7));
+    }
+
+    #[test]
+    fn partial_ord_non_zero_u128() {
+        let block = BlockIndex::new(5);
+        assert!(block > NonZeroU128::new(4).unwrap());
+        assert!(block < NonZeroU128::new(6).unwrap());
+        assert!(NonZeroU128::new(4).unwrap() < block);
+        assert!(NonZeroU128::new(6).unwrap() > block);
     }
 }

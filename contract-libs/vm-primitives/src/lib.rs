@@ -16,6 +16,7 @@ mod delegated_access;
 mod entity_id;
 mod entity_nonce;
 mod errors;
+pub mod external_activation;
 mod gas;
 mod hash_types;
 mod operation_index;
@@ -83,7 +84,7 @@ pub use operation_metadata::{
     InvalidMetadataError, OperationMetadata, OperationMetadataFullOptionExt,
 };
 pub use shard_id::{EncodedOptionShardId, ShardCountError, ShardId, ShardIdError};
-pub use signer::{EddsaSignature, EntityIdSigner, Signer};
+pub use signer::{EddsaPublicKey, EddsaSignature, EntityIdSigner, Signer};
 pub use storage::{StorageKeyType, string_to_storage_key};
 pub use transaction_id::TransactionId;
 pub use u32_le::U32Le;

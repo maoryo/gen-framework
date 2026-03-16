@@ -51,9 +51,60 @@ async fn my_test(#[future] test_context: TestContext) {
 }
 ```
 
+## Run and Debug panel entries
+
+The bundled workspace also includes `.vscode/launch.json` with:
+
+- `gen-framework: build contract`
+- `gen-framework: run contract tests`
+
+The contract-test launch entry uses plain `cargo test`, and the cargo wrapper
+ensures or reuses the validator before tests begin. It remains useful as a
+manual Run and Debug panel integration even though the inline Rust Analyzer
+buttons use the same cargo-wrapper path directly.
+The build launch entry uses `scripts/genie-build.sh`, which respects
+`GEN_CLI_PATH` with a fallback to `gen`.
+
+## IDE test and debug buttons
+
+The bundled workspace settings also hook the Rust Analyzer **Run Test** and
+**Debug** buttons into the shared-validator flow:
+
+- `.vscode/bin/cargo` delegates to `scripts/cargo-with-local-validator.sh`
+- `.vscode/settings.json` puts that wrapper first in the runnable PATH
+- in the `.devcontainer`, the remote PATH also prefers the wrapper
+
+As a result, IDE-triggered test and debug actions use the same validator-aware
+Cargo entrypoint instead of bypassing the startup logic.
+
+This integration is available when your repository includes the bundled
+`.vscode/` and `scripts/` files (for example via the released `devcontainer.tar.gz`
+bundle or by working directly in this repository).
+
+## Shell workflow
+
+For non-VS Code users, the same shared-validator flow is available via:
+
+```bash
+./scripts/test-with-local-validator.sh -p my-contract-tests
+```
+
+This wrapper:
+
+1. runs `./scripts/ensure-local-validator.sh`
+2. reuses the validator if it is already reachable
+3. exports the environment for `external` mode
+4. executes `cargo test` with your arguments
+
+You can also run the bootstrap step directly:
+
+```bash
+./scripts/ensure-local-validator.sh
+```
+
 ## Validator Modes
 
-Control the validator mode via `GEN_VALIDATOR_MODE`:
+Control the validator mode via `GEN_VALIDATOR_MODE`.
 
 | Mode | Value | Description |
 |------|-------|-------------|
@@ -61,7 +112,7 @@ Control the validator mode via `GEN_VALIDATOR_MODE`:
 | TestContainer | `test-container` | Runs validator in Docker via testcontainers |
 | External | `external` | Connects to an already-running validator |
 
-### Subprocess Mode (Default)
+### Subprocess Mode
 
 ```bash
 cargo test
@@ -74,14 +125,13 @@ This mode starts a shared validator subprocess using `gen run-local-validator`.
 ### TestContainer Mode
 
 ```bash
-# Build the Docker image first (from metacomputer directory)
-docker build --target gen -t gen-cli:latest .
-
-# Run tests with testcontainers
+# install.sh builds gen-cli:latest automatically when Docker is available
 GEN_VALIDATOR_MODE=test-container cargo test
 ```
 
-This mode provides better isolation by running the validator in Docker.
+This mode provides better isolation by running the validator in Docker. The
+expected image is `gen-cli:latest`, which `install.sh` now builds automatically
+when Docker is installed and reachable.
 
 ### External Mode
 
@@ -94,6 +144,8 @@ VALIDATOR_RPC_URL=http://my-validator:30001 GEN_VALIDATOR_MODE=external cargo te
 ```
 
 Useful when testing against a specific validator deployment or keeping the validator running between test runs.
+This is the configured mode inside the bundled `.devcontainer` and IDE helper
+flows, where a shared validator process is expected to be reused between test executions.
 
 ## Deterministic Entity Generation
 
@@ -127,3 +179,14 @@ TEST_SEED=1234567890 cargo test
 | `GEN_CONTAINER_IMAGE` | Docker image name for `test-container` mode | `gen-cli` |
 | `GEN_CONTAINER_TAG` | Docker image tag for `test-container` mode | `latest` |
 | `TEST_SEED` | Fixed seed for deterministic entity generation | Random |
+
+## Troubleshooting
+
+- **Devcontainer + plain `cargo test` fails immediately**
+  - The bundled devcontainer should route `cargo test` through the validator-aware cargo wrapper.
+  - If your shell bypasses the bundled PATH ordering, start the validator first with `./scripts/ensure-local-validator.sh`.
+- **Docker is installed but test-container mode is not selected**
+  - Ensure the Docker daemon is reachable.
+  - Ensure `gen-cli:latest` exists locally. `install.sh` builds it automatically when Docker is available.
+- **Need deterministic behavior**
+  - Set `GEN_VALIDATOR_MODE` explicitly.

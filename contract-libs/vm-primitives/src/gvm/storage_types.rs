@@ -1,45 +1,47 @@
 //! Storage types for GVM component installation.
 //!
 //! This module contains compact storage representations used internally
-//! by the entity manager for storing component installation metadata.
+//! by the account for storing component installation metadata.
 
 #[cfg(not(feature = "std"))]
 use alloc::boxed::Box;
+use bon::bon;
 use borsh::{BorshDeserialize, BorshSerialize};
 use digest::Digest;
 use gen_digest::HashDigest;
 use gen_serialization::GenSafeSerialize;
 use thiserror::Error;
+use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::{
     ComponentInstallationStatus, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId,
     GvmComponentId, GvmContract, InstalledComponentInfo,
 };
-use crate::{EntityId, VmComponentIndex};
+use crate::{EntityId, U32Le, VmComponentIndex};
 
 /// Error when converting `InstalledComponentInfo` to `InstalledAccountInfo`.
 ///
 /// This error occurs when the full component info contains non-default values
-/// for fields that must be default for entity manager storage.
-#[derive(Debug, PartialEq, Error)]
+/// for fields that must be default for account storage.
+#[derive(Debug, PartialEq, Eq, Hash, Error)]
 pub enum InstalledAccountInfoConversionError {
     /// The `gvm_contract` field is not the default value.
-    #[error("gvm_contract must be default for entity manager, got {0:?}")]
+    #[error("gvm_contract must be default for account, got {0:?}")]
     NonDefaultGvmContract(GvmContract),
 
     /// The `component_code_id` field is not the default value.
-    #[error("component_code_id must be default for entity manager, got {0:?}")]
+    #[error("component_code_id must be default for account, got {0:?}")]
     NonDefaultComponentCodeId(GvmComponentCodeId),
 
-    /// The `installed_version` field does not match the required entity-manager version.
-    #[error("installed_version must be {expected:?} for entity manager, got {actual:?}")]
+    /// The `installed_version` field does not match the required account version.
+    #[error("installed_version must be {expected:?} for account, got {actual:?}")]
     NonDefaultInstalledVersion {
         expected: ContractVersion,
         actual: ContractVersion,
     },
 }
 
-/// Compact storage representation for non-entity-manager installed components.
+/// Compact storage representation for non-account installed components.
 ///
 /// This type stores all installation fields except the full owner origin.
 /// Instead of storing a full owner `GvmComponentId`, it stores only the owner's
@@ -47,13 +49,82 @@ pub enum InstalledAccountInfoConversionError {
 ///
 /// On read, callers reconstruct full owner metadata by reading the owner's
 /// installed component info and building a full `GvmComponentId`.
-#[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize, bon::Builder)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    BorshDeserialize,
+    BorshSerialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
+)]
+#[repr(transparent)]
+struct InstalledCompactComponentStatusInStorage(U32Le);
+
+impl From<ComponentInstallationStatus> for InstalledCompactComponentStatusInStorage {
+    fn from(value: ComponentInstallationStatus) -> Self {
+        Self(U32Le::new(value as u32))
+    }
+}
+
+impl From<InstalledCompactComponentStatusInStorage> for ComponentInstallationStatus {
+    fn from(value: InstalledCompactComponentStatusInStorage) -> Self {
+        match u8::try_from(value.0.get()) {
+            Ok(status_in_storage) => {
+                match ComponentInstallationStatus::from_repr(status_in_storage) {
+                    Some(status) => status,
+                    None => ComponentInstallationStatus::Uninstalling,
+                }
+            }
+            Err(_) => ComponentInstallationStatus::Uninstalling,
+        }
+    }
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    BorshDeserialize,
+    BorshSerialize,
+    FromBytes,
+    IntoBytes,
+    KnownLayout,
+    Immutable,
+)]
+#[repr(C)]
 pub struct InstalledCompactComponentInfo {
     gvm_contract: GvmContract,
     component_code_id: GvmComponentCodeId,
     owner_component_index_in_entity: VmComponentIndex,
-    status: ComponentInstallationStatus,
+    status: InstalledCompactComponentStatusInStorage,
     installed_version: ContractVersion,
+}
+
+#[bon]
+impl InstalledCompactComponentInfo {
+    #[builder]
+    pub fn new(
+        gvm_contract: GvmContract,
+        component_code_id: GvmComponentCodeId,
+        owner_component_index_in_entity: VmComponentIndex,
+        status: ComponentInstallationStatus,
+        installed_version: ContractVersion,
+    ) -> Self {
+        Self {
+            gvm_contract,
+            component_code_id,
+            owner_component_index_in_entity,
+            status: status.into(),
+            installed_version,
+        }
+    }
 }
 
 /// Error when converting `InstalledComponentInfo` to `InstalledCompactComponentInfo`.
@@ -100,7 +171,7 @@ impl InstalledCompactComponentInfo {
 
     /// Returns the installation status.
     pub fn status(&self) -> ComponentInstallationStatus {
-        self.status
+        self.status.into()
     }
 
     /// Returns the installed contract version.
@@ -165,7 +236,7 @@ impl InstalledCompactComponentInfo {
             .gvm_contract(self.gvm_contract)
             .component_code_id(self.component_code_id)
             .owner(DefaultGvmOrigin::Component(owner_component_id))
-            .status(self.status)
+            .status(self.status())
             .installed_version(self.installed_version)
             .build())
     }
@@ -176,23 +247,23 @@ impl HashDigest for InstalledCompactComponentInfo {
         self.gvm_contract.hash_digest(state);
         self.component_code_id.hash_digest(state);
         self.owner_component_index_in_entity.hash_digest(state);
-        self.status.hash_digest(state);
+        self.status().hash_digest(state);
         self.installed_version.hash_digest(state);
     }
 }
 
 impl GenSafeSerialize for InstalledCompactComponentInfo {}
 
-/// Compact storage representation for entity manager installation info.
+/// Compact storage representation for account installation info.
 ///
 /// This type stores only the essential fields (`owner` and `status`) for the
-/// entity manager component. The other fields (`gvm_contract`, `component_code_id`,
-/// `installed_version`) are always default values for entity manager and are
+/// account component. The other fields (`gvm_contract`, `component_code_id`,
+/// `installed_version`) are always default values for account and are
 /// reconstructed on read.
 ///
-/// Use [`InstalledAccountInfo::from_entity_manager_component_info`] to convert
+/// Use [`InstalledAccountInfo::from_account_component_info`] to convert
 /// from full `InstalledComponentInfo` with validation, and
-/// [`InstalledAccountInfo::to_entity_manager_component_info`] to reconstruct
+/// [`InstalledAccountInfo::to_account_component_info`] to reconstruct
 /// the full type.
 #[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
 pub struct InstalledAccountInfo {
@@ -206,7 +277,7 @@ impl InstalledAccountInfo {
         Self { owner, status }
     }
 
-    /// Returns the owner of this entity manager.
+    /// Returns the owner of this account.
     pub fn owner(&self) -> &DefaultGvmOrigin {
         &self.owner
     }
@@ -218,7 +289,7 @@ impl InstalledAccountInfo {
 
     /// Converts from `InstalledComponentInfo` to compact `InstalledAccountInfo`.
     ///
-    /// This conversion validates that the entity-manager-specific fields have
+    /// This conversion validates that the account-specific fields have
     /// their expected default values:
     /// - `gvm_contract` must equal `GvmContract::default()`
     /// - `component_code_id` must equal `GvmComponentCodeId::default()`
@@ -229,13 +300,13 @@ impl InstalledAccountInfo {
     /// * `info` - The full component info to convert
     /// # Returns
     ///
-    /// * `Ok(InstalledAccountInfo)` if all entity-manager fields are default
+    /// * `Ok(InstalledAccountInfo)` if all account fields are default
     /// * `Err(InstalledAccountInfoConversionError)` if any field is non-default
     ///
     /// # Errors
     ///
     /// Returns an error variant indicating which field was non-default.
-    pub fn from_entity_manager_component_info(
+    pub fn from_account_component_info(
         info: &InstalledComponentInfo,
     ) -> Result<Self, InstalledAccountInfoConversionError> {
         if info.gvm_contract != GvmContract::default() {
@@ -270,11 +341,11 @@ impl InstalledAccountInfo {
     /// Converts this compact info to a full `InstalledComponentInfo`.
     ///
     /// This method reconstructs the full type by materializing the default
-    /// entity-manager values:
+    /// account values:
     /// - `gvm_contract` = `GvmContract::default()`
     /// - `component_code_id` = `GvmComponentCodeId::default()`
     /// - `installed_version` = `ContractVersion::INITIAL_CODE_VERSION`
-    pub fn to_entity_manager_component_info(&self) -> InstalledComponentInfo {
+    pub fn to_account_component_info(&self) -> InstalledComponentInfo {
         InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
             .component_code_id(GvmComponentCodeId::default())
@@ -298,8 +369,8 @@ impl GenSafeSerialize for InstalledAccountInfo {}
 mod tests {
     use super::*;
     use crate::gvm::{
-        ComponentTypeIndex, GVM_ENTITY_MANAGER_COMPONENT_INDEX, GvmComponentHeader,
-        GvmComponentIndex, GvmPushIndex,
+        ComponentTypeIndex, GVM_ACCOUNT_COMPONENT_INDEX, GvmComponentHeader, GvmComponentIndex,
+        GvmPushIndex,
     };
     use crate::signer::EntityIdSigner;
 
@@ -340,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn from_entity_manager_component_info_succeeds_with_defaults() {
+    fn from_account_component_info_succeeds_with_defaults() {
         let owner = make_test_owner();
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
@@ -350,7 +421,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_entity_manager_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info);
 
         assert!(result.is_ok());
         let compact = result.unwrap();
@@ -359,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn from_entity_manager_component_info_sets_component_owner_to_latest_version() {
+    fn from_account_component_info_sets_component_owner_to_latest_version() {
         let entity = EntityId::from_u64(43);
         let owner = make_component_owner(
             entity,
@@ -374,8 +445,8 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let compact = InstalledAccountInfo::from_entity_manager_component_info(&full_info)
-            .expect("entity manager conversion should succeed");
+        let compact = InstalledAccountInfo::from_account_component_info(&full_info)
+            .expect("account conversion should succeed");
 
         assert!(matches!(
             compact.owner(),
@@ -385,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn from_entity_manager_component_info_fails_with_non_default_gvm_contract() {
+    fn from_account_component_info_fails_with_non_default_gvm_contract() {
         let owner = make_test_owner();
         let entity = EntityId::from_u64(99);
         let non_default_contract =
@@ -399,7 +470,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_entity_manager_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info);
 
         assert!(matches!(
             result,
@@ -410,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn from_entity_manager_component_info_fails_with_non_default_component_code_id() {
+    fn from_account_component_info_fails_with_non_default_component_code_id() {
         let owner = make_test_owner();
         let entity = EntityId::from_u64(99);
         let non_default_code_id =
@@ -424,7 +495,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_entity_manager_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info);
 
         assert!(matches!(
             result,
@@ -433,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn from_entity_manager_component_info_fails_with_non_required_version() {
+    fn from_account_component_info_fails_with_non_required_version() {
         let owner = make_test_owner();
         let non_required_version = ContractVersion::specific(100);
 
@@ -445,7 +516,7 @@ mod tests {
             .installed_version(non_required_version)
             .build();
 
-        let result = InstalledAccountInfo::from_entity_manager_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info);
 
         assert!(matches!(
             result,
@@ -454,11 +525,11 @@ mod tests {
     }
 
     #[test]
-    fn to_entity_manager_component_info_reconstructs_defaults() {
+    fn to_account_component_info_reconstructs_defaults() {
         let owner = make_test_owner();
         let compact = InstalledAccountInfo::new(owner, ComponentInstallationStatus::Ready);
 
-        let full_info = compact.to_entity_manager_component_info();
+        let full_info = compact.to_account_component_info();
 
         assert_eq!(full_info.gvm_contract, GvmContract::default());
         assert_eq!(full_info.component_code_id, GvmComponentCodeId::default());
@@ -481,8 +552,8 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let compact = InstalledAccountInfo::from_entity_manager_component_info(&original).unwrap();
-        let reconstructed = compact.to_entity_manager_component_info();
+        let compact = InstalledAccountInfo::from_account_component_info(&original).unwrap();
+        let reconstructed = compact.to_account_component_info();
 
         assert_eq!(original, reconstructed);
     }
@@ -563,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_from_component_info_maps_unspecified_owner_to_entity_manager_index() {
+    fn compact_from_component_info_maps_unspecified_owner_to_account_index() {
         let entity = EntityId::from_u64(303);
         let owner =
             make_component_owner(entity, GvmComponentIndex::ACCOUNT, ContractVersion::LATEST);
@@ -586,7 +657,7 @@ mod tests {
             .expect("compact conversion should succeed");
         assert_eq!(
             compact.owner_component_index_in_entity(),
-            GVM_ENTITY_MANAGER_COMPONENT_INDEX
+            GVM_ACCOUNT_COMPONENT_INDEX
         );
     }
 
@@ -727,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_borsh_roundtrip() {
+    fn compact_zerocopy_roundtrip() {
         let entity = EntityId::from_u64(505);
         let original = InstalledCompactComponentInfo::builder()
             .gvm_contract(GvmContract::new(
@@ -744,10 +815,43 @@ mod tests {
             .installed_version(ContractVersion::specific(18))
             .build();
 
-        let bytes = borsh::to_vec(&original).expect("serialization should succeed");
-        let decoded = InstalledCompactComponentInfo::try_from_slice(&bytes)
-            .expect("deserialization should succeed");
+        let bytes = <InstalledCompactComponentInfo as zerocopy::IntoBytes>::as_bytes(&original);
+        let decoded =
+            <InstalledCompactComponentInfo as zerocopy::FromBytes>::read_from_bytes(bytes)
+                .expect("zerocopy deserialization should succeed");
 
         assert_eq!(original, decoded);
+    }
+
+    #[test]
+    fn compact_status_clamps_out_of_range_values_to_last_variant() {
+        let entity = EntityId::from_u64(606);
+        let original = InstalledCompactComponentInfo::builder()
+            .gvm_contract(GvmContract::new(
+                entity,
+                GvmComponentIndex::specified(VmComponentIndex::new(4)),
+            ))
+            .component_code_id(GvmComponentCodeId::new(
+                entity,
+                GvmPushIndex::new(9),
+                ComponentTypeIndex::new(2),
+            ))
+            .owner_component_index_in_entity(VmComponentIndex::new(1))
+            .status(ComponentInstallationStatus::Ready)
+            .installed_version(ContractVersion::specific(18))
+            .build();
+
+        let mut bytes =
+            <InstalledCompactComponentInfo as zerocopy::IntoBytes>::as_bytes(&original).to_vec();
+        let status_offset_in_bytes = size_of::<GvmContract>()
+            .saturating_add(size_of::<GvmComponentCodeId>())
+            .saturating_add(size_of::<VmComponentIndex>());
+        bytes[status_offset_in_bytes] = u8::MAX;
+        let decoded = <InstalledCompactComponentInfo as zerocopy::FromBytes>::read_from_bytes(
+            bytes.as_slice(),
+        )
+        .expect("zerocopy deserialization should succeed");
+
+        assert_eq!(decoded.status(), ComponentInstallationStatus::Uninstalling);
     }
 }

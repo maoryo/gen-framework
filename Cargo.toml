@@ -5,6 +5,7 @@ members = [
     "client-and-test-utils/client-sdk/client-sdk-macros",
     "client-and-test-utils/client-sdk/dynamic-codecs",
     "client-and-test-utils/ecall-macros-lib",
+    "client-and-test-utils/gen-activation-wire",
     "client-and-test-utils/gen-contract-common",
     "client-and-test-utils/gen-contract-metadata-macros",
     "client-and-test-utils/gen-contract-metadata-macros-impl",
@@ -18,6 +19,7 @@ members = [
     "client-and-test-utils/gen-types-macros",
     "client-and-test-utils/open-rpc-schema-generator/open-rpc-macros",
     "client-and-test-utils/rpc-types",
+    "common/gen-crypto",
     "contract-libs/ecalls",
     "contract-libs/gen-contract-metadata",
     "contract-libs/gen-digest",
@@ -77,6 +79,9 @@ version = "=0.22.1"
 default-features = false
 features = ["alloc"]
 version = "=0.11.1"
+
+[workspace.dependencies.bip39]
+version = "=2.2.2"
 
 [workspace.dependencies.bon]
 default-features = false
@@ -143,8 +148,14 @@ path = "client-and-test-utils/ecall-macros-lib"
 [workspace.dependencies.ecalls]
 path = "contract-libs/ecalls"
 
+[workspace.dependencies.ed25519-dalek]
+version = "=2.2.0"
+
 [workspace.dependencies.embedded-alloc]
 version = "=0.5.1"
+
+[workspace.dependencies.fastcrypto]
+version = "=0.1.9"
 
 [workspace.dependencies.fixed-hash]
 default-features = false
@@ -156,6 +167,9 @@ path = "contract-libs/genesis-framework/fungible-token"
 [workspace.dependencies.futures-task]
 default-features = false
 version = "=0.3.31"
+
+[workspace.dependencies.gen-activation-wire]
+path = "client-and-test-utils/gen-activation-wire"
 
 [workspace.dependencies.gen-contract-common]
 path = "client-and-test-utils/gen-contract-common"
@@ -169,6 +183,9 @@ path = "client-and-test-utils/gen-contract-metadata-macros"
 
 [workspace.dependencies.gen-contract-metadata-macros-impl]
 path = "client-and-test-utils/gen-contract-metadata-macros-impl"
+
+[workspace.dependencies.gen-crypto]
+path = "common/gen-crypto"
 
 [workspace.dependencies.gen-digest]
 path = "contract-libs/gen-digest"
@@ -306,6 +323,10 @@ version = "=0.26.1"
 features = ["either"]
 version = "=0.8.22"
 
+[workspace.dependencies.secp256k1]
+features = ["recovery"]
+version = "=0.30.0"
+
 [workspace.dependencies.serde]
 default-features = false
 features = ["derive"]
@@ -317,6 +338,9 @@ version = "=1.0.148"
 [workspace.dependencies.sha2]
 default-features = false
 version = "=0.10.9"
+
+[workspace.dependencies.slip10_ed25519]
+version = "=0.1.3"
 
 [workspace.dependencies.static_assertions]
 version = "=1.1.0"
@@ -345,6 +369,13 @@ version = "=0.27.1"
 [workspace.dependencies.thiserror]
 default-features = false
 version = "=2.0.17"
+
+[workspace.dependencies.tiny-keccak]
+features = [
+    "keccak",
+    "sha3",
+]
+version = "=2.0.2"
 
 [workspace.dependencies.token-mock]
 path = "contract-libs/test-contracts/token-mock"
@@ -384,6 +415,9 @@ version = "=0.8.31"
 
 [workspace.dependencies.zerocopy-derive]
 version = "=0.8.31"
+
+[workspace.dependencies.zeroize]
+version = "=1.8.2"
 
 [workspace.lints.clippy]
 allow_attributes = "deny"

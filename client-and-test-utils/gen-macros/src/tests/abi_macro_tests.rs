@@ -654,6 +654,60 @@ pub(crate) mod tests {
         }
 
         #[test]
+        fn collects_bytes_as_primitive_vector() {
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let component_types = HashSet::new();
+            let mut collector = TypeCollector::new(&structs, &enums, &[], &component_types, None)
+                .expect("empty imports");
+            let value = collector
+                .resolve_value_type(&parse_quote!(Bytes))
+                .expect("Bytes should be collected as a primitive vector");
+
+            match value {
+                AbiValueType::Vector(inner) => match inner.as_ref() {
+                    AbiValueType::Primitive(primitive) => assert_eq!(*primitive, PrimitiveType::U8),
+                    other => panic!("expected primitive inner type, got {other:?}"),
+                },
+                other => panic!("expected vector type, got {other:?}"),
+            }
+
+            assert!(
+                collector.into_definitions_and_unresolved().0.is_empty(),
+                "Bytes should not create type definitions"
+            );
+        }
+
+        #[test]
+        fn collects_renamed_bytes_import_as_primitive_vector() {
+            let structs = HashMap::new();
+            let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
+            let imports = vec![parse_quote!(
+                use bytes::Bytes as BytesBytes;
+            )];
+            let component_types = HashSet::new();
+            let mut collector =
+                TypeCollector::new(&structs, &enums, &imports, &component_types, None)
+                    .expect("bytes import should build");
+            let value = collector
+                .resolve_value_type(&parse_quote!(BytesBytes))
+                .expect("renamed Bytes should be collected as a primitive vector");
+
+            match value {
+                AbiValueType::Vector(inner) => match inner.as_ref() {
+                    AbiValueType::Primitive(primitive) => assert_eq!(*primitive, PrimitiveType::U8),
+                    other => panic!("expected primitive inner type, got {other:?}"),
+                },
+                other => panic!("expected vector type, got {other:?}"),
+            }
+
+            assert!(
+                collector.into_definitions_and_unresolved().0.is_empty(),
+                "renamed Bytes should not create type definitions"
+            );
+        }
+
+        #[test]
         fn resolves_inline_tuple_types() {
             let structs = HashMap::new();
             let enums: HashMap<String, syn::ItemEnum> = HashMap::new();
@@ -1485,6 +1539,57 @@ pub(crate) mod tests {
             .find(|m| m.name == "public_action")
             .expect("public_action ABI not found");
         assert_eq!(public_abi.access_modifier, AccessModifier::Public);
+        assert_eq!(public_abi.params[0].name, "data");
+        assert_method_type_string(&public_abi.params[0].r#type, "Vec<u8>");
+        assert!(public_abi.is_async);
+    }
+
+    #[test]
+    fn test_user_abi_generation_with_bytes_param() {
+        let user_module: ItemMod = parse_quote! {
+            pub mod user {
+                use bytes::Bytes;
+                use genie::{install, public, view};
+                use genie::Result;
+
+                pub struct User;
+
+                impl User {
+                    #[install]
+                    pub async fn install(
+                        _installation_return_value: (),
+                    ) -> Result<Self> {
+                        Ok(Self)
+                    }
+
+                    #[view]
+                    pub fn get_info() -> Result<String> {
+                        Ok("info".to_string())
+                    }
+
+                    #[public]
+                    pub async fn public_action(data: Bytes) -> Result<bool> {
+                        Ok(true)
+                    }
+                }
+            }
+        };
+        let info =
+            extract_component_info(&user_module).expect("Failed to extract user component info");
+        let abi = AbiGenerator::new(&info)
+            .with_installation_context(InstallationContext {
+                has_installation_request: false,
+                contract_role_type: None,
+                root_installation_return_type: Some("()"),
+            })
+            .generate()
+            .expect("Failed to generate ABI methods");
+        let methods = abi.methods;
+
+        let public_abi = methods
+            .iter()
+            .find(|m| m.name == "public_action")
+            .expect("public_action ABI not found");
         assert_eq!(public_abi.params[0].name, "data");
         assert_method_type_string(&public_abi.params[0].r#type, "Vec<u8>");
         assert!(public_abi.is_async);

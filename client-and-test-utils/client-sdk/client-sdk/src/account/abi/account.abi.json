@@ -1,7 +1,7 @@
 {
-  "contract_name": "entity_manager",
+  "contract_name": "account",
   "encoding": "Borsh",
-  "module_name": "entity_manager",
+  "module_name": "account",
   "component_type_index": 0,
   "methods": [
     {

@@ -495,7 +495,7 @@ fn generate_deploy_contract_api(
         ));
     };
 
-    // Root deploy wrapper is optional: some protocols are not deployable via entity-manager.
+    // Root deploy wrapper is optional: some protocols are not deployable via account.
     let methods = index_methods(&root.abi);
     let Some(root_deploy) = methods.get(DEPLOY_METHOD).copied() else {
         return Ok(None);
@@ -515,10 +515,10 @@ fn generate_deploy_contract_api(
         self_ref_registry,
     )?;
     let (signature, call_args) = format_abi_args_with_ref_conversion(&deploy_args);
-    let allow_attr = too_many_args_attr(signature.len().saturating_add(2)); // +2: entity_manager, push_id
+    let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, push_id
 
     Ok(Some(quote! {
-        /// Deploy the protocol contract via the entity-manager and return a traced root client.
+        /// Deploy the protocol contract via the account and return a traced root client.
         ///
         /// # Arguments
         ///
@@ -555,7 +555,7 @@ fn generate_deploy_contract_api(
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::activation_result::TracedComponent<#root_mod::#root_client<T>>
         > {
-            let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(entity_id, client.clone());
+            let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
             let receipt = #root_mod::#root_client::<T>::deploy(
                 entity_id,
                 client,
@@ -563,7 +563,7 @@ fn generate_deploy_contract_api(
                 #(#call_args),*
             ).await?;
 
-            ::client_sdk::entity_manager::traced_root_from_deploy_receipt(&entity_manager, receipt).await
+            ::client_sdk::account::traced_root_from_deploy_receipt(&account, receipt).await
         }
     }))
 }
@@ -600,7 +600,7 @@ fn generate_install_helpers(
             self_ref_registry,
         )?;
         let (signature, call_args) = format_abi_args_with_ref_conversion(&install_args);
-        let allow_attr = too_many_args_attr(signature.len().saturating_add(2)); // +2: entity_manager, root
+        let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, root
 
         let role_mod = &meta.submodule_ident;
         let role_client = &meta.client_struct_ident;
@@ -610,7 +610,7 @@ fn generate_install_helpers(
             #[doc = concat!(
                 "Install role module `",
                 stringify!(#role_mod),
-                "` via the entity-manager and return a traced component."
+                "` via the account and return a traced component."
             )]
             ///
             /// # Arguments
@@ -653,15 +653,15 @@ fn generate_install_helpers(
             ) -> ::client_sdk::errors::Result<
                 ::client_sdk::activation_result::TracedComponent<#role_mod::#role_client<T>>
             > {
-                let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(entity_id, client.clone());
+                let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
                 let receipt = #role_mod::#role_client::<T>::install(
                     entity_id,
                     client,
                     root,
                     #(#call_args),*
                 ).await?;
-                let (component_id, trace) = ::client_sdk::entity_manager::component_id_from_install_receipt(
-                    &entity_manager,
+                let (component_id, trace) = ::client_sdk::account::component_id_from_install_receipt(
+                    &account,
                     root,
                     receipt,
                 ).await?;
@@ -689,7 +689,7 @@ fn generate_push_api(manifest_path: &LitStr) -> TokenStream2 {
         /// but available as a pure `&'static str` for convenience.
         pub const MANIFEST_PATH_ABS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/", #manifest_path_rel);
 
-        /// Push all protocol module artifacts via the entity-manager.
+        /// Push all protocol module artifacts via the account.
         ///
         /// This is a thin convenience wrapper around [`client_sdk::push_from_manifest_with_reader`]
         /// using this protocol's `MANIFEST_PATH_ABS`.
@@ -709,9 +709,9 @@ fn generate_push_api(manifest_path: &LitStr) -> TokenStream2 {
             ReadFile: Fn(::std::path::PathBuf) -> ReadFut,
             ReadFut: ::std::future::Future<Output = ::std::io::Result<::std::vec::Vec<u8>>>,
         {
-            let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(entity_id, client.clone());
+            let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
             ::client_sdk::push_from_manifest_with_reader(
-                &entity_manager,
+                &account,
                 ::std::path::Path::new(MANIFEST_PATH_ABS),
                 read_file,
             )

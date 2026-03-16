@@ -17,6 +17,8 @@ INSTALL_DIR="${HOME}/.local/bin"
 REPO_ORG="gen-bc"
 REPO_NAME="gen-framework-preview"
 NON_INTERACTIVE=false
+DOCKER_IMAGE_NAME="gen-cli"
+DOCKER_IMAGE_TAG="latest"
 
 # ---------------------------------------------------------------------------
 # Colors & helpers
@@ -60,10 +62,10 @@ ${BOLD}PREREQUISITES${NC}
 
 ${BOLD}EXAMPLES${NC}
     # Install latest version
-    gh release download -R ${REPO} -p "install.sh" && bash install.sh
+    gh release download -R ${REPO_ORG}/${REPO_NAME} -p "install.sh" && bash install.sh
 
     # Install a specific version
-    gh release download -R ${REPO} -p "install.sh" && bash install.sh --version 0.1.0
+    gh release download -R ${REPO_ORG}/${REPO_NAME} -p "install.sh" && bash install.sh --version 0.1.0
 
     # Install to a custom directory
     bash install.sh --install-dir ~/bin
@@ -159,6 +161,30 @@ detect_platform() {
     esac
 }
 
+detect_docker_platform_asset() {
+    local docker_platform
+    docker_platform="$(
+        docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null || true
+    )"
+
+    case "${docker_platform}" in
+        linux/amd64)
+            echo "gen-linux-x86_64"
+            ;;
+        linux/arm64|linux/aarch64)
+            echo "gen-linux-arm64"
+            ;;
+        "")
+            warn "Docker is installed but the daemon is unavailable; skipping gen-cli Docker image build"
+            return 1
+            ;;
+        *)
+            warn "Unsupported Docker platform '${docker_platform}'; skipping gen-cli Docker image build"
+            return 1
+            ;;
+    esac
+}
+
 setup_env() {
     echo ""
     info "Setting up development environment (Rust + RISC-V toolchain)..."
@@ -217,19 +243,27 @@ download_binary() {
     info "Creating install directory: ${INSTALL_DIR}"
     mkdir -p "${INSTALL_DIR}"
 
-    info "Downloading ${ASSET_NAME} (${TAG})..."
-    gh release download "${TAG}" \
-        --repo "${REPO}" \
-        --pattern "${ASSET_NAME}" \
-        --output "${TARGET}" \
-        --clobber
-
-    verify_checksum
+    download_asset "${ASSET_NAME}" "${TARGET}"
+    verify_checksum "${ASSET_NAME}" "${TARGET}" || exit 1
     chmod +x "${TARGET}"
     success "Installed gen to ${TARGET}"
 }
 
+download_asset() {
+    local asset_name="$1"
+    local target_path="$2"
+
+    info "Downloading ${asset_name} (${TAG})..."
+    gh release download "${TAG}" \
+        --repo "${REPO}" \
+        --pattern "${asset_name}" \
+        --output "${target_path}" \
+        --clobber
+}
+
 verify_checksum() {
+    local asset_name="$1"
+    local target_path="$2"
     info "Verifying checksum..."
     local checksum_file
     checksum_file="$(mktemp)"
@@ -239,22 +273,22 @@ verify_checksum() {
         --output "${checksum_file}" \
         --clobber 2>/dev/null; then
         local expected
-        expected="$(grep -F "${ASSET_NAME}" "${checksum_file}" | awk '{print $1}')"
+        expected="$(awk -v asset="${asset_name}" '$2 == asset { print $1; exit }' "${checksum_file}")"
         if [ -z "${expected}" ]; then
-            warn "No checksum entry for ${ASSET_NAME} in checksums file — skipping verification"
+            warn "No checksum entry for ${asset_name} in checksums file — skipping verification"
         else
             local actual
             if command -v sha256sum &>/dev/null; then
-                actual="$(sha256sum "${TARGET}" | awk '{print $1}')"
+                actual="$(sha256sum "${target_path}" | awk '{print $1}')"
             else
-                actual="$(shasum -a 256 "${TARGET}" | awk '{print $1}')"
+                actual="$(shasum -a 256 "${target_path}" | awk '{print $1}')"
             fi
             if [ "${actual}" != "${expected}" ]; then
                 error "Checksum verification FAILED"
                 error "  Expected: ${expected}"
                 error "  Actual:   ${actual}"
-                rm -f "${TARGET}"
-                exit 1
+                rm -f "${target_path}"
+                return 1
             fi
             success "Checksum verified"
         fi
@@ -262,6 +296,48 @@ verify_checksum() {
     else
         warn "No checksums file found in release — skipping verification"
         rm -f "${checksum_file}"
+    fi
+}
+
+build_docker_image() {
+    if ! command -v docker &>/dev/null; then
+        info "Docker not installed; skipping gen-cli Docker image build"
+        return
+    fi
+
+    local docker_asset
+    docker_asset="$(detect_docker_platform_asset)" || return
+
+    local docker_build_dir
+    docker_build_dir="$(mktemp -d)"
+    trap 'rm -rf "${docker_build_dir}"' RETURN
+
+    local docker_binary_path="${docker_build_dir}/gen"
+    local dockerfile_path="${docker_build_dir}/Dockerfile"
+    local docker_image_ref="${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}"
+
+    info "Preparing Docker image asset: ${docker_asset}"
+    if ! download_asset "${docker_asset}" "${docker_binary_path}"; then
+        warn "Failed to download ${docker_asset}; skipping gen-cli Docker image build"
+        return
+    fi
+    if ! verify_checksum "${docker_asset}" "${docker_binary_path}"; then
+        warn "Checksum verification failed for ${docker_asset}; skipping gen-cli Docker image build"
+        return
+    fi
+    chmod +x "${docker_binary_path}"
+
+    cat > "${dockerfile_path}" <<'EOF'
+FROM ubuntu:24.04
+COPY gen /usr/local/bin/gen
+CMD ["gen"]
+EOF
+
+    info "Building Docker image ${docker_image_ref}"
+    if docker build --tag "${docker_image_ref}" "${docker_build_dir}"; then
+        success "Built Docker image ${docker_image_ref}"
+    else
+        warn "Failed to build Docker image ${docker_image_ref}; continuing without local Docker image"
     fi
 }
 
@@ -338,6 +414,7 @@ success "Platform: ${ASSET_NAME}"
 check_gh_auth
 resolve_version
 download_binary
+build_docker_image
 ensure_on_path
 setup_env
 

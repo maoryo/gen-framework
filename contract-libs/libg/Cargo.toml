@@ -13,6 +13,7 @@ version = "0.1.0"
 
 [dependencies]
 compatibility = { workspace = true }
+bytes = { workspace = true }
 ecalls = { workspace = true }
 gen-contract-metadata = { workspace = true }
 vm-primitives = { path = "../vm-primitives", default-features = false }
@@ -28,6 +29,7 @@ strum = { workspace = true }
 strum_macros = { workspace = true }
 
 [target.'cfg(target_arch = "riscv32")'.dependencies]
+bytes = { workspace = true, features = ["extra-platforms"] }
 ctor_bare = { workspace = true }
 
 [features]

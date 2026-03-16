@@ -296,7 +296,11 @@ mod tests {
         let abi = make_primitives_abi();
         assert!(matches!(
             encode_args(&abi, "set_u64", &[json!({"key": "value"})]),
-            Err(DynamicCodecError::TypeMismatch { .. })
+            Err(DynamicCodecError::TypeMismatch {
+                context,
+                expected,
+                actual
+            }) if context == "value" && expected == "number" && actual == "object"
         ));
     }
 

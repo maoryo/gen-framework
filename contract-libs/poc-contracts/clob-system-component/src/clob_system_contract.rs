@@ -232,7 +232,8 @@ pub mod clob_system {
         use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
         use genie::prelude::Component;
         use genie::{
-            AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, private, view,
+            AmountInSubunits, CallerIdentity, GvmComponentId, GvmContract, Result, install, owner,
+            private, view,
         };
 
         /// CLOB account component struct with self-storage fields
@@ -282,14 +283,15 @@ pub mod clob_system {
                     .install_with_options(config.fungible_token_contract, account_entity, caller.to)
                     .await?;
 
-                // Get the Balance Manager ID (owner of this CLOB account) for forwarding notifications
-                let caller = Component::current_operation_context();
-                let balance_manager_id = match caller.from {
-                    genie::CallerIdentity::Component(id) => id,
-                    genie::CallerIdentity::Signer(_) => {
-                        return Err(crate::error_utils::invalid_installer_error().into());
-                    }
-                };
+                // Use the component owner as the durable balance manager identity.
+                // Install caller visibility now reflects the original initiator, so this
+                // must not depend on `from` being an intermediate component.
+                let balance_manager_id = Component::get_owner()
+                    .and_then(|owner| match owner {
+                        CallerIdentity::Component(component_id) => Some(component_id),
+                        CallerIdentity::Signer(_) => None,
+                    })
+                    .ok_or(crate::ClobSystemError::AccountOwnerMustBeComponent)?;
 
                 Ok(Self {
                     config,

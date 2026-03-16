@@ -117,7 +117,12 @@ use indexmap::IndexSet as InnerIndexSet;
 ///     println!("{}: {}", name, balance);
 /// }
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+#[serde(bound(
+    serialize = "InnerIndexMap<K, V, S>: serde::Serialize",
+    deserialize = "InnerIndexMap<K, V, S>: serde::Deserialize<'de>"
+))]
 pub struct IndexMap<K, V, S = ahash::RandomState>(InnerIndexMap<K, V, S>);
 
 impl<K, V> IndexMap<K, V, ahash::RandomState> {
@@ -226,6 +231,26 @@ where
     }
 }
 
+impl<K, V, S> PartialEq for IndexMap<K, V, S>
+where
+    InnerIndexMap<K, V, S>: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<K, V, S> Eq for IndexMap<K, V, S> where InnerIndexMap<K, V, S>: Eq {}
+
+impl<K, V, S> Hash for IndexMap<K, V, S>
+where
+    InnerIndexMap<K, V, S>: Hash,
+{
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
 // ============================================================================
 // IndexSet - wrapper around indexmap::IndexSet with Borsh support
 // ============================================================================
@@ -260,7 +285,12 @@ where
 ///     println!("{}", tag);
 /// }
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+#[serde(bound(
+    serialize = "InnerIndexSet<T, S>: serde::Serialize",
+    deserialize = "InnerIndexSet<T, S>: serde::Deserialize<'de>"
+))]
 pub struct IndexSet<T, S = ahash::RandomState>(InnerIndexSet<T, S>);
 
 impl<T> IndexSet<T, ahash::RandomState> {
@@ -365,6 +395,26 @@ where
     }
 }
 
+impl<T, S> PartialEq for IndexSet<T, S>
+where
+    InnerIndexSet<T, S>: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<T, S> Eq for IndexSet<T, S> where InnerIndexSet<T, S>: Eq {}
+
+impl<T, S> Hash for IndexSet<T, S>
+where
+    InnerIndexSet<T, S>: Hash,
+{
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
 // ============================================================================
 // HashMap - wrapper around hashbrown::HashMap with deterministic Borsh
 // ============================================================================
@@ -396,7 +446,12 @@ where
 /// cache.insert("key2".into(), 100);
 /// cache.remove("key1"); // O(1) remove
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+#[serde(bound(
+    serialize = "InnerHashMap<K, V, S>: serde::Serialize",
+    deserialize = "InnerHashMap<K, V, S>: serde::Deserialize<'de>"
+))]
 pub struct HashMap<K, V, S = ahash::RandomState>(InnerHashMap<K, V, S>);
 
 impl<K, V> HashMap<K, V, ahash::RandomState> {
@@ -507,6 +562,26 @@ where
     }
 }
 
+impl<K, V, S> PartialEq for HashMap<K, V, S>
+where
+    InnerHashMap<K, V, S>: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<K, V, S> Eq for HashMap<K, V, S> where InnerHashMap<K, V, S>: Eq {}
+
+impl<K, V, S> Hash for HashMap<K, V, S>
+where
+    InnerHashMap<K, V, S>: Hash,
+{
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
 // ============================================================================
 // HashSet - wrapper around hashbrown::HashSet with deterministic Borsh
 // ============================================================================
@@ -538,7 +613,12 @@ where
 /// seen.insert("item2".into());
 /// seen.remove("item1"); // O(1) remove
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+#[serde(bound(
+    serialize = "InnerHashSet<T, S>: serde::Serialize",
+    deserialize = "InnerHashSet<T, S>: serde::Deserialize<'de>"
+))]
 pub struct HashSet<T, S = ahash::RandomState>(InnerHashSet<T, S>);
 
 impl<T> HashSet<T, ahash::RandomState> {
@@ -645,6 +725,26 @@ where
     }
 }
 
+impl<T, S> PartialEq for HashSet<T, S>
+where
+    InnerHashSet<T, S>: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<T, S> Eq for HashSet<T, S> where InnerHashSet<T, S>: Eq {}
+
+impl<T, S> Hash for HashSet<T, S>
+where
+    InnerHashSet<T, S>: Hash,
+{
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
 // ============================================================================
 // Tests
 // ============================================================================
@@ -652,6 +752,11 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::{
+        string::{String, ToString},
+        vec,
+    };
 
     #[test]
     fn borsh_hash_map_deterministic_serialization() {
@@ -780,5 +885,62 @@ mod tests {
         // Verify order is preserved (insertion order: c, a, b)
         let values: Vec<_> = deserialized.iter().collect();
         assert_eq!(values, vec!["c", "a", "b"]);
+    }
+
+    #[test]
+    fn serde_index_map_roundtrip() {
+        let mut map = IndexMap::new();
+        map.insert("alice".to_string(), 100u64);
+        map.insert("bob".to_string(), 200u64);
+
+        let json = serde_json::to_string(&map).expect("serde serialization should succeed");
+        let deserialized: IndexMap<String, u64> =
+            serde_json::from_str(&json).expect("serde deserialization should succeed");
+
+        assert_eq!(deserialized, map);
+        let keys: Vec<_> = deserialized.keys().collect();
+        assert_eq!(keys, vec!["alice", "bob"]);
+    }
+
+    #[test]
+    fn serde_index_set_roundtrip() {
+        let mut set = IndexSet::new();
+        set.insert("x".to_string());
+        set.insert("y".to_string());
+        set.insert("z".to_string());
+
+        let json = serde_json::to_string(&set).expect("serde serialization should succeed");
+        let deserialized: IndexSet<String> =
+            serde_json::from_str(&json).expect("serde deserialization should succeed");
+
+        assert_eq!(deserialized, set);
+        let values: Vec<_> = deserialized.iter().collect();
+        assert_eq!(values, vec!["x", "y", "z"]);
+    }
+
+    #[test]
+    fn serde_hash_map_roundtrip() {
+        let mut map = HashMap::new();
+        map.insert("key1".to_string(), 10u64);
+        map.insert("key2".to_string(), 20u64);
+
+        let json = serde_json::to_string(&map).expect("serde serialization should succeed");
+        let deserialized: HashMap<String, u64> =
+            serde_json::from_str(&json).expect("serde deserialization should succeed");
+
+        assert_eq!(deserialized, map);
+    }
+
+    #[test]
+    fn serde_hash_set_roundtrip() {
+        let mut set = HashSet::new();
+        set.insert("a".to_string());
+        set.insert("b".to_string());
+
+        let json = serde_json::to_string(&set).expect("serde serialization should succeed");
+        let deserialized: HashSet<String> =
+            serde_json::from_str(&json).expect("serde deserialization should succeed");
+
+        assert_eq!(deserialized, set);
     }
 }

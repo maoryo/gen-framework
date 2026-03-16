@@ -19,7 +19,9 @@ use crate::abi_generation::{
     AbiContract, FunctionLists, InstallationContext, TypeMetadata, generate_module_abi,
     write_abi_to_target,
 };
-use crate::attribute_names::{CLIENT_SUFFIX, ENTRY_CALLBACKS_ROUTER_SUFFIX, INSTALLATION_REQUEST};
+use crate::attribute_names::{
+    CLIENT_SUFFIX, ENTRY_CALLBACKS_ROUTER_SUFFIX, ENTRY_ROUTER_SUFFIX, INSTALLATION_REQUEST,
+};
 use crate::contract_entry_point::get_arg_deserialization_from_function_info;
 use crate::contract_macro::types::{ComponentInfo, SelfKind, StructField};
 use gen_contract_metadata::abi::abi_v1::AbiEncoding;
@@ -271,14 +273,18 @@ pub(crate) fn generate_component_with_infrastructure(
         event_type_names,
     )?;
 
-    // Generate client() method for component struct
+    // Generate client methods for component struct
     let root_has_entry_points = all_component_infos
         .iter()
         .find(|info| info.is_root)
         .is_some_and(|root| !root.entry_functions.is_empty() || !root.private_functions.is_empty());
+    let has_entry_or_private_functions =
+        !component_info.entry_functions.is_empty() || !component_info.private_functions.is_empty();
     let client_method = generate_component_client_method(
         &component_info.struct_name,
         contract_name,
+        &component_info.name,
+        has_entry_or_private_functions,
         root_has_entry_points,
     );
 
@@ -1161,10 +1167,17 @@ fn generate_entry_router_for_component(
 // Component Helper Methods
 // =============================================================================
 
-/// Generate client() associated function for component struct.
+/// Generate client methods for component struct.
+///
+/// Generates three client methods:
+/// - `client(dest)` - component-scoped client returning only this component type's router
+/// - `contract_client(dest)` - full contract client with access to all component routers
+/// - `root_client()` - convenience method for accessing the root component (if root has entry points)
 fn generate_component_client_method(
     struct_name: &str,
     contract_name: &str,
+    component_module_name: &str,
+    has_entry_or_private_functions: bool,
     root_has_entry_points: bool,
 ) -> TokenStream2 {
     if struct_name.is_empty() {
@@ -1173,13 +1186,15 @@ fn generate_component_client_method(
 
     let struct_ident = format_ident!("{}", struct_name);
     let client_name = pascal_ident_with_suffix(contract_name, CLIENT_SUFFIX);
+    let component_module_ident = format_ident!("{}", component_module_name);
+    let router_name = pascal_ident_with_suffix(component_module_name, ENTRY_ROUTER_SUFFIX);
 
     let root_client_method = if root_has_entry_points {
         quote! {
             /// Get a client for communicating with the root component.
             ///
             /// This is a convenience method that automatically targets the root component
-            /// of this contract. Equivalent to `Self::client(Self::root_component()).root`.
+            /// of this contract. Equivalent to `Self::contract_client(Self::root_component()).root`.
             ///
             /// # Returns
             /// The root component's entry router
@@ -1192,18 +1207,46 @@ fn generate_component_client_method(
         quote! {}
     };
 
+    let client_method = if has_entry_or_private_functions {
+        quote! {
+            /// Get a component-scoped client for communicating with the same component type
+            /// at the destination.
+            ///
+            /// This returns a router for the current component type only, enabling calls
+            /// to other instances of this same component type (on the same or different entities).
+            ///
+            /// For cross-component calls (calling different component types), use
+            /// [`Self::contract_client`] instead.
+            ///
+            /// # Arguments
+            /// * `dest` - The target component ID to communicate with
+            ///
+            /// # Returns
+            /// The component's entry router for the destination
+            pub fn client(dest: genie::GvmComponentId) -> super::#component_module_ident::#router_name {
+                super::#component_module_ident::#router_name::new(dest)
+            }
+        }
+    } else {
+        quote! {}
+    };
+
     quote! {
         impl #struct_ident {
-            /// Get a contract client for communicating with components at the destination.
+            #client_method
+
+            /// Get a full contract client for communicating with any component type
+            /// at the destination.
             ///
-            /// This is an associated function that can be called as `Self::client(dest)`.
+            /// This returns a client with access to all component routers (root, holder,
+            /// issuer, etc.), enabling cross-component calls.
             ///
             /// # Arguments
             /// * `dest` - The target component ID to communicate with
             ///
             /// # Returns
             /// A contract client configured for the destination component
-            pub fn client(dest: genie::GvmComponentId) -> super::#client_name {
+            pub fn contract_client(dest: genie::GvmComponentId) -> super::#client_name {
                 super::#client_name::new(dest)
             }
 
@@ -1285,7 +1328,7 @@ fn generate_component_callbacks_method(
             ///
             /// # Example
             /// ```ignore
-            /// Self::client(destination)
+            /// Self::contract_client(destination)
             ///     .holder
             ///     .remote
             ///     .receive(amount)

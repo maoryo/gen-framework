@@ -1,0 +1,7 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/rpc-types" },
+    { "path": "packages/rpc-client" }
+  ]
+}

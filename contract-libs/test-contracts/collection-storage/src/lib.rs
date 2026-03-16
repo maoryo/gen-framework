@@ -34,11 +34,18 @@ pub mod collection_storage {
     /// Root role implementation for collection storage functionality
     pub mod root {
         use alloc::string::String;
-        use genie::prelude::Storage;
         use genie::{
             BTreeMap, HashMap, HashSet, IndexMap, IndexSet, Result, Vec, VecDeque, deploy, public,
             view,
         };
+
+        /// Struct containing a collection field to test ABI serialization
+        /// of user-defined types with embedded collections.
+        #[derive(Clone, Default, borsh::BorshSerialize, borsh::BorshDeserialize)]
+        pub struct OrderBook {
+            pub name: String,
+            pub orders: HashMap<u32, u32>,
+        }
 
         /// Root implementation struct for collection storage operations.
         /// Contains all supported collection types.
@@ -51,6 +58,7 @@ pub mod collection_storage {
             vec_data: Vec<u64>,
             vec_deque: VecDeque<u64>,
             btree_map: BTreeMap<String, u64>,
+            order_book: OrderBook,
         }
 
         impl CollectionStorage {
@@ -66,7 +74,6 @@ pub mod collection_storage {
             #[public]
             pub fn indexmap_insert(&mut self, key: String, value: u64) -> Result<Option<u64>> {
                 let previous = self.index_map.insert(key, value);
-                Storage::save_self(self)?;
                 Ok(previous)
             }
 
@@ -80,7 +87,6 @@ pub mod collection_storage {
             #[public]
             pub fn indexmap_remove(&mut self, key: String) -> Result<Option<u64>> {
                 let removed = self.index_map.shift_remove(&key);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
@@ -88,7 +94,6 @@ pub mod collection_storage {
             #[public]
             pub fn indexmap_swap_remove(&mut self, key: String) -> Result<Option<u64>> {
                 let removed = self.index_map.swap_remove(&key);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
@@ -108,37 +113,34 @@ pub mod collection_storage {
 
             /// Inserts a value into the IndexSet
             #[public]
-            pub fn indexset_insert(&mut self, value: String) -> Result<bool> {
+            pub fn index_set_insert(&mut self, value: String) -> Result<bool> {
                 let inserted = self.index_set.insert(value);
-                Storage::save_self(self)?;
                 Ok(inserted)
             }
 
             /// Removes a value from the IndexSet (preserves order, O(n))
             #[public]
-            pub fn indexset_remove(&mut self, value: String) -> Result<bool> {
+            pub fn index_set_remove(&mut self, value: String) -> Result<bool> {
                 let removed = self.index_set.shift_remove(&value);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
             /// Removes a value from the IndexSet using swap_remove (O(1), changes order)
             #[public]
-            pub fn indexset_swap_remove(&mut self, value: String) -> Result<bool> {
+            pub fn index_set_swap_remove(&mut self, value: String) -> Result<bool> {
                 let removed = self.index_set.swap_remove(&value);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
             /// Checks if a value exists in the IndexSet
             #[view]
-            pub fn indexset_contains(&self, value: String) -> Result<bool> {
+            pub fn index_set_contains(&self, value: String) -> Result<bool> {
                 Ok(self.index_set.contains(&value))
             }
 
             /// Returns the number of entries in the IndexSet
             #[view]
-            pub fn indexset_len(&self) -> Result<u64> {
+            pub fn index_set_len(&self) -> Result<u64> {
                 Ok(self.index_set.len() as u64)
             }
 
@@ -148,7 +150,6 @@ pub mod collection_storage {
             #[public]
             pub fn borsh_hashmap_insert(&mut self, key: String, value: u64) -> Result<Option<u64>> {
                 let previous = self.borsh_hash_map.insert(key, value);
-                Storage::save_self(self)?;
                 Ok(previous)
             }
 
@@ -162,7 +163,6 @@ pub mod collection_storage {
             #[public]
             pub fn borsh_hashmap_remove(&mut self, key: String) -> Result<Option<u64>> {
                 let removed = self.borsh_hash_map.remove(&key);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
@@ -182,29 +182,27 @@ pub mod collection_storage {
 
             /// Inserts a value into the HashSet
             #[public]
-            pub fn borsh_hashset_insert(&mut self, value: String) -> Result<bool> {
+            pub fn borsh_hash_set_insert(&mut self, value: String) -> Result<bool> {
                 let inserted = self.borsh_hash_set.insert(value);
-                Storage::save_self(self)?;
                 Ok(inserted)
             }
 
             /// Removes a value from the HashSet (O(1))
             #[public]
-            pub fn borsh_hashset_remove(&mut self, value: String) -> Result<bool> {
+            pub fn borsh_hash_set_remove(&mut self, value: String) -> Result<bool> {
                 let removed = self.borsh_hash_set.remove(&value);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
             /// Checks if a value exists in the HashSet
             #[view]
-            pub fn borsh_hashset_contains(&self, value: String) -> Result<bool> {
+            pub fn borsh_hash_set_contains(&self, value: String) -> Result<bool> {
                 Ok(self.borsh_hash_set.contains(&value))
             }
 
             /// Returns the number of entries in the HashSet
             #[view]
-            pub fn borsh_hashset_len(&self) -> Result<u64> {
+            pub fn borsh_hash_set_len(&self) -> Result<u64> {
                 Ok(self.borsh_hash_set.len() as u64)
             }
 
@@ -214,7 +212,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_push(&mut self, value: u64) -> Result<()> {
                 self.vec_data.push(value);
-                Storage::save_self(self)?;
                 Ok(())
             }
 
@@ -222,7 +219,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_pop(&mut self) -> Result<Option<u64>> {
                 let popped = self.vec_data.pop();
-                Storage::save_self(self)?;
                 Ok(popped)
             }
 
@@ -242,7 +238,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_clear(&mut self) -> Result<()> {
                 self.vec_data.clear();
-                Storage::save_self(self)?;
                 Ok(())
             }
 
@@ -252,7 +247,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_deque_push_front(&mut self, value: u64) -> Result<()> {
                 self.vec_deque.push_front(value);
-                Storage::save_self(self)?;
                 Ok(())
             }
 
@@ -260,7 +254,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_deque_push_back(&mut self, value: u64) -> Result<()> {
                 self.vec_deque.push_back(value);
-                Storage::save_self(self)?;
                 Ok(())
             }
 
@@ -268,7 +261,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_deque_pop_front(&mut self) -> Result<Option<u64>> {
                 let popped = self.vec_deque.pop_front();
-                Storage::save_self(self)?;
                 Ok(popped)
             }
 
@@ -276,7 +268,6 @@ pub mod collection_storage {
             #[public]
             pub fn vec_deque_pop_back(&mut self) -> Result<Option<u64>> {
                 let popped = self.vec_deque.pop_back();
-                Storage::save_self(self)?;
                 Ok(popped)
             }
 
@@ -292,7 +283,6 @@ pub mod collection_storage {
             #[public]
             pub fn btreemap_insert(&mut self, key: String, value: u64) -> Result<Option<u64>> {
                 let previous = self.btree_map.insert(key, value);
-                Storage::save_self(self)?;
                 Ok(previous)
             }
 
@@ -306,7 +296,6 @@ pub mod collection_storage {
             #[public]
             pub fn btreemap_remove(&mut self, key: String) -> Result<Option<u64>> {
                 let removed = self.btree_map.remove(&key);
-                Storage::save_self(self)?;
                 Ok(removed)
             }
 
@@ -403,6 +392,21 @@ pub mod collection_storage {
             #[public]
             pub fn set_btree_map(&mut self, map: BTreeMap<String, u64>) -> Result<()> {
                 self.btree_map = map;
+                Ok(())
+            }
+
+            // ========== OrderBook (struct with collection field) ==========
+
+            /// Gets the order book (struct containing a HashMap)
+            #[view]
+            pub fn get_order_book(&self) -> Result<OrderBook> {
+                Ok(self.order_book.clone())
+            }
+
+            /// Sets the order book (struct containing a HashMap)
+            #[public]
+            pub fn set_order_book(&mut self, book: OrderBook) -> Result<()> {
+                self.order_book = book;
                 Ok(())
             }
         }

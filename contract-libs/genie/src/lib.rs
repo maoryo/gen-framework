@@ -71,7 +71,6 @@ pub use libg::c_arg_bytes_to_slice;
 /// - **`SyncCall`**: Synchronous call to an internal component of the same entity
 /// - **`AsyncRequest`**: Asynchronous request to another component, requiring a response
 /// - **`Finish`**: Complete execution with either a return value or error
-/// - **`Install`**: Install new code (entity manager only)
 ///
 ///
 /// This type is primarily used by generated contract code and the GVM runtime.
@@ -81,12 +80,12 @@ pub use ecalls::types::NextExecutionStep;
 
 /// Re-export types needed for generated router code
 pub use ecalls::types::{
-    ComponentCall, ComponentTypeIndex, ContractVersion, ENTITY_MANAGER_DEPLOY_FUNC,
-    ENTITY_MANAGER_GET_DEFAULT_ROUTE_FUNC, ENTITY_MANAGER_INSTALL_FUNC,
-    ENTITY_MANAGER_REMOVE_DEFAULT_ROUTE_FUNC, ENTITY_MANAGER_SET_DEFAULT_ROUTE_FUNC,
-    ExecutionError, FunctionCall, GvmComponentCodeId, GvmComponentIndex, GvmContractCodeId,
-    GvmPushIndex, NewComponent, SameEntityComponentCall, UserDelegatedAccessModifier,
-    UserDelegatedAccessModifierContainer, UserOperationMetadata, VmComponentIndex,
+    ACCOUNT_DEPLOY_FUNC, ACCOUNT_GET_DEFAULT_ROUTE_FUNC, ACCOUNT_INSTALL_FUNC,
+    ACCOUNT_REMOVE_DEFAULT_ROUTE_FUNC, ACCOUNT_SET_DEFAULT_ROUTE_FUNC, ComponentCall,
+    ComponentTypeIndex, ContractVersion, ExecutionError, FunctionCall, GvmComponentCodeId,
+    GvmComponentIndex, GvmContractCodeId, GvmPushIndex, NewComponent, SameEntityComponentCall,
+    UserDelegatedAccessModifier, UserDelegatedAccessModifierContainer, UserOperationMetadata,
+    VmComponentIndex,
 };
 
 /// Re-export ABAC types for delegated access

@@ -6,6 +6,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "=== Setting up Gen smart contract development environment ==="
 
@@ -67,7 +68,19 @@ fi
 # Ensure newly installed binaries are visible to the rest of this script.
 # install.sh and install-env run in child shells, so their PATH exports
 # don't propagate back here.
-export PATH="${HOME}/.cargo/bin:${HOME}/bin:${PATH}"
+export PATH="${WORKSPACE_ROOT}/.vscode/bin:${HOME}/bin:${HOME}/.cargo/bin:${PATH}"
+
+# Ensure the bundled wrapper scripts are executable even if extracted without mode bits.
+for script_path in \
+    "${WORKSPACE_ROOT}/.vscode/bin/cargo" \
+    "${WORKSPACE_ROOT}/scripts/genie-build.sh" \
+    "${WORKSPACE_ROOT}/scripts/cargo-with-local-validator.sh" \
+    "${WORKSPACE_ROOT}/scripts/ensure-local-validator.sh" \
+    "${WORKSPACE_ROOT}/scripts/test-with-local-validator.sh"
+do
+    [[ -e "${script_path}" ]] || continue
+    [[ -x "${script_path}" ]] || chmod +x "${script_path}"
+done
 
 # --- rustfmt + clippy (not installed by install-env) ---
 if command -v rustup &>/dev/null; then
@@ -90,9 +103,9 @@ if gh auth status &>/dev/null; then
     git config --global credential.https://github.com.helper "!gh auth git-credential"
 fi
 
-# --- Ensure PATH includes cargo/bin and ~/bin in future shells ---
-PATHS_LINE='export PATH="${HOME}/.cargo/bin:${HOME}/bin:${PATH}"'
-grep -qF 'cargo/bin' "${HOME}/.bashrc" 2>/dev/null || echo "${PATHS_LINE}" >> "${HOME}/.bashrc"
+# --- Ensure PATH includes the IDE cargo wrapper, ~/bin, and cargo/bin in future shells ---
+PATHS_LINE="export PATH=\"${WORKSPACE_ROOT}/.vscode/bin:\${HOME}/bin:\${HOME}/.cargo/bin:\${PATH}\""
+grep -Fxq "${PATHS_LINE}" "${HOME}/.bashrc" 2>/dev/null || echo "${PATHS_LINE}" >> "${HOME}/.bashrc"
 
 echo ""
 echo "=== Setup complete ==="

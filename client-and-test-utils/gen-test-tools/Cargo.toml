@@ -14,12 +14,11 @@ async-trait = { workspace = true }
 bon = { workspace = true }
 borsh = { workspace = true }
 bytes = { workspace = true }
-# Exception: lives in metacomputer/client-sdk/; goal is to move into gen-framework or use a facade.
 client-sdk = { workspace = true, features = ["http"] }
 gen-digest = { workspace = true }
 gen-rpc-client = { workspace = true }
-rpc-types = { workspace = true }
 libc = { workspace = true }
+rpc-types = { workspace = true }
 rstest = { workspace = true }
 sha2 = { workspace = true }
 testcontainers = { workspace = true }

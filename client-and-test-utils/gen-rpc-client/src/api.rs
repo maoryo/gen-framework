@@ -1,5 +1,5 @@
 use crate::types::{
-    ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, RunTraceJsonResponse, TraceInfo,
+    ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, SimulateActivationResponse, TraceInfo,
     ViewResult,
 };
 use jsonrpsee::core::RpcResult;
@@ -8,8 +8,9 @@ use rpc_types::{
     EntityFaucetRequest, FundAccountRequest, GetAbiByContractCodeIdRequest,
     GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse,
     GetActivationRequest, GetBlockRequest, GetComponentRequest, GetComponentResponse,
-    GetContractRequest, GetContractResponse, GetEntityRequest, GetEntityResponse,
-    GetStorageAtRequest, GetTraceRequest, RunTraceRequest, SubmitActivationRequest, ViewRequest,
+    GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
+    GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
+    GetTraceRequest, SimulateActivationRequest, SubmitActivationRequest, ViewRequest,
 };
 
 #[cfg(feature = "openrpc")]
@@ -30,18 +31,19 @@ use open_rpc::open_rpc;
 ///
 /// | Rust fn                       | `#[method(name)]`        | JSON-RPC wire name              |
 /// |-------------------------------|--------------------------|---------------------------------|
-/// | `send_activation`             | `submitActivation`       | `gen_submitActivation`          |
+/// | `submit_activation`           | `submitActivation`       | `gen_submitActivation`          |
 /// | `view`                        | `view`                   | `gen_view`                      |
 /// | `get_component`               | `getComponent`           | `gen_getComponent`              |
 /// | `get_storage_at`              | `getStorageAt`           | `gen_getStorageAt`              |
 /// | `get_block`                   | `getBlock`               | `gen_getBlock`                  |
+/// | `get_current_block_index`     | `getCurrentBlockIndex`   | `gen_getCurrentBlockIndex`      |
 /// | `get_contract`                | `getContract`            | `gen_getContract`               |
 /// | `get_abi_by_contract_id`      | `getAbiByContractId`     | `gen_getAbiByContractId`        |
 /// | `get_abi_by_contract_code_id` | `getAbiByContractCodeId` | `gen_getAbiByContractCodeId`    |
 /// | `get_trace`                   | `getTrace`               | `gen_getTrace`                  |
 /// | `get_entity`                  | `getEntity`              | `gen_getEntity`                 |
 /// | `get_activation`              | `getActivation`          | `gen_getActivation`             |
-/// | `run_trace`                   | `runTrace`               | `gen_runTrace`                  |
+/// | `simulate_activation`         | `simulateActivation`     | `gen_simulateActivation`       |
 /// | `fund_account`                | `fundAccount`            | `gen_fundAccount`   (test-only) |
 /// | `entity_faucet`               | `entityFaucet`           | `gen_entityFaucet`  (test-only) |
 /// | `reset_state`                 | `resetState`             | `gen_resetState`    (test-only) |
@@ -68,7 +70,7 @@ pub trait ValidatorRpcApi {
     /// - JSON-RPC InvalidParams on bad inputs
     /// - Server error on underlying failures
     #[method(name = "submitActivation")]
-    async fn send_activation(&self, request: SubmitActivationRequest) -> RpcResult<ActivationId>;
+    async fn submit_activation(&self, request: SubmitActivationRequest) -> RpcResult<ActivationId>;
 
     /// Executes a read-only activation payload. No state changes occur.
     ///
@@ -126,6 +128,22 @@ pub trait ValidatorRpcApi {
     /// - Server error if any shard returns an error while serving the request
     #[method(name = "getBlock")]
     async fn get_block(&self, request: GetBlockRequest) -> RpcResult<ClosedBlock>;
+
+    /// Returns the latest finalized block index known to this RPC unit.
+    ///
+    /// # Arguments
+    /// - request: GetCurrentBlockIndexRequest
+    ///
+    /// # Returns
+    /// - GetCurrentBlockIndexResponse containing the current finalized block index
+    ///
+    /// # Errors
+    /// - Server unavailable if finalized block index is not cached yet
+    #[method(name = "getCurrentBlockIndex")]
+    async fn get_current_block_index(
+        &self,
+        request: GetCurrentBlockIndexRequest,
+    ) -> RpcResult<GetCurrentBlockIndexResponse>;
 
     /// Returns contract metadata and ABI.
     ///
@@ -220,22 +238,25 @@ pub trait ValidatorRpcApi {
         request: GetActivationRequest,
     ) -> RpcResult<Option<ActivationInfo>>;
 
-    /// Executes a simulation trace for the given activation at a specific block height.
+    /// Simulates an activation without submitting it to the network.
     ///
     /// The activation is executed locally and all continuations are followed BFS-style.
-    /// State queries are resolved against the specified block height.
+    /// State queries are resolved against the specified block height (if provided).
     ///
     /// # Arguments
-    /// - request: RunTraceRequest containing the base64-encoded activation payload and target block height
+    /// - request: SimulateActivationRequest containing the base64-encoded activation payload and optional block height
     ///
     /// # Returns
     /// - JSON response with per-activation results (outcome, operation_results, activation bytes)
     ///
     /// # Errors
-    /// - JSON-RPC InvalidParams if payload is not valid GenExternalActivation
+    /// - JSON-RPC InvalidParams if payload is not valid ExternalActivation
     /// - Server error if simulation execution fails
-    #[method(name = "runTrace")]
-    async fn run_trace(&self, request: RunTraceRequest) -> RpcResult<RunTraceJsonResponse>;
+    #[method(name = "simulateActivation")]
+    async fn simulate_activation(
+        &self,
+        request: SimulateActivationRequest,
+    ) -> RpcResult<SimulateActivationResponse>;
 
     /// [Test] Funds an account with a specific amount.
     ///

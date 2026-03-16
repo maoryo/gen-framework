@@ -12,7 +12,7 @@ use thiserror::Error;
 pub use vm_primitives::VmComponentIndex;
 pub use vm_primitives::gvm::{
     ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex,
-    GvmContract, GvmContractCodeId, GvmPushIndex, UserEvent,
+    GvmContract, GvmContractCodeId, GvmPushIndex, UserEvent, VmBytes,
 };
 use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
 pub use vm_primitives::{
@@ -20,14 +20,13 @@ pub use vm_primitives::{
 };
 
 pub type StorageKeyType = [u8; 32];
-pub type StorageValueType = Vec<u8>;
 
 // Allows a chain of modifications to the key-value storage
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 pub enum StorageModification {
     // Note that an empty ValueType is equivalent to StorageDelete of the key (just more wasteful)
-    StorageSet(StorageKeyType, StorageValueType),
+    StorageSet(StorageKeyType, VmBytes),
     StorageDelete(StorageKeyType),
 }
 
@@ -39,7 +38,7 @@ pub struct ComponentCall {
 }
 
 impl ComponentCall {
-    pub fn new(target: GvmComponentId, entry_point: &str, input: Vec<u8>) -> Self {
+    pub fn new(target: GvmComponentId, entry_point: &str, input: impl Into<VmBytes>) -> Self {
         Self {
             target,
             call_data: FunctionCall::new(entry_point, input),
@@ -74,7 +73,11 @@ pub struct SameEntityComponentCall {
 }
 
 impl SameEntityComponentCall {
-    pub fn new(component_header: GvmComponentHeader, entry_point: &str, input: Vec<u8>) -> Self {
+    pub fn new(
+        component_header: GvmComponentHeader,
+        entry_point: &str,
+        input: impl Into<VmBytes>,
+    ) -> Self {
         Self {
             component_header,
             call_data: FunctionCall::new(entry_point, input),
@@ -115,14 +118,14 @@ impl HashDigest for SameEntityComponentCall {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
 pub struct FunctionCall {
     pub entry_point: String,
-    pub input: Vec<u8>,
+    pub input: VmBytes,
 }
 
 impl FunctionCall {
-    pub fn new(entry_point: &str, input: Vec<u8>) -> Self {
+    pub fn new(entry_point: &str, input: impl Into<VmBytes>) -> Self {
         Self {
             entry_point: entry_point.to_string(),
-            input,
+            input: input.into(),
         }
     }
 }
@@ -130,7 +133,7 @@ impl FunctionCall {
 impl HashDigest for FunctionCall {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
         state.update(self.entry_point.as_bytes());
-        state.update(&self.input);
+        state.update(self.input.as_ref());
     }
 }
 
@@ -188,19 +191,19 @@ impl HashDigest for SpawnCallbackSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
 pub struct InstallCall {
     pub new_component_index: GvmComponentIndex,
-    pub input: Vec<u8>,
+    pub input: VmBytes,
     pub install_entry_point: String,
 }
 
 impl InstallCall {
     pub fn new(
         new_component_index: GvmComponentIndex,
-        input: Vec<u8>,
+        input: impl Into<VmBytes>,
         install_entry_point: String,
     ) -> Self {
         Self {
             new_component_index,
-            input,
+            input: input.into(),
             install_entry_point,
         }
     }
@@ -209,7 +212,7 @@ impl InstallCall {
 impl HashDigest for InstallCall {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
         self.new_component_index.hash_digest(state);
-        state.update(&self.input);
+        state.update(self.input.as_ref());
         state.update(self.install_entry_point.as_bytes());
     }
 }
@@ -271,8 +274,8 @@ pub enum ExecutionError {
     UnexpectedUserCodeExit(i32),
     #[error("System panic")]
     SystemPanic,
-    #[error("Entity manager error: {0}")]
-    EntityManagerError(String),
+    #[error("Account error: {0}")]
+    AccountError(String),
     #[error("Illegal opcode")]
     IllegalOpcode,
     #[error("Application system error: {0}")]
@@ -336,7 +339,7 @@ impl HashDigest for ExecutionError {
 }
 
 // Represents the result of a single component call, both sync and async (internal engine type)
-pub type ComponentCallResult = Result<Vec<u8>, GvmError>;
+pub type ComponentCallResult = Result<VmBytes, GvmError>;
 
 /// Result type used for spawn callbacks in user-space (contracts).
 /// Uses `GvmError` since it needs to capture all possible errors.
@@ -357,8 +360,54 @@ pub struct PendingChanges {
 pub struct NewComponent {
     pub new_component_index: GvmComponentIndex,
     pub owner: DefaultGvmOrigin,
-    pub install_result: Vec<u8>,
+    pub install_result: VmBytes,
     pub component_code_id: GvmComponentCodeId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+    use borsh::{from_slice, to_vec};
+
+    #[test]
+    fn pending_changes_and_finish_step_roundtrip_with_bytes_payloads() {
+        let pending_changes = PendingChanges {
+            spawn_calls: Vec::new(),
+            storage_changes: vec![StorageModification::StorageSet(
+                [7u8; 32],
+                VmBytes::from_static(b"storage"),
+            )],
+            emitted_events: vec![UserEvent::new(
+                "event".to_string(),
+                VmBytes::from_static(b"payload"),
+            )],
+        };
+        let next_step = NextExecutionStep::Finish {
+            call_result: Ok(VmBytes::from_static(b"result")),
+        };
+
+        let serialized =
+            to_vec(&(pending_changes, next_step.clone())).expect("serialize yield arguments");
+        let (roundtrip_changes, roundtrip_step): (PendingChanges, NextExecutionStep) =
+            from_slice(&serialized).expect("deserialize yield arguments");
+
+        assert_eq!(roundtrip_changes.storage_changes.len(), 1);
+        assert_eq!(roundtrip_changes.emitted_events.len(), 1);
+        assert_eq!(
+            roundtrip_changes.emitted_events[0]
+                .serialized_data()
+                .as_ref(),
+            b"payload"
+        );
+        match roundtrip_step {
+            NextExecutionStep::Finish { call_result } => {
+                let bytes = call_result.expect("finish result should stay ok");
+                assert_eq!(bytes.as_ref(), b"result");
+            }
+            other => panic!("unexpected roundtrip step: {other:?}"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
@@ -374,17 +423,17 @@ pub struct ConstExecutionMetadata {
     pub owner: Option<DefaultGvmOrigin>,
 }
 
-// Entity Manager entry point constants.
-// These match the interface defined in entity_manager_interface.rs.
+// Account entry point constants.
+// These match the interface defined in account_interface.rs.
 // TODO: Consider migrating to use the generated constants from builtin_component_macros.
-pub const ENTITY_MANAGER_PUSH_FUNC: &str = "push";
-pub const ENTITY_MANAGER_DEPLOY_FUNC: &str = "deploy";
-pub const ENTITY_MANAGER_INSTALL_FUNC: &str = "install";
-pub const ENTITY_MANAGER_CREATE_ENTITY_FUNC: &str = "create_entity";
-pub const ENTITY_MANAGER_GET_INSTALLED_COMPONENT_FUNC: &str = "get_installed_component";
-pub const ENTITY_MANAGER_SET_DEFAULT_ROUTE_FUNC: &str = "set_default_route";
-pub const ENTITY_MANAGER_GET_DEFAULT_ROUTE_FUNC: &str = "get_default_route";
-pub const ENTITY_MANAGER_REMOVE_DEFAULT_ROUTE_FUNC: &str = "remove_default_route";
+pub const ACCOUNT_PUSH_FUNC: &str = "push";
+pub const ACCOUNT_DEPLOY_FUNC: &str = "deploy";
+pub const ACCOUNT_INSTALL_FUNC: &str = "install";
+pub const ACCOUNT_CREATE_ENTITY_FUNC: &str = "create_entity";
+pub const ACCOUNT_GET_INSTALLED_COMPONENT_FUNC: &str = "get_installed_component";
+pub const ACCOUNT_SET_DEFAULT_ROUTE_FUNC: &str = "set_default_route";
+pub const ACCOUNT_GET_DEFAULT_ROUTE_FUNC: &str = "get_default_route";
+pub const ACCOUNT_REMOVE_DEFAULT_ROUTE_FUNC: &str = "remove_default_route";
 // Re-export lifecycle method constants from gen-contract-metadata for consistency.
 pub use gen_contract_metadata::lifecycle::{
     DEPLOY_METHOD as DEPLOY_FUNC, INSTALL_METHOD as INSTALL_FUNC,

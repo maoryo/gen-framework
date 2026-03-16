@@ -12,7 +12,8 @@ use gen_contract_metadata::entry_point_configuration::EntryPointConfiguration;
 use gen_digest::HashDigest;
 use gen_macro_runtime::read_json_from_riscv_section;
 use gen_serialization::GenSafeSerialize;
-use std::collections::BTreeMap;
+use sha2::{Digest as _, Sha256};
+use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
 use zerocopy::FromBytes as _;
 use zerocopy::byteorder::{LittleEndian, U32};
@@ -103,6 +104,20 @@ pub enum RiscvCodeArtifactError {
         #[source]
         source: borsh::io::Error,
     },
+    /// Failed to deserialize optional precomputed digest metadata.
+    #[error("Failed to deserialize digest: {source}")]
+    DigestDeserialize {
+        /// Underlying borsh decode error.
+        #[source]
+        source: borsh::io::Error,
+    },
+    /// Failed to serialize optional precomputed digest metadata.
+    #[error("Failed to serialize digest: {source}")]
+    DigestSerialize {
+        /// Underlying borsh encode error.
+        #[source]
+        source: borsh::io::Error,
+    },
     /// ELF bytes length is too large to encode in wire header.
     #[error("ELF length exceeds u32: {elf_len_in_bytes}")]
     ElfLengthExceedsU32 {
@@ -165,7 +180,7 @@ struct ArtifactWirePrefix {
 ///
 /// `frame` stores the canonical payload layout:
 /// `[payload_size_in_bytes: u32 LE][elf_len_in_bytes: u32 LE][elf_bytes][metadata_tail]`
-/// where `metadata_tail = borsh(name) || borsh(entry_points)`.
+/// where `metadata_tail = borsh(name) || borsh(entry_points) || borsh(digest)`.
 ///
 /// `elf_bytes` is a shifted zero-copy view inside `frame` and points to the ELF bytes segment.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,9 +189,11 @@ pub struct RiscvCodeArtifact {
     /// Shifted view into `frame` for ELF bytes.
     elf_bytes: Bytes,
     /// Contract or artifact name.
-    name: String,
+    name: Arc<String>,
     /// Entry-point metadata.
-    entry_points: BTreeMap<String, EntryPointConfiguration>,
+    entry_points: Arc<BTreeMap<String, EntryPointConfiguration>>,
+    /// Optional transpilation digest (server-computed).
+    digest: Option<[u8; 16]>,
 }
 
 // we serialize the frame directly, as it carries the inner metadata and elf bytes.
@@ -196,6 +213,78 @@ impl BorshDeserialize for RiscvCodeArtifact {
 impl GenSafeSerialize for RiscvCodeArtifact {}
 
 impl RiscvCodeArtifact {
+    /// Computes a deterministic 128-bit digest from ELF bytes and entry-point metadata.
+    ///
+    /// This is a pure function and does not mutate the artifact.
+    /// Use [`Self::populate_digest`] to write the computed value back into the artifact.
+    pub fn compute_digest(
+        bytes: &[u8],
+        entry_points: &BTreeMap<String, EntryPointConfiguration>,
+    ) -> [u8; 16] {
+        let mut hasher = Sha256::new();
+        hasher.update((bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+        let mut sorted_entry_points: Vec<(&String, &EntryPointConfiguration)> =
+            entry_points.iter().collect();
+        sorted_entry_points.sort_unstable_by_key(|(name, _)| name.as_str());
+        hasher.update((sorted_entry_points.len() as u64).to_le_bytes());
+        for (name, config) in sorted_entry_points {
+            let name_bytes = name.as_bytes();
+            hasher.update((name_bytes.len() as u64).to_le_bytes());
+            hasher.update(name_bytes);
+            // Keep an explicit boundary between name and config hash payload.
+            hasher.update([0x00]);
+            config.hash_digest(&mut hasher);
+        }
+        let digest_256 = hasher.finalize();
+        let mut digest = [0_u8; 16];
+        digest.copy_from_slice(&digest_256[..16]);
+        digest
+    }
+
+    pub fn digest(&self) -> Option<[u8; 16]> {
+        self.digest
+    }
+
+    /// Computes and stores digest in the artifact metadata/frame.
+    ///
+    /// Use this before serialization in any path that persists or sends artifacts.
+    pub fn populate_digest(&mut self) -> Result<[u8; 16], RiscvCodeArtifactError> {
+        let digest = Self::compute_digest(self.elf_bytes.as_ref(), self.entry_points.as_ref());
+        self.rebuild_with_digest(Some(digest))?;
+        Ok(digest)
+    }
+
+    /// Validates existing digest; if missing, computes and stores it.
+    ///
+    /// Returns `Ok(true)` for valid existing digest or successful population.
+    /// Returns `Ok(false)` only when a digest is present but mismatched.
+    pub fn validate_or_populate_digest(&mut self) -> Result<bool, RiscvCodeArtifactError> {
+        let computed_digest =
+            Self::compute_digest(self.elf_bytes.as_ref(), self.entry_points.as_ref());
+        match self.digest {
+            Some(existing_digest) => Ok(existing_digest == computed_digest),
+            None => {
+                self.rebuild_with_digest(Some(computed_digest))?;
+                Ok(true)
+            }
+        }
+    }
+
+    fn rebuild_with_digest(
+        &mut self,
+        digest: Option<[u8; 16]>,
+    ) -> Result<(), RiscvCodeArtifactError> {
+        let updated = Self::from_elf_and_metadata_with_digest(
+            self.name().to_string(),
+            self.elf_bytes.clone(),
+            self.entry_points().clone(),
+            digest,
+        )?;
+        *self = updated;
+        Ok(())
+    }
+
     /// Creates a new code artifact with multiple entry points by reading from a file path.
     ///
     /// Available only for tests and test helpers (`cfg(any(test, feature = "test-utils"))`).
@@ -256,6 +345,8 @@ impl RiscvCodeArtifact {
     }
 
     /// Creates a framed artifact from ELF bytes and owned metadata.
+    /// Prefer this constructor when ELF is already available as `Bytes`;
+    /// use `from_bytes` as the convenience wrapper for `Vec<u8>`.
     ///
     /// # Errors
     ///
@@ -265,7 +356,17 @@ impl RiscvCodeArtifact {
         elf_bytes: Bytes,
         entry_points: BTreeMap<String, EntryPointConfiguration>,
     ) -> Result<Self, RiscvCodeArtifactError> {
-        let metadata_bytes = serialize_metadata_into_growable_buffer(&name, &entry_points)?;
+        Self::from_elf_and_metadata_with_digest(name, elf_bytes, entry_points, None)
+    }
+
+    fn from_elf_and_metadata_with_digest(
+        name: String,
+        elf_bytes: Bytes,
+        entry_points: BTreeMap<String, EntryPointConfiguration>,
+        digest: Option<[u8; 16]>,
+    ) -> Result<Self, RiscvCodeArtifactError> {
+        let metadata_bytes =
+            serialize_metadata_into_growable_buffer(&name, &entry_points, &digest)?;
         let payload_layout = calculate_wire_payload_layout(elf_bytes.len(), metadata_bytes.len())?;
         let payload_size_in_bytes_as_u32 = u32::try_from(payload_layout.payload_size_in_bytes)
             .map_err(|source| RiscvCodeArtifactError::PayloadLengthExceedsU32 {
@@ -290,11 +391,14 @@ impl RiscvCodeArtifact {
         let frame = Bytes::from(frame_bytes);
         let elf_bytes =
             frame.slice(FRAME_HEADER_SIZE_IN_BYTES..payload_layout.elf_end_offset_in_bytes);
+        let name = Arc::new(name);
+        let entry_points = Arc::new(entry_points);
         Ok(Self {
             frame,
             elf_bytes,
             name,
             entry_points,
+            digest,
         })
     }
 
@@ -329,12 +433,12 @@ impl RiscvCodeArtifact {
 
     /// Returns the artifact name.
     pub fn name(&self) -> &str {
-        &self.name
+        self.name.as_str()
     }
 
     /// Returns read-only access to entry-point metadata.
     pub fn entry_points(&self) -> &BTreeMap<String, EntryPointConfiguration> {
-        &self.entry_points
+        self.entry_points.as_ref()
     }
 
     /// Returns the exact custom wire payload size in bytes.
@@ -425,6 +529,12 @@ fn decode_wire_payload_from_frame(
     let entry_points =
         BTreeMap::<String, EntryPointConfiguration>::deserialize_reader(&mut metadata_tail)
             .map_err(|source| RiscvCodeArtifactError::EntryPointsDeserialize { source })?;
+    let digest = if metadata_tail.is_empty() {
+        None
+    } else {
+        Option::<[u8; 16]>::deserialize_reader(&mut metadata_tail)
+            .map_err(|source| RiscvCodeArtifactError::DigestDeserialize { source })?
+    };
 
     if !metadata_tail.is_empty() {
         return Err(RiscvCodeArtifactError::TrailingMetadataBytes {
@@ -435,8 +545,9 @@ fn decode_wire_payload_from_frame(
     Ok(RiscvCodeArtifact {
         frame,
         elf_bytes: bytes,
-        name,
-        entry_points,
+        name: Arc::new(name),
+        entry_points: Arc::new(entry_points),
+        digest,
     })
 }
 
@@ -496,6 +607,7 @@ fn deserialize_wire_payload_from_reader<R: BorshRead>(
 fn serialize_metadata_into_growable_buffer(
     name: &str,
     entry_points: &BTreeMap<String, EntryPointConfiguration>,
+    digest: &Option<[u8; 16]>,
 ) -> Result<Vec<u8>, RiscvCodeArtifactError> {
     let mut metadata_bytes = Vec::new();
     name.serialize(&mut metadata_bytes)
@@ -503,6 +615,9 @@ fn serialize_metadata_into_growable_buffer(
     entry_points
         .serialize(&mut metadata_bytes)
         .map_err(|source| RiscvCodeArtifactError::EntryPointsSerialize { source })?;
+    digest
+        .serialize(&mut metadata_bytes)
+        .map_err(|source| RiscvCodeArtifactError::DigestSerialize { source })?;
     Ok(metadata_bytes)
 }
 
@@ -849,7 +964,7 @@ mod tests {
         let name = "token".to_string();
         let elf_bytes = Bytes::from(vec![7, 6, 5, 4, 3, 2, 1]);
         let entry_points = sample_entry_points();
-        let metadata_bytes = serialize_metadata_into_growable_buffer(&name, &entry_points)
+        let metadata_bytes = serialize_metadata_into_growable_buffer(&name, &entry_points, &None)
             .expect("metadata serialization should succeed");
         let expected_layout = calculate_wire_payload_layout(elf_bytes.len(), metadata_bytes.len())
             .expect("payload layout should compute");
@@ -932,5 +1047,24 @@ mod tests {
         let decoded: ArtifactBundle =
             borsh::from_slice(&encoded).expect("borsh wrapper struct deserialization");
         assert_eq!(decoded, bundle);
+    }
+
+    #[test]
+    fn digest_is_none_on_creation() {
+        let artifact = sample_artifact();
+        assert_eq!(artifact.digest(), None);
+    }
+
+    #[test]
+    fn populate_digest_populates_expected_value() {
+        let mut artifact = sample_artifact();
+        artifact
+            .populate_digest()
+            .expect("digest should be populated");
+        let expected_digest = RiscvCodeArtifact::compute_digest(
+            artifact.elf_bytes().as_ref(),
+            artifact.entry_points(),
+        );
+        assert_eq!(artifact.digest(), Some(expected_digest));
     }
 }

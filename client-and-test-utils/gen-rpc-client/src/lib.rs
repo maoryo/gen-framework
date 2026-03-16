@@ -11,7 +11,7 @@
 //! # async fn run() -> Result<(), Box<dyn std::error::Error>> {
 //! let client = new_http_client("http://127.0.0.1:8080", Default::default())?;
 //! // `client` now implements `ValidatorRpcApiClient`
-//! // e.g. client.send_activation(...).await?;
+//! // e.g. client.submit_activation(...).await?;
 //! # Ok(())
 //! # }
 //! ```

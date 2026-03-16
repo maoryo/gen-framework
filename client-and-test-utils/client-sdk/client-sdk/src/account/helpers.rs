@@ -3,17 +3,17 @@ use gen_rpc_client::types::ActivationInfo;
 use vm_primitives::EntityId;
 use vm_primitives::gvm::{ContractVersion, GvmComponentHeader, GvmComponentId, GvmContract};
 
+use crate::account::AccountClient;
 use crate::activation_result::{TraceReceipt, TracedComponent};
 use crate::contract::Contract;
-use crate::entity_manager::EntityManagerClient;
 use crate::errors::Result;
 use crate::from_contract::FromContract;
 use crate::transport::Transport;
 
-/// Build a `GvmComponentId` from an entity name, root contract id, and entity-manager `NewComponent`.
+/// Build a `GvmComponentId` from an entity name, root contract id, and account `NewComponent`.
 ///
 /// This is a small convenience for the common pattern:
-/// - call entity-manager (deploy/install)
+/// - call account (deploy/install)
 /// - wait for `NewComponent`
 /// - construct the concrete `GvmComponentId` for subsequent calls
 pub fn component_id_from_new_component(
@@ -25,7 +25,7 @@ pub fn component_id_from_new_component(
     component_id_from_new_component_entity_id(entity_id, root, new_component)
 }
 
-/// Build a `GvmComponentId` from an `EntityId`, root contract id, and entity-manager `NewComponent`.
+/// Build a `GvmComponentId` from an `EntityId`, root contract id, and account `NewComponent`.
 ///
 /// Uses `Latest` as the version since `GvmComponentId::eq` treats `Latest` as a wildcard
 /// that matches any version, making this suitable for lookups and comparisons.
@@ -55,8 +55,8 @@ pub fn component_id_from_new_component_entity_id(
 /// # Example
 ///
 /// ```ignore
-/// let receipt = my_protocol::root::MyProtocolRoot::<T>::deploy(&entity_manager, push_id /*, ... */).await?;
-/// let result = client_sdk::entity_manager::traced_root_from_deploy_receipt(&entity_manager, receipt).await?;
+/// let receipt = my_protocol::root::MyProtocolRoot::<T>::deploy(&account, push_id /*, ... */).await?;
+/// let result = client_sdk::account::traced_root_from_deploy_receipt(&account, receipt).await?;
 ///
 /// // Access deployment events if needed
 /// for info in result.trace() {
@@ -67,14 +67,14 @@ pub fn component_id_from_new_component_entity_id(
 /// let root = result.into_component();
 /// ```
 pub async fn traced_root_from_deploy_receipt<T: Transport, RootClient: FromContract<T>>(
-    entity_manager: &EntityManagerClient<T>,
+    account: &AccountClient<T>,
     receipt: TraceReceipt<T, NewComponent>,
 ) -> Result<TracedComponent<RootClient>> {
     let client = receipt.activation_receipt().client().clone();
     let outcome = receipt.wait_for_outcome().await?;
     let (new_component, trace) = outcome.into_parts();
 
-    let deployer_entity = *entity_manager.component_id().component_entity_id();
+    let deployer_entity = *account.component_id().component_entity_id();
     let contract = GvmContract::new(deployer_entity, new_component.new_component_index);
     let root_component_id =
         component_id_from_new_component_entity_id(deployer_entity, contract, &new_component);
@@ -95,14 +95,14 @@ pub async fn traced_root_from_deploy_receipt<T: Transport, RootClient: FromContr
 ///
 /// A tuple of the deployed [`Contract`] and the full activation trace.
 pub async fn traced_contract_from_deploy_receipt<T: Transport>(
-    entity_manager: &EntityManagerClient<T>,
+    account: &AccountClient<T>,
     receipt: TraceReceipt<T, NewComponent>,
 ) -> Result<(Contract<T>, Vec<ActivationInfo>)> {
     let client = receipt.activation_receipt().client().clone();
     let outcome = receipt.wait_for_outcome().await?;
     let (new_component, trace) = outcome.into_parts();
 
-    let deployer_entity = *entity_manager.component_id().component_entity_id();
+    let deployer_entity = *account.component_id().component_entity_id();
     let contract = GvmContract::new(deployer_entity, new_component.new_component_index);
     let root_component_id =
         component_id_from_new_component_entity_id(deployer_entity, contract, &new_component);
@@ -122,8 +122,8 @@ pub async fn traced_contract_from_deploy_receipt<T: Transport>(
 /// # Example
 ///
 /// ```ignore
-/// let receipt = my_protocol::issuer::Issuer::<T>::install(&entity_manager, root /*, ... */).await?;
-/// let (component_id, trace) = client_sdk::entity_manager::component_id_from_install_receipt(&entity_manager, root, receipt).await?;
+/// let receipt = my_protocol::issuer::Issuer::<T>::install(&account, root /*, ... */).await?;
+/// let (component_id, trace) = client_sdk::account::component_id_from_install_receipt(&account, root, receipt).await?;
 ///
 /// // Access installation events if needed
 /// for info in &trace {
@@ -131,14 +131,14 @@ pub async fn traced_contract_from_deploy_receipt<T: Transport>(
 /// }
 /// ```
 pub async fn component_id_from_install_receipt<T: Transport>(
-    entity_manager: &EntityManagerClient<T>,
+    account: &AccountClient<T>,
     root: GvmContract,
     receipt: TraceReceipt<T, NewComponent>,
 ) -> Result<(GvmComponentId, Vec<ActivationInfo>)> {
     let outcome = receipt.wait_for_outcome().await?;
     let (new_component, trace) = outcome.into_parts();
     let component_id = component_id_from_new_component_entity_id(
-        *entity_manager.component_id().component_entity_id(),
+        *account.component_id().component_entity_id(),
         root,
         &new_component,
     );

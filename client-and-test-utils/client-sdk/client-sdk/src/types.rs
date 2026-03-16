@@ -25,7 +25,7 @@ pub use vm_primitives::{HashMap, HashSet, IndexMap, IndexSet};
 // Standard library collections (already Borsh-serializable)
 pub use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-// Builtin component types (used by EntityManager and other builtin component clients)
+// Builtin component types (used by Account and other builtin component clients)
 // These are implementation types that need to be accessible for generated clients
 pub use ecalls::types::NewComponent;
 

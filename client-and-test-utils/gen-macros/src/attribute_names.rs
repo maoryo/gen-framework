@@ -24,6 +24,7 @@ pub(crate) const GAS: &str = "gas";
 
 // Generated type name suffixes
 pub(crate) const CLIENT_SUFFIX: &str = "Client";
+pub(crate) const ENTRY_ROUTER_SUFFIX: &str = "EntryRouter";
 pub(crate) const ENTRY_CALLBACKS_ROUTER_SUFFIX: &str = "EntryCallbacksRouter";
 
 // Default fallback ABI type names (used when associated types are not found)

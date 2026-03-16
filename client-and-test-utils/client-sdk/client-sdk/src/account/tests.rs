@@ -1,8 +1,6 @@
 use super::*;
 use borsh::to_vec;
-use ecalls::types::{
-    ENTITY_MANAGER_DEPLOY_FUNC, ENTITY_MANAGER_INSTALL_FUNC, ENTITY_MANAGER_PUSH_FUNC,
-};
+use ecalls::types::{ACCOUNT_DEPLOY_FUNC, ACCOUNT_INSTALL_FUNC, ACCOUNT_PUSH_FUNC};
 use gen_riscv_artifact::RiscvCodeArtifact;
 use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
 use gen_rpc_client::types::{ActivationId, BlockIndex, ConsumedGas};
@@ -26,8 +24,13 @@ use vm_primitives::{EntityId as VmEntityId, H256, VmComponentIndex};
 
 fn artifact(name: &str, bytes: &[u8]) -> RiscvCodeArtifact {
     // Let `RiscvCodeArtifact::from_bytes`'s signature infer the entry point map type.
-    RiscvCodeArtifact::from_bytes(name.to_string(), bytes.to_vec(), HashMap::new())
-        .expect("test artifact construction should succeed")
+    let mut artifact =
+        RiscvCodeArtifact::from_bytes(name.to_string(), bytes.to_vec(), HashMap::new())
+            .expect("test artifact construction should succeed");
+    artifact
+        .populate_digest()
+        .expect("test artifact digest should be populated");
+    artifact
 }
 
 fn assert_single_call(calls: Vec<RecordedCall>, expected: RecordedCall) {
@@ -69,7 +72,7 @@ fn activation_info_with_status(
 }
 
 #[tokio::test]
-async fn push_sends_entity_manager_push_with_expected_bytes() {
+async fn push_sends_account_push_with_expected_bytes() {
     let transport = MockTransport::new();
     let expected_activation_id =
         ActivationId::new(H256::from_bytes([9; 32]), VmEntityId::from_bytes([10; 32]));
@@ -82,15 +85,15 @@ async fn push_sends_entity_manager_push_with_expected_bytes() {
         .transport(transport.clone())
         .wait_strategy(Arc::new(NoWaitStrategy))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em.push(artifacts).await.expect("push");
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct.push(artifacts).await.expect("push");
     assert_eq!(receipt.activation_id(), &expected_activation_id);
 
     assert_single_call(
         transport.drain_calls(),
         RecordedCall {
             contract: test_component_id(),
-            func: ENTITY_MANAGER_PUSH_FUNC.to_string(),
+            func: ACCOUNT_PUSH_FUNC.to_string(),
             args: expected_args,
             metadata: None,
         },
@@ -98,7 +101,7 @@ async fn push_sends_entity_manager_push_with_expected_bytes() {
 }
 
 #[tokio::test]
-async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
+async fn deploy_sends_account_deploy_with_expected_bytes() {
     let transport = MockTransport::new();
     let expected_activation_id =
         ActivationId::new(H256::from_bytes([11; 32]), VmEntityId::from_bytes([12; 32]));
@@ -121,8 +124,8 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         .transport(transport.clone())
         .wait_strategy(Arc::new(NoWaitStrategy))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct
         .deploy(
             contract_code_id,
             None,
@@ -137,7 +140,7 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
         transport.drain_calls(),
         RecordedCall {
             contract: test_component_id(),
-            func: ENTITY_MANAGER_DEPLOY_FUNC.to_string(),
+            func: ACCOUNT_DEPLOY_FUNC.to_string(),
             args: expected_args,
             metadata: None,
         },
@@ -145,7 +148,7 @@ async fn deploy_sends_entity_manager_deploy_with_expected_bytes() {
 }
 
 #[tokio::test]
-async fn install_sends_entity_manager_install_with_expected_bytes() {
+async fn install_sends_account_install_with_expected_bytes() {
     let transport = MockTransport::new();
     let expected_activation_id =
         ActivationId::new(H256::from_bytes([13; 32]), VmEntityId::from_bytes([14; 32]));
@@ -167,8 +170,8 @@ async fn install_sends_entity_manager_install_with_expected_bytes() {
         .transport(transport.clone())
         .wait_strategy(Arc::new(NoWaitStrategy))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct
         .install(gvm_root, component_type_index, None, extra_install_params)
         .await
         .expect("install");
@@ -178,7 +181,7 @@ async fn install_sends_entity_manager_install_with_expected_bytes() {
         transport.drain_calls(),
         RecordedCall {
             contract: test_component_id(),
-            func: ENTITY_MANAGER_INSTALL_FUNC.to_string(),
+            func: ACCOUNT_INSTALL_FUNC.to_string(),
             args: expected_args,
             metadata: None,
         },
@@ -195,8 +198,8 @@ async fn push_receipt_wait_for_outcome_decodes_code_ids() {
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(ActivationInfoPollConfig::new(Duration::from_millis(0), 5))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct
         .push(vec![artifact("a", &[1, 2, 3])])
         .await
         .expect("push");
@@ -232,8 +235,8 @@ async fn push_receipt_wait_for_outcome_errors_when_continuations_present() {
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(ActivationInfoPollConfig::new(Duration::from_millis(0), 2))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct
         .push(vec![artifact("a", &[1, 2, 3])])
         .await
         .expect("push");
@@ -272,8 +275,8 @@ async fn push_receipt_wait_for_outcome_uses_client_poll_config() {
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(ActivationInfoPollConfig::new(Duration::from_millis(0), 1))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
-    let receipt = em
+    let acct = AccountClient::new_with_client(test_component_id(), client);
+    let receipt = acct
         .push(vec![artifact("a", &[1, 2, 3])])
         .await
         .expect("push");
@@ -307,10 +310,10 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(ActivationInfoPollConfig::new(Duration::from_millis(0), 10))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
+    let acct = AccountClient::new_with_client(test_component_id(), client);
     let contract_code_id =
         GvmContractCodeId::new(VmEntityId::from_bytes([3; 32]), GvmPushIndex::new(4));
-    let receipt = em
+    let receipt = acct
         .deploy(
             contract_code_id,
             None::<DefaultGvmOrigin>,
@@ -334,7 +337,7 @@ async fn deploy_receipt_wait_for_outcome_follows_chain_and_decodes_new_component
     let expected = NewComponent {
         new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(7)),
         owner: expected_owner,
-        install_result: vec![1, 2, 3],
+        install_result: vec![1, 2, 3].into(),
         component_code_id: GvmComponentCodeId::new(
             VmEntityId::from_bytes([8; 32]),
             GvmPushIndex::new(6),
@@ -368,12 +371,12 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(ActivationInfoPollConfig::new(Duration::from_millis(0), 20))
         .build();
-    let em = EntityManagerClient::new_with_client(test_component_id(), client);
+    let acct = AccountClient::new_with_client(test_component_id(), client);
     let gvm_root = GvmContract::new(
         VmEntityId::from_bytes([1; 32]),
         GvmComponentIndex::specified(VmComponentIndex::new(2)),
     );
-    let receipt = em
+    let receipt = acct
         .install(
             gvm_root,
             ComponentTypeIndex::new(5),
@@ -404,7 +407,7 @@ async fn install_receipt_wait_for_outcome_follows_chain_and_decodes_new_componen
     let expected = NewComponent {
         new_component_index: GvmComponentIndex::specified(VmComponentIndex::new(99)),
         owner: expected_owner,
-        install_result: vec![4, 5, 6],
+        install_result: vec![4, 5, 6].into(),
         component_code_id: GvmComponentCodeId::new(
             VmEntityId::from_bytes([6; 32]),
             GvmPushIndex::new(3),

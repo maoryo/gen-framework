@@ -133,7 +133,7 @@ impl Storage {
                 "failed to serialize object to storage using key {storage_key:?}: {e:?}"
             ))
         })?;
-        ExecutionContext::storage_set(&storage_key, &serialized_object);
+        ExecutionContext::storage_set(&storage_key, serialized_object);
         Ok(())
     }
 
@@ -175,7 +175,7 @@ impl Storage {
                 "failed to serialize component state: {e:?}"
             ))
         })?;
-        ExecutionContext::storage_set(&storage_key, &serialized_object);
+        ExecutionContext::storage_set(&storage_key, serialized_object);
         Ok(())
     }
 
@@ -846,18 +846,15 @@ impl Component {
         let me = Component::current_operation_context().to;
         let my_entity = *me.component_entity_id();
 
-        // Build GvmComponentId for the EntityManager (component index 0) of our entity
-        let entity_manager_id = GvmComponentId::entity_manager_for(my_entity);
+        // Build GvmComponentId for the Account (component index 0) of our entity
+        let account_id = GvmComponentId::account_for(my_entity);
 
         let input = borsh::to_vec(&owner).map_err(|e| {
             GenieError::SerializationError(alloc::format!("Failed to serialize owner: {e:?}"))
         })?;
 
-        let future: ComponentCallFuture<EntityId> = ComponentCallFuture::new(
-            entity_manager_id,
-            ecalls::types::ENTITY_MANAGER_CREATE_ENTITY_FUNC,
-            input,
-        );
+        let future: ComponentCallFuture<EntityId> =
+            ComponentCallFuture::new(account_id, ecalls::types::ACCOUNT_CREATE_ENTITY_FUNC, input);
 
         // Convert GvmError to GenieError using From impl
         future.await.map_err(Into::into)
@@ -911,7 +908,7 @@ impl Component {
         let targeted = routing_component.unwrap_or_else(|| *me.header().index());
         let resolved_index = *route_to.header().index();
 
-        let entity_manager_id = GvmComponentId::entity_manager_for(my_entity);
+        let account_id = GvmComponentId::account_for(my_entity);
 
         let input = borsh::to_vec(&(gvm_contract, targeted, resolved_index)).map_err(|e| {
             GenieError::SerializationError(alloc::format!(
@@ -920,8 +917,8 @@ impl Component {
         })?;
 
         let future: ComponentCallFuture<()> = ComponentCallFuture::new(
-            entity_manager_id,
-            ecalls::types::ENTITY_MANAGER_SET_DEFAULT_ROUTE_FUNC,
+            account_id,
+            ecalls::types::ACCOUNT_SET_DEFAULT_ROUTE_FUNC,
             input,
         );
 
@@ -953,7 +950,7 @@ impl Component {
 
         let targeted = targeted_component.unwrap_or_else(|| *me.header().index());
 
-        let entity_manager_id = GvmComponentId::entity_manager_for(my_entity);
+        let account_id = GvmComponentId::account_for(my_entity);
 
         let input = borsh::to_vec(&(gvm_contract, targeted)).map_err(|e| {
             GenieError::SerializationError(alloc::format!(
@@ -963,8 +960,8 @@ impl Component {
 
         let future: ComponentCallFuture<Option<ecalls::types::GvmComponentIndex>> =
             ComponentCallFuture::new(
-                entity_manager_id,
-                ecalls::types::ENTITY_MANAGER_GET_DEFAULT_ROUTE_FUNC,
+                account_id,
+                ecalls::types::ACCOUNT_GET_DEFAULT_ROUTE_FUNC,
                 input,
             );
 
@@ -1005,7 +1002,7 @@ impl Component {
 
         let targeted = targeted_component.unwrap_or_else(|| *me.header().index());
 
-        let entity_manager_id = GvmComponentId::entity_manager_for(my_entity);
+        let account_id = GvmComponentId::account_for(my_entity);
 
         let input = borsh::to_vec(&(gvm_contract, targeted)).map_err(|e| {
             GenieError::SerializationError(alloc::format!(
@@ -1014,8 +1011,8 @@ impl Component {
         })?;
 
         let future: ComponentCallFuture<()> = ComponentCallFuture::new(
-            entity_manager_id,
-            ecalls::types::ENTITY_MANAGER_REMOVE_DEFAULT_ROUTE_FUNC,
+            account_id,
+            ecalls::types::ACCOUNT_REMOVE_DEFAULT_ROUTE_FUNC,
             input,
         );
 

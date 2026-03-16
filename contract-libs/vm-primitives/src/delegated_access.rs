@@ -106,7 +106,7 @@ impl DelegatedAccessModifier<DefaultGvmOrigin> {
     ) -> Option<Self> {
         // Only Owner and SameEntity attributes are supported for delegation
         // Owner allows access to components which normally allow only a single owner
-        // SameEntity allows access to entity manager restricted functionality such as install and deploy
+        // SameEntity allows access to account restricted functionality such as install and deploy
         let allowed = AbacAttributes::from_single(AbacAttribute::Owner) | AbacAttribute::SameEntity;
         if !allowed.contains_all(granted_attributes) {
             return None;

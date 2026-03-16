@@ -39,7 +39,7 @@ fn generate_yield_finish(call_result: TokenStream2, error_context: &str) -> Toke
 
 /// Generate code to yield a successful result and handle yield errors.
 fn generate_yield_success(call_result: TokenStream2, error_context: &str) -> TokenStream2 {
-    generate_yield_finish(quote! { Ok(#call_result) }, error_context)
+    generate_yield_finish(quote! { Ok((#call_result).into()) }, error_context)
 }
 
 /// Generate code to yield an error result and handle yield errors.

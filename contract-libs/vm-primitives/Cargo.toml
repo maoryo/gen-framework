@@ -40,13 +40,14 @@ workspace = true
 [dependencies]
 # no_std hash collections support
 ahash = { workspace = true }
-hashbrown = { workspace = true }
-indexmap = { workspace = true }
+hashbrown = { workspace = true, features = ["serde"] }
+indexmap = { workspace = true, features = ["serde"] }
 portable-atomic = { workspace = true }
 
 bech32 = { workspace = true }
 bon = { workspace = true }
 borsh = { workspace = true }
+bytes = { workspace = true }
 bytemuck = { workspace = true }
 defmt = { workspace = true, optional = true }
 digest = { workspace = true }
@@ -73,6 +74,9 @@ zerocopy-derive = { workspace = true }
 rand = { workspace = true, optional = true }
 # Optional dependency for jsonschema feature
 schemars = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+bytes = { workspace = true, features = ["extra-platforms"] }
 
 [dev-dependencies]
 rstest = { workspace = true }

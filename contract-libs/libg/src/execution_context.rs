@@ -18,8 +18,8 @@ use ecalls::{
     interface::EcallError,
     types::{
         ComponentCallResult, ConstExecutionMetadata, ExecutionError, NextExecutionStep,
-        PendingChanges, SpawnComponentCall, StorageKeyType, StorageModification, StorageValueType,
-        UserEvent,
+        PendingChanges, SpawnComponentCall, StorageKeyType, StorageModification, UserEvent,
+        VmBytes,
     },
 };
 use hashbrown::{HashMap, HashSet};
@@ -100,7 +100,7 @@ static COMPONENT_SELF_CTX: Mutex<RefCell<ComponentSelfContext>> =
 #[derive(Debug, Clone)]
 enum StorageCacheEntry {
     // We know it exists in the storage, and possibly have its value
-    Exists(Option<StorageValueType>),
+    Exists(Option<VmBytes>),
     // We know it doesn't exist in the storage
     Missing,
 }
@@ -111,7 +111,7 @@ enum StorageCacheEntry {
 pub struct ExecutionContext {
     spawn_calls: Vec<SpawnComponentCall>,
     storage_cache: HashMap<StorageKeyType, StorageCacheEntry>,
-    pending_set: HashMap<StorageKeyType, StorageValueType>,
+    pending_set: HashMap<StorageKeyType, VmBytes>,
     pending_delete: HashSet<StorageKeyType>,
     emitted_events: Vec<UserEvent>,
     const_execution_metadata: ConstExecutionMetadata,
@@ -158,7 +158,7 @@ impl ExecutionContext {
         &self.const_execution_metadata
     }
 
-    fn _storage_get(&mut self, key: &StorageKeyType) -> Result<Option<&Vec<u8>>, EcallError> {
+    fn _storage_get(&mut self, key: &StorageKeyType) -> Result<Option<&VmBytes>, EcallError> {
         // If the key is pending delete, return None
         if self.pending_delete.contains(key) {
             return Ok(None);
@@ -232,8 +232,8 @@ impl ExecutionContext {
         ))
     }
 
-    fn _storage_set(&mut self, key: &StorageKeyType, val: &StorageValueType) {
-        self.pending_set.insert(*key, val.clone());
+    fn _storage_set(&mut self, key: &StorageKeyType, val: VmBytes) {
+        self.pending_set.insert(*key, val);
         self.pending_delete.remove(key);
     }
 
@@ -300,7 +300,7 @@ pub fn with_execution_ctx<R>(f: impl FnOnce(&mut ExecutionContext) -> R) -> R {
     })
 }
 
-pub fn yield_execution_ctx(res: Vec<u8>) {
+pub fn yield_execution_ctx(res: impl Into<VmBytes>) {
     // TODO: what happens if this fails?
     // https://linear.app/genlabs/issue/GF-252/handle-libg-executioncontext-failure-on-yield-or-panic
 
@@ -308,7 +308,7 @@ pub fn yield_execution_ctx(res: Vec<u8>) {
     let pending_changes = with_execution_ctx(|ctx| ctx.drain_pending_changes());
 
     let next_step = NextExecutionStep::Finish {
-        call_result: Ok(res),
+        call_result: Ok(res.into()),
     };
 
     // Release the borrow before making the ecall to avoid reentrancy issues
@@ -343,7 +343,7 @@ impl ExecutionContext {
         }
     }
 
-    pub fn storage_get(key: &StorageKeyType) -> Result<Option<Vec<u8>>, EcallError> {
+    pub fn storage_get(key: &StorageKeyType) -> Result<Option<VmBytes>, EcallError> {
         with_execution_ctx(|ctx| ctx._storage_get(key).map(|opt| opt.cloned()))
     }
 
@@ -351,8 +351,8 @@ impl ExecutionContext {
         with_execution_ctx(|ctx| ctx._storage_exists(key))
     }
 
-    pub fn storage_set(key: &StorageKeyType, val: &StorageValueType) {
-        with_execution_ctx(|ctx| ctx._storage_set(key, val))
+    pub fn storage_set(key: &StorageKeyType, val: impl Into<VmBytes>) {
+        with_execution_ctx(|ctx| ctx._storage_set(key, val.into()))
     }
 
     pub fn storage_delete(key: &StorageKeyType) {
@@ -735,6 +735,6 @@ impl ExecutionContext {
                 Self::panic_during_initialization(&error_msg)
             }
         };
-        Self::storage_set(&storage_key, &serialized);
+        Self::storage_set(&storage_key, serialized);
     }
 }

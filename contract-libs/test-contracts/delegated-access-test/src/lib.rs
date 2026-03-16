@@ -160,17 +160,12 @@ pub mod delegated_access_test {
                         UserOperationMetadata::default().with_delegated_access(delegated_access);
 
                     client
-                        .worker
                         .remote
                         .burn_from_holder(my_holder_id, amount)
                         .with_metadata(metadata)
                         .await?;
                 } else {
-                    client
-                        .worker
-                        .remote
-                        .burn_from_holder(my_holder_id, amount)
-                        .await?;
+                    client.remote.burn_from_holder(my_holder_id, amount).await?;
                 }
                 Ok(())
             }
@@ -213,13 +208,11 @@ pub mod delegated_access_test {
                     let metadata =
                         UserOperationMetadata::default().with_delegated_access(delegated_access);
 
-                    client.worker.local.burn_from_holder_with_metadata(
-                        my_holder_id,
-                        amount,
-                        metadata,
-                    )?;
+                    client
+                        .local
+                        .burn_from_holder_with_metadata(my_holder_id, amount, metadata)?;
                 } else {
-                    client.worker.local.burn_from_holder(my_holder_id, amount)?;
+                    client.local.burn_from_holder(my_holder_id, amount)?;
                 }
                 Ok(())
             }

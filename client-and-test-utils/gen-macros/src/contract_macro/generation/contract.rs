@@ -17,7 +17,7 @@ use quote::{format_ident, quote};
 use thiserror::Error;
 
 use crate::abi_generation::{ComponentsEnumMetadata, ComponentsEnumVariant};
-use crate::attribute_names::{CLIENT_SUFFIX, ROOT_MODULE_NAME};
+use crate::attribute_names::{CLIENT_SUFFIX, ENTRY_ROUTER_SUFFIX, ROOT_MODULE_NAME};
 use crate::contract_macro::generation::helpers::{
     pascal_ident, pascal_ident_with_suffix, role_discriminant_u8,
 };
@@ -499,7 +499,7 @@ pub(crate) fn generate_contract_client(
             || !component_info.private_functions.is_empty()
         {
             let component_ident = format_ident!("{}", component_info.name);
-            let router_name = pascal_ident_with_suffix(&component_info.name, "EntryRouter");
+            let router_name = pascal_ident_with_suffix(&component_info.name, ENTRY_ROUTER_SUFFIX);
 
             component_fields.push(quote! {
                 /// Component entry router
@@ -628,15 +628,15 @@ pub(crate) fn generate_root_deployer(
             let deploy_params_bytes: alloc::vec::Vec<u8> = borsh::to_vec(&(#(#param_names),*))
                 .map_err(|e| genie::GenieError::SerializationError(alloc::format!(#deployer_error_msg, e)))?;
 
-            let entity_manager_id = genie::GvmComponentId::entity_manager_for(deployed_on_entity);
+            let account_id = genie::GvmComponentId::account_for(deployed_on_entity);
             let owner = genie::DefaultGvmOrigin::Component(owner);
 
             let input_bytes = borsh::to_vec(&(contract_code_id, Some(owner), deploy_params_bytes, genie::ContractVersion::LATEST))
                 .map_err(|e| genie::GenieError::SerializationError(alloc::format!(#deployer_error_msg, e)))?;
 
             let new_component: genie::NewComponent = genie::ComponentCallFuture::<genie::NewComponent, ()>::new(
-                entity_manager_id,
-                genie::ENTITY_MANAGER_DEPLOY_FUNC,
+                account_id,
+                genie::ACCOUNT_DEPLOY_FUNC,
                 input_bytes,
             ).await?;
 

@@ -1,6 +1,7 @@
 //! Error types for the client SDK.
 
 use gen_rpc_client::types::ActivationInfo;
+use jsonrpsee::core::client::Error as JsonRpseeError;
 use thiserror::Error;
 
 use crate::activation_result::ActivationResultError;
@@ -197,4 +198,27 @@ pub enum SdkError {
     /// Activation result decoding/extraction error.
     #[error(transparent)]
     ActivationResult(#[from] ActivationResultError),
+}
+
+impl From<JsonRpseeError> for SdkError {
+    fn from(err: JsonRpseeError) -> Self {
+        match err {
+            JsonRpseeError::Call(obj) => Self::Server(ServerError::JsonRpc {
+                message: obj.to_string(),
+            }),
+            JsonRpseeError::Transport(e) => Self::Transport(TransportError::RequestFailed {
+                message: e.to_string(),
+            }),
+            JsonRpseeError::RequestTimeout => Self::Transport(TransportError::RequestFailed {
+                message: "request timeout".to_owned(),
+            }),
+            JsonRpseeError::ParseError(e) => Self::Decode(e.to_string()),
+            JsonRpseeError::RestartNeeded(inner) => Self::Transport(TransportError::Other {
+                message: inner.to_string(),
+            }),
+            other => Self::Transport(TransportError::Other {
+                message: other.to_string(),
+            }),
+        }
+    }
 }

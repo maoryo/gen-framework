@@ -3,11 +3,15 @@
     "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
     "remoteUser": "vscode",
     "containerEnv": {
-        "GH_TOKEN": "${localEnv:GH_TOKEN}"
+        "GH_TOKEN": "${localEnv:GH_TOKEN}",
+        "GEN_VALIDATOR_MODE": "external",
+        "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
     },
     "remoteEnv": {
-        "PATH": "/home/vscode/.cargo/bin:/home/vscode/bin:${containerEnv:PATH}",
-        "GH_TOKEN": "${localEnv:GH_TOKEN}"
+        "PATH": "${containerWorkspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:${containerEnv:PATH}",
+        "GH_TOKEN": "${localEnv:GH_TOKEN}",
+        "GEN_VALIDATOR_MODE": "${containerEnv:GEN_VALIDATOR_MODE}",
+        "VALIDATOR_RPC_URL": "${containerEnv:VALIDATOR_RPC_URL}"
     },
     "postCreateCommand": ".devcontainer/post-create.sh",
     "mounts": [
@@ -33,7 +37,9 @@
                     "RUST_LOG": "error"
                 },
                 "terminal.integrated.env.linux": {
-                    "PATH": "/home/vscode/.cargo/bin:/home/vscode/bin:${env:PATH}"
+                    "PATH": "${containerWorkspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:${env:PATH}",
+                    "GEN_VALIDATOR_MODE": "external",
+                    "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
                 }
             }
         },

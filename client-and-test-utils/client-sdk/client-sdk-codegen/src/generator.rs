@@ -556,8 +556,8 @@ pub fn generate_functions(
     let mut used_method_names = HashSet::new();
     for func in &abi.methods {
         if is_runtime_only_method(func) {
-            if let Some(kind) = entity_manager_lifecycle_kind(abi, func) {
-                funcs.push(generate_entity_manager_lifecycle_function(
+            if let Some(kind) = account_lifecycle_kind(abi, func) {
+                funcs.push(generate_account_lifecycle_function(
                     abi,
                     func,
                     kind,
@@ -582,31 +582,27 @@ pub fn generate_functions(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EntityManagerLifecycleKind {
+enum AccountLifecycleKind {
     Deploy,
     Install,
 }
 
-fn entity_manager_lifecycle_kind(
-    abi: &AbiContract,
-    method: &AbiMethod,
-) -> Option<EntityManagerLifecycleKind> {
+fn account_lifecycle_kind(abi: &AbiContract, method: &AbiMethod) -> Option<AccountLifecycleKind> {
     if !is_runtime_only_method(method) {
         return None;
     }
 
     if abi.component_type_index.get() == 0 {
-        return (method.name.as_ref() == DEPLOY_METHOD)
-            .then_some(EntityManagerLifecycleKind::Deploy);
+        return (method.name.as_ref() == DEPLOY_METHOD).then_some(AccountLifecycleKind::Deploy);
     }
 
-    (method.name.as_ref() == INSTALL_METHOD).then_some(EntityManagerLifecycleKind::Install)
+    (method.name.as_ref() == INSTALL_METHOD).then_some(AccountLifecycleKind::Install)
 }
 
-fn generate_entity_manager_lifecycle_function(
+fn generate_account_lifecycle_function(
     abi: &AbiContract,
     func: &AbiMethod,
-    kind: EntityManagerLifecycleKind,
+    kind: AccountLifecycleKind,
     used_method_names: &mut HashSet<String>,
     abi_span: Span,
     contract_ref_registry: &ContractRefRegistry,
@@ -618,7 +614,7 @@ fn generate_entity_manager_lifecycle_function(
     let method_name = format_ident!("{method_name_str}");
 
     let lifecycle_params = match kind {
-        EntityManagerLifecycleKind::Install => {
+        AccountLifecycleKind::Install => {
             // If install has no params, installation_request returns nothing useful to the
             // component, so there's nothing to strip. Otherwise, strip the first param
             // (the root-provided installation_request return value).
@@ -628,7 +624,7 @@ fn generate_entity_manager_lifecycle_function(
                 strip_installation_return_value_param(&func.params)
             }
         }
-        EntityManagerLifecycleKind::Deploy => func.params.as_slice(),
+        AccountLifecycleKind::Deploy => func.params.as_slice(),
     };
 
     let args = generate_arguments_with_registry(
@@ -639,7 +635,7 @@ fn generate_entity_manager_lifecycle_function(
         self_ref_registry,
     )?;
     let (signature, idents) = format_abi_args(&args);
-    let allow_attr = too_many_args_attr(signature.len().saturating_add(2)); // +2: entity_manager, push_id/root
+    let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, push_id/root
     let args_tuple_value = make_tuple(&idents);
 
     // Map ABI role index (metadata newtype) -> vm-primitives ComponentTypeIndex at runtime.
@@ -647,13 +643,13 @@ fn generate_entity_manager_lifecycle_function(
 
     // We intentionally do not support lifecycle views; these are always state-changing activations.
     let doc = format!(
-        "Lifecycle function `{}` (runtime-only). This entry point is executed via the entity-manager.",
+        "Lifecycle function `{}` (runtime-only). This entry point is executed via the account.",
         func.name.as_ref()
     );
 
     let (signature_prefix, call_expr, return_ty) = match kind {
-        EntityManagerLifecycleKind::Deploy => {
-            // Root deploy: entity-manager `deploy(contract_code_id, owner, deploy_input_bytes)`
+        AccountLifecycleKind::Deploy => {
+            // Root deploy: account `deploy(contract_code_id, owner, deploy_input_bytes)`
             (
                 quote!(
                     entity_id: ::client_sdk::types::EntityId,
@@ -661,11 +657,11 @@ fn generate_entity_manager_lifecycle_function(
                     contract_code_id: ::client_sdk::types::GvmContractCodeId
                 ),
                 quote! {
-                    let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(entity_id, client.clone());
+                    let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
                     let deploy_input = ::borsh::to_vec(&#args_tuple_value)
                         .map_err(|err| ::client_sdk::errors::SdkError::Encode(err.to_string()))?;
 
-                    entity_manager
+                    account
                         .deploy(
                             contract_code_id,
                             None,
@@ -677,13 +673,13 @@ fn generate_entity_manager_lifecycle_function(
                 quote!(
                     ::client_sdk::activation_result::TraceReceipt<
                         T,
-                        ::client_sdk::entity_manager::NewComponent,
+                        ::client_sdk::account::NewComponent,
                     >
                 ),
             )
         }
-        EntityManagerLifecycleKind::Install => {
-            // Role install: entity-manager `install(root, component_type_index, owner, extra_install_params_bytes)`
+        AccountLifecycleKind::Install => {
+            // Role install: account `install(root, component_type_index, owner, extra_install_params_bytes)`
             (
                 quote!(
                     entity_id: ::client_sdk::types::EntityId,
@@ -691,19 +687,19 @@ fn generate_entity_manager_lifecycle_function(
                     root: ::client_sdk::types::GvmContract
                 ),
                 quote! {
-                    let entity_manager = ::client_sdk::EntityManagerClient::new_for_entity(entity_id, client.clone());
+                    let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
                     let component_type_index = ::client_sdk::types::ComponentTypeIndex::new(#component_type_index_value);
                     let extra_install_params = ::borsh::to_vec(&#args_tuple_value)
                         .map_err(|err| ::client_sdk::errors::SdkError::Encode(err.to_string()))?;
 
-                    entity_manager
+                    account
                         .install(root, component_type_index, None, extra_install_params)
                         .await
                 },
                 quote!(
                     ::client_sdk::activation_result::TraceReceipt<
                         T,
-                        ::client_sdk::entity_manager::NewComponent,
+                        ::client_sdk::account::NewComponent,
                     >
                 ),
             )
@@ -725,7 +721,7 @@ fn generate_entity_manager_lifecycle_function(
 /// For role lifecycle `install`, the first ABI parameter is always the root-provided
 /// installation_request return value (the `T` in `Result<T>`).
 ///
-/// End users never supply that value when installing via entity-manager; they only supply the
+/// End users never supply that value when installing via account; they only supply the
 /// remaining (optional) install parameters, which are Borsh-encoded into `extra_install_params`.
 fn strip_installation_return_value_param(params: &[AbiParam]) -> &[AbiParam] {
     params.split_first().map(|(_, rest)| rest).unwrap_or(params)

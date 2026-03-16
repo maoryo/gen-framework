@@ -42,6 +42,12 @@ use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 pub struct EntityId(H256);
 
 impl EntityId {
+    /// The system entity identifier (all zeros).
+    ///
+    /// Used as the originating entity for activations that do not come from
+    /// a real entity, such as external, read-only, and migration activations.
+    pub const SYSTEM: Self = Self(H256::zero());
+
     /// Creates a new entity identifier from the provided hash.
     pub const fn new(value: H256) -> Self {
         Self(value)

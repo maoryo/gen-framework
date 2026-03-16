@@ -31,10 +31,12 @@ client-sdk-macros = { workspace = true }
 dynamic-codecs = { workspace = true }
 ecalls = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
+gen-crypto = { workspace = true }
 gen-events = { workspace = true }
 gen-riscv-artifact = { workspace = true }
 gen-rpc-client = { workspace = true }
 gen-rpc-wire = { workspace = true }
+jsonrpsee = { workspace = true }
 gen-types = { workspace = true, features = ["std"] }
 hex = { workspace = true }
 rpc-types = { workspace = true }
@@ -56,7 +58,6 @@ bytes = { workspace = true }
 chrono = { workspace = true }
 gen-errors = { workspace = true }
 gen-system-types = { workspace = true }
-jsonrpsee = { workspace = true, features = ["server"] }
 serde_json = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

@@ -356,7 +356,7 @@ mod tests {
     fn test_extract_ecall_implementation_trait() {
         let content = "trait EcallImplementation {
             fn ecall_debug_message(&mut self, msg: &str) -> Result<(), EcallError>;
-            fn ecall_storage_get(&mut self, key: &StorageKeyType) -> Result<Option<StorageValueType>, EcallError>;
+            fn ecall_storage_get(&mut self, key: &StorageKeyType) -> Result<Option<VmBytes>, EcallError>;
             fn ecall_storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
         }";
         let result = extract_ecall_implementation_trait(content);

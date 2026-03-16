@@ -32,7 +32,7 @@ pub fn generate_user_side_stubs_from_trait(input_trait: TokenStream2) -> TokenSt
 
         use ecalls::{
             interface::EcallError,
-            types::{ExecutionError, PendingChanges, NextExecutionStep, StorageKeyType, StorageValueType, ComponentCallResult},
+            types::{ComponentCallResult, ExecutionError, NextExecutionStep, PendingChanges, StorageKeyType, VmBytes},
         };
         #[cfg(target_arch = "riscv32")]
         use ecalls::interface::EcallCode;
@@ -243,7 +243,7 @@ mod tests {
                 fn ecall_storage_get(
                     &mut self,
                     key: &StorageKeyType,
-                ) -> Result<Option<StorageValueType>, EcallError>;
+                ) -> Result<Option<VmBytes>, EcallError>;
                 // Check if a key exists in storage
                 fn ecall_storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
             }

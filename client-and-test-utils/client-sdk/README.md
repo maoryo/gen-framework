@@ -10,7 +10,7 @@ wire formats when encoding arguments or decoding return values.
 
 | Crate | Purpose |
 | --- | --- |
-| `client-sdk` | Runtime helpers (`Client`, `Contract<T>`, `EntityManagerClient`, `Transport`, receipts/results, errors, optional HTTP transport). |
+| `client-sdk` | Runtime helpers (`Client`, `Contract<T>`, `AccountClient`, `Transport`, receipts/results, errors, optional HTTP transport). |
 | `client-sdk-macros` | `#[generate_component_client]` attribute that validates ABI JSON and scaffolds typed modules. |
 | `dynamic-codecs` | Dynamic ABI-driven encoding/decoding for CLI tooling and runtime contract interaction without compile-time types. |
 
@@ -40,7 +40,7 @@ your needs:
 Other important abstractions you will see throughout the SDK:
 - **`Client<T>`**: holds transport + polling/wait strategy configuration and constructs `Contract<T>`.
 - **`TraceReceipt` / `TraceOutcome<R>`**: for waiting on state-changing calls and decoding results.
-- **`EntityManagerClient<T>`**: typed wrapper around entity-manager entry points (`push`, `deploy`, `install`), returning `TraceReceipt` values.
+- **`AccountClient<T>`**: typed wrapper around account entry points (`push`, `deploy`, `install`), returning `TraceReceipt` values.
 
 ### 1) Call a Contract Directly (Strings)
 
@@ -153,11 +153,11 @@ let client = Client::builder()
 
 Default polling configuration: 50ms interval, 600 attempts (30s total timeout).
 
-## Entity Manager
+## Account
 
-The `EntityManagerClient` provides a typed interface for deploying contracts via the entity-manager builtin.
+The `AccountClient` provides a typed interface for deploying contracts via the account builtin.
 When using the `#[generate_contract_client]` macro, the generated helpers (`push_contract`, `deploy_contract`, `install_*`)
-accept `(entity_id, &client)` directly and create the `EntityManagerClient` internally for convenience.
+accept `(entity_id, &client)` directly and create the `AccountClient` internally for convenience.
 
 ```rust
 use client_sdk::{Client, HttpTransport};

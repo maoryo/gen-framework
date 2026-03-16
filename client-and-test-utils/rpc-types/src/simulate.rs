@@ -1,22 +1,24 @@
-//! Types for the RunTrace RPC.
+//! Types for the SimulateActivation RPC.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{Base64Bytes, BlockIndex};
 
-/// Request for the RunTrace RPC.
+/// Request for the SimulateActivation RPC.
 ///
-/// Contains the activation payload to dry-run (encoded as base64) and the
-/// target block height for point-in-time state reads.
+/// Contains the activation payload to dry-run (encoded as base64) and an
+/// optional block height for point-in-time state reads. When `block_index`
+/// is omitted, the server uses the latest finalized block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct RunTraceRequest {
+pub struct SimulateActivationRequest {
     payload: Base64Bytes,
-    block_index: BlockIndex,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    block_index: Option<BlockIndex>,
 }
 
-impl RunTraceRequest {
-    pub fn new(payload: Base64Bytes, block_index: BlockIndex) -> Self {
+impl SimulateActivationRequest {
+    pub fn new(payload: Base64Bytes, block_index: Option<BlockIndex>) -> Self {
         Self {
             payload,
             block_index,
@@ -31,7 +33,7 @@ impl RunTraceRequest {
         self.payload
     }
 
-    pub fn block_index(&self) -> &BlockIndex {
-        &self.block_index
+    pub fn block_index(&self) -> Option<&BlockIndex> {
+        self.block_index.as_ref()
     }
 }

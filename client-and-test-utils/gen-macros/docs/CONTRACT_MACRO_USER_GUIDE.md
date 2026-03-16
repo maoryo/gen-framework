@@ -202,9 +202,40 @@ pub async fn process(&mut self) -> Result<()> { ... }
 
 ## Generated Infrastructure
 
+### Client Methods Overview
+
+The contract macro generates three client methods for cross-component communication:
+
+| Method | Returns | Use Case |
+|--------|---------|----------|
+| `Self::client(dest)` | Component's `EntryRouter` | Call same component type |
+| `Self::contract_client(dest)` | Full contract client | Call any component type |
+| `Self::root_client()` | Root's `EntryRouter` | Call root component (convenience) |
+
 ### Self::client(destination)
 
-Creates a client for calling another component's methods.
+Creates a **component-scoped client** for calling the same component type at the destination.
+
+```rust
+impl FungibleTokenHolder {
+    #[public]
+    pub async fn transfer_to_holder(&self, target_holder: GvmComponentId, amount: u64) -> Result<()> {
+        // Call the same component type (holder)
+        Self::client(target_holder)
+            .remote  // Use remote router for async calls
+            .receive(amount)
+            .await?;
+
+        Ok(())
+    }
+}
+```
+
+This returns only the router for the current component type (e.g., `HolderEntryRouter` when called from a `Holder` component), providing a focused API for same-component-type communication.
+
+### Self::contract_client(destination)
+
+Creates a **full contract client** for calling any component type at the destination.
 
 ```rust
 impl FungibleTokenRoot {
@@ -213,8 +244,8 @@ impl FungibleTokenRoot {
         // Get holder's component ID
         let holder_id = /* ... */;
 
-        // Create client and call method
-        let balance = Self::client(holder_id)
+        // Create contract client and call method on different component type
+        let balance = Self::contract_client(holder_id)
             .holder  // Access holder's router
             .remote  // Use remote router for async calls
             .get_balance()
@@ -225,10 +256,10 @@ impl FungibleTokenRoot {
 }
 ```
 
-**Client Structure:**
+**Contract Client Structure:**
 
 ```rust
-// Generated client type
+// Generated contract client type
 FungibleTokenClient {
     root: RootEntryRouter,    // Root component router
     holder: HolderEntryRouter, // Holder component router
@@ -249,11 +280,10 @@ Access typed callbacks for registering with async operations.
 impl FungibleTokenHolder {
     #[public]
     pub async fn transfer_with_callback(&mut self, amount: u64) -> Result<()> {
-        let remote_component = /* ... */;
+        let remote_holder = /* ... */;
 
-        // Initiate call with callback
-        Self::client(remote_component)
-            .holder
+        // Initiate call with callback (same component type, use Self::client)
+        Self::client(remote_holder)
             .remote
             .transfer(amount)
             .on_result(Self::callbacks().on_transfer_result, amount)
@@ -316,21 +346,42 @@ impl FungibleTokenHolder {
 
 ## Cross-Component Communication
 
-### Local Calls (Same Entity, Sync)
+### Same Component Type Calls
+
+When calling the same component type, use `Self::client()`:
+
+```rust
+// In a Holder component, call another Holder
+let result = Self::client(other_holder_id)
+    .remote  // No need to specify .holder - client is already holder-scoped
+    .transfer(amount)
+    .await?;
+```
+
+### Cross Component Type Calls
+
+When calling a different component type, use `Self::contract_client()`:
+
+```rust
+// In Root component, call a Holder component
+let result = Self::contract_client(holder_id)
+    .holder  // Specify which component type
+    .remote
+    .get_balance()
+    .await?;
+```
+
+### Local vs Remote Calls
 
 ```rust
 // Use .local for synchronous same-entity calls
-let result = Self::client(component_id)
+let result = Self::contract_client(component_id)
     .holder
     .local
     .get_balance()?;
-```
 
-### Remote Calls (Any Entity, Async)
-
-```rust
-// Use .remote for asynchronous calls
-let result = Self::client(component_id)
+// Use .remote for asynchronous calls (any entity)
+let result = Self::contract_client(component_id)
     .holder
     .remote
     .transfer(amount)
@@ -352,9 +403,17 @@ Callbacks allow handling the result of asynchronous operations.
 ### Registering Callbacks
 
 ```rust
-// Register callback when making async call
-let future = Self::client(target)
+// Register callback when making async call to different component type
+let future = Self::contract_client(target)
     .holder
+    .remote
+    .process(data)
+    .on_result(Self::callbacks().on_process_complete, extra_data);
+
+future.await?;
+
+// Or for same component type calls
+let future = Self::client(target)
     .remote
     .process(data)
     .on_result(Self::callbacks().on_process_complete, extra_data);

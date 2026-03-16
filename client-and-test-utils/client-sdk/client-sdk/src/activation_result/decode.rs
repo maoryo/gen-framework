@@ -58,7 +58,7 @@ pub fn extract_activation_ok_bytes(
         GvmEventPayload::KernelEvent(KernelEvent::AsyncEntrypointCallResult(data)) => {
             let (_, call_result) = data.into_parts();
             match call_result {
-                Ok(bytes) => Ok(bytes),
+                Ok(bytes) => Ok(bytes.to_vec()),
                 Err(err) => Err(ActivationResultError::ExecutionFailed {
                     details: err.to_string(),
                 }),
@@ -205,7 +205,7 @@ mod tests {
         let ok_bytes = borsh::to_vec(&7u32).expect("borsh encode ok bytes");
         let payload = GvmEventPayload::KernelEvent(KernelEvent::async_entrypoint_call_result(
             UniqueExecutionId::default(),
-            Ok(ok_bytes),
+            Ok(ok_bytes.into()),
         ));
         let payload_bytes = borsh::to_vec(&payload).expect("borsh encode payload envelope");
         let info = activation_info_with_event(activation_result_event(payload_bytes));

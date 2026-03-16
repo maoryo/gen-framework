@@ -240,7 +240,7 @@ pub mod member_storage_test {
             pub fn store_oversized_value(&mut self) -> Result<()> {
                 let key = genie::ExecutionContext::str2key("oversized_test");
                 let large_value = alloc::vec![42u8; 1024 * 64 + 1];
-                genie::ExecutionContext::storage_set(&key, &large_value);
+                genie::ExecutionContext::storage_set(&key, large_value);
                 Ok(())
             }
 

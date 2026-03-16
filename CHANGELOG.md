@@ -30,11 +30,43 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-03-16
+
+### Added
+
+- **gen-crypto crate** — ECDSA (secp256k1, recoverable signatures) and EdDSA (Ed25519) key pairs, signing, verification; BIP-44 HD derivation; keccak256 and SHA-256 hashers
+- `getCurrentBlockIndex` RPC method (`gen_getCurrentBlockIndex`) returning the latest finalized block index
+- Local validator scripts: `cargo-with-local-validator.sh`, `ensure-local-validator.sh`, `test-with-local-validator.sh`, `genie-build.sh`
+- VSCode configuration with cargo shim for transparent local validator integration
+- Docker image build support (`build_docker_image`) in `install.sh`
+- Stale artifact cleanup in `genie build` — automatically removes leftover `.o` and `.abi.json` files from modules that no longer exist after renames
+
+### Changed
+
+- **Entity Manager → Account rename** across the entire framework: `EntityManagerClient` → `AccountClient`, `entity_manager` module → `account`, `ENTITY_MANAGER_*` constants → `ACCOUNT_*`, `entity_manager_for()` → `account_for()`, `entity_manager_component_id()` → `account_component_id()`
+- **Contract macro client API split**: `client(dest)` scoped to same-component type, `contract_client(dest)` for full contract routing, `root_client()` convenience for root component access
+- `run_trace` RPC renamed to `simulate_activation` (`RunTraceRequest` → `SimulateActivationRequest`, `RunTraceJsonResponse` → `SimulateActivationResponse`, `RunTraceActivationResponse` → `SimulationActivationResult`)
+- `send_activation` RPC renamed to `submit_activation` across the client API
+- Devcontainer updated with `GEN_VALIDATOR_MODE=external`, `VALIDATOR_RPC_URL`, and PATH preference for `.vscode/bin`
+- `install.sh` refactored with Docker image building and improved asset download/checksum verification
+- gen-test-tools supports `GEN_VALIDATOR_MODE` for validator configuration
+
+### Removed
+
+- `GvmComponentIndex::ENTITY_MANAGER` variant (replaced by `ACCOUNT`)
+- `is_entity_manager()` method on `GvmComponentHeader` (replaced by `is_account()`)
+
+## [v0.7.0] - 2026-03-10
+
+### Fixed
+
+- Internal bugfixes
+
 ## [v0.6.0] - 2026-03-05
 
 ### Added
 
-- `run_trace` RPC method (`gen_runTrace`) for simulating activations at a specific block height with full BFS continuation tracing
+- `simulate_activation` RPC method (`gen_simulateActivation`) for simulating activations at an optional block height (defaults to the latest finalized block) with full BFS continuation tracing
 - `EddsaSignature` type in vm-primitives for typed signature representation
 - Changelog for tracking gen-framework release notes
 

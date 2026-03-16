@@ -11,7 +11,7 @@
 //!     "http://127.0.0.1:8080",
 //!     ClientConfig::builder().build(),
 //! )?;
-//! // client.send_activation(...).await?;
+//! // client.submit_activation(...).await?;
 //! # Ok(())}
 //! ```
 use jsonrpsee::http_client::{HttpClient, HttpClientBuilder};

@@ -108,6 +108,30 @@
       "is_async": true
     },
     {
+      "name": "get_installation_request_contexts",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return_0",
+          "type": {
+            "option": {
+              "named": "ContextInfo"
+            }
+          }
+        },
+        {
+          "name": "return_1",
+          "type": {
+            "option": {
+              "named": "ContextInfo"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
       "name": "get_worker_context_via_sync",
       "access_modifier": "owner",
       "params": [
@@ -161,6 +185,13 @@
           }
         }
       ],
+      "is_async": true
+    },
+    {
+      "name": "ping_public",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [],
       "is_async": true
     }
   ],
@@ -659,5 +690,29 @@
     }
   ],
   "errors": [],
-  "events": []
+  "events": [],
+  "storage": {
+    "struct_name": "OperationContextRoot",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "installation_request_context",
+        "type": {
+          "option": {
+            "named": "ContextInfo"
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "installation_request_context_after_async_resume",
+        "type": {
+          "option": {
+            "named": "ContextInfo"
+          }
+        },
+        "docs": []
+      }
+    ]
+  }
 }

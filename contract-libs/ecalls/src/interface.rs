@@ -9,8 +9,7 @@
 use strum_macros::{EnumCount, EnumIter, FromRepr};
 
 use crate::types::{
-    ComponentCallResult, ExecutionError, NextExecutionStep, PendingChanges, StorageKeyType,
-    StorageValueType,
+    ComponentCallResult, ExecutionError, NextExecutionStep, PendingChanges, StorageKeyType, VmBytes,
 };
 
 #[derive(Debug, Eq, PartialEq, FromRepr, EnumIter, EnumCount)]
@@ -72,8 +71,7 @@ pub trait EcallImplementation {
     // Emit a log message
     fn debug_message(&mut self, msg: &str) -> Result<(), EcallError>;
     // Retrieve a value from storage. If the key doesn't exist, return None
-    fn storage_get(&mut self, key: &StorageKeyType)
-    -> Result<Option<StorageValueType>, EcallError>;
+    fn storage_get(&mut self, key: &StorageKeyType) -> Result<Option<VmBytes>, EcallError>;
     // Check if a key exists in storage
     fn storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
 

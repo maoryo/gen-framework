@@ -2,8 +2,11 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use digest::Digest;
 use gen_contract_metadata_macros::DescribeAbi;
 use gen_digest::HashDigest;
+#[cfg(feature = "std")]
+use schemars::{JsonSchema, SchemaGenerator, schema::Schema};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::entity_id::EntityId;
+use crate::{H256, entity_id::EntityId};
 
 /// Trait representing a signer, in possession of a private key.
 ///
@@ -22,6 +25,88 @@ where
 
     /// Return a reference to the identity
     fn identity(&self) -> &Self::Identity;
+}
+
+/// Raw EdDSA public key bytes used in canonical external activation payloads.
+#[derive(
+    Clone, Copy, Debug, Hash, PartialEq, Eq, BorshSerialize, BorshDeserialize, DescribeAbi,
+)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[repr(transparent)]
+pub struct EddsaPublicKey([u8; 32]);
+
+impl EddsaPublicKey {
+    pub fn new(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Returns the public key bytes as a byte slice.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Returns the public key bytes as a byte array reference.
+    pub fn as_array(&self) -> &[u8; 32] {
+        &self.0
+    }
+
+    /// Derives the signer entity ID from the public key bytes.
+    pub fn to_entity_id(&self) -> EntityId {
+        EntityId::from_bytes(self.0)
+    }
+}
+
+impl Serialize for EddsaPublicKey {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        Serialize::serialize(&H256::from_bytes(self.0), serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for EddsaPublicKey {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        <H256 as Deserialize>::deserialize(deserializer).map(|hash| Self::new(hash.to_array()))
+    }
+}
+
+#[cfg(feature = "std")]
+impl JsonSchema for EddsaPublicKey {
+    fn schema_name() -> String {
+        "EddsaPublicKey".to_owned()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        H256::json_schema(generator)
+    }
+}
+
+impl HashDigest for EddsaPublicKey {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update(self.0);
+    }
+}
+
+impl From<[u8; 32]> for EddsaPublicKey {
+    fn from(bytes: [u8; 32]) -> Self {
+        Self::new(bytes)
+    }
+}
+
+impl From<EntityId> for EddsaPublicKey {
+    fn from(entity_id: EntityId) -> Self {
+        Self::new(*entity_id.as_array())
+    }
+}
+
+impl From<EddsaPublicKey> for EntityId {
+    fn from(public_key: EddsaPublicKey) -> Self {
+        public_key.to_entity_id()
+    }
 }
 
 #[derive(
@@ -118,11 +203,16 @@ impl From<EntityId> for EntityIdSigner {
     }
 }
 
+impl From<EddsaPublicKey> for EntityIdSigner {
+    fn from(public_key: EddsaPublicKey) -> Self {
+        Self::new(public_key.to_entity_id())
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
     use super::*;
-    use crate::H256;
     use sha2::Sha256;
 
     #[test]
@@ -152,5 +242,32 @@ mod tests {
         let mut hasher2 = Sha256::new();
         entity_id.hash_digest(&mut hasher2);
         assert_eq!(hasher.finalize().as_slice(), hasher2.finalize().as_slice());
+    }
+
+    #[test]
+    fn eddsa_public_key_round_trips_entity_id() {
+        let entity_id = EntityId::from_u64(77);
+        let public_key = EddsaPublicKey::from(entity_id);
+
+        assert_eq!(public_key.to_entity_id(), entity_id);
+        assert_eq!(
+            EntityIdSigner::from(public_key),
+            EntityIdSigner::from(entity_id)
+        );
+    }
+
+    #[test]
+    fn eddsa_public_key_serde_uses_hex_string() {
+        let entity_id = EntityId::from_u64(77);
+        let public_key = EddsaPublicKey::from(entity_id);
+        let expected_json = format!("\"0x{}\"", hex::encode(public_key.as_array()));
+
+        let public_key_json =
+            serde_json::to_string(&public_key).expect("public key should serialize");
+        let decoded_public_key: EddsaPublicKey =
+            serde_json::from_str(&public_key_json).expect("public key should deserialize");
+
+        assert_eq!(public_key_json, expected_json);
+        assert_eq!(decoded_public_key, public_key);
     }
 }

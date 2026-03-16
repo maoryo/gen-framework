@@ -514,9 +514,19 @@ impl<'a> TypeCollector<'a> {
             ));
         }
 
+        let resolved_path = self.resolve_type_path(type_path);
+        if resolved_path.as_deref() == Some("bytes::Bytes") {
+            return Ok(AbiValueType::vector(AbiValueType::primitive(
+                PrimitiveType::U8,
+            )));
+        }
+
         match ident.as_str() {
             "Box" => self.handle_box(segment),
             "Vec" | "VecDeque" => self.handle_vec(segment),
+            "Bytes" => Ok(AbiValueType::vector(AbiValueType::primitive(
+                PrimitiveType::U8,
+            ))),
             "Option" => self.handle_option(type_path),
             "IndexMap" | "HashMap" | "BTreeMap" => self.handle_map(segment),
             "IndexSet" | "HashSet" | "BTreeSet" => self.handle_set(segment),

@@ -7,6 +7,7 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use bytes::Bytes;
 #[cfg(feature = "std")]
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -185,6 +186,14 @@ impl_single_collection!(set: BTreeSet<T>);
 
 #[cfg(feature = "std")]
 impl_single_collection!(set: HashSet<T>);
+
+impl DescribeAbi for Bytes {
+    fn describe() -> AbiTypeInfo {
+        AbiTypeInfo::reference_only(AbiValueType::vector(AbiValueType::primitive(
+            PrimitiveType::U8,
+        )))
+    }
+}
 
 impl<T: DescribeAbi> DescribeAbi for Option<T> {
     fn describe() -> AbiTypeInfo {

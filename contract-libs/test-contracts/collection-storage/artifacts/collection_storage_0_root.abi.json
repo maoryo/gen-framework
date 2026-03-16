@@ -5,6 +5,83 @@
   "component_type_index": 0,
   "methods": [
     {
+      "name": "borsh_hash_set_contains",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hash_set_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hash_set_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "borsh_hash_set_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
       "name": "borsh_hashmap_contains_key",
       "access_modifier": "view",
       "params": [
@@ -109,83 +186,6 @@
             "option": {
               "primitive": "u64"
             }
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "borsh_hashset_contains",
-      "access_modifier": "view",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "borsh_hashset_insert",
-      "access_modifier": "public",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "borsh_hashset_len",
-      "access_modifier": "view",
-      "params": [],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "u64"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "borsh_hashset_remove",
-      "access_modifier": "public",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
           }
         }
       ],
@@ -404,6 +404,20 @@
       "is_async": false
     },
     {
+      "name": "get_order_book",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "OrderBook"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
       "name": "get_vec_deque",
       "access_modifier": "view",
       "params": [],
@@ -414,6 +428,104 @@
             "vector": {
               "primitive": "u64"
             }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "index_set_contains",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "index_set_insert",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "index_set_len",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "index_set_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "index_set_swap_remove",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "bool"
           }
         }
       ],
@@ -553,104 +665,6 @@
       "is_async": false
     },
     {
-      "name": "indexset_contains",
-      "access_modifier": "view",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "indexset_insert",
-      "access_modifier": "public",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "indexset_len",
-      "access_modifier": "view",
-      "params": [],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "u64"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "indexset_remove",
-      "access_modifier": "public",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
-      "name": "indexset_swap_remove",
-      "access_modifier": "public",
-      "params": [
-        {
-          "name": "value",
-          "type": {
-            "primitive": "string"
-          }
-        }
-      ],
-      "returns": [
-        {
-          "name": "return",
-          "type": {
-            "primitive": "bool"
-          }
-        }
-      ],
-      "is_async": false
-    },
-    {
       "name": "set_borsh_hash_map",
       "access_modifier": "public",
       "params": [
@@ -739,6 +753,20 @@
             "set": {
               "primitive": "string"
             }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "set_order_book",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "book",
+          "type": {
+            "named": "OrderBook"
           }
         }
       ],
@@ -910,7 +938,42 @@
       "is_async": false
     }
   ],
-  "types": [],
+  "types": [
+    {
+      "name": "OrderBook",
+      "docs": [
+        "Struct containing a collection field to test ABI serialization",
+        "of user-defined types with embedded collections."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "name",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            },
+            {
+              "name": "orders",
+              "type": {
+                "map": {
+                  "key": {
+                    "primitive": "u32"
+                  },
+                  "value": {
+                    "primitive": "u32"
+                  }
+                }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
   "errors": [],
   "events": [],
   "storage": {
@@ -992,6 +1055,13 @@
               "primitive": "u64"
             }
           }
+        },
+        "docs": []
+      },
+      {
+        "name": "order_book",
+        "type": {
+          "named": "OrderBook"
         },
         "docs": []
       }

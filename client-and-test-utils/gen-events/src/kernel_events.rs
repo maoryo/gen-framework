@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use strum_macros::{AsRefStr, EnumDiscriminants};
 use vm_primitives::GasAmount;
 use vm_primitives::UniqueExecutionId;
-use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId, GvmComponentIndex, TRUNCATED_DATA};
+use vm_primitives::gvm::{
+    DefaultGvmOrigin, GvmComponentId, GvmComponentIndex, TRUNCATED_DATA, VmBytes,
+};
 
 /// Creates a truncated version of a `GvmError` for when the event exceeds size limits.
 ///
@@ -73,7 +75,9 @@ impl EntrypointCallResultData {
     /// Consumes self to avoid unnecessary allocations.
     pub fn truncated(self) -> Self {
         let call_result = match self.call_result {
-            ComponentCallResult::Ok(_) => ComponentCallResult::Ok(TRUNCATED_DATA.to_vec()),
+            ComponentCallResult::Ok(_) => {
+                ComponentCallResult::Ok(VmBytes::from_static(TRUNCATED_DATA))
+            }
             ComponentCallResult::Err(err) => ComponentCallResult::Err(truncate_gvm_error(&err)),
         };
         Self {
@@ -91,7 +95,7 @@ pub struct EntrypointCallData {
     execution_id: UniqueExecutionId,
     entrypoint_name: String,
     callee: GvmComponentId,
-    arguments: Vec<u8>,
+    arguments: VmBytes,
     caller: DefaultGvmOrigin,
 }
 
@@ -118,7 +122,7 @@ impl EntrypointCallData {
 
     /// Returns the arguments.
     pub fn arguments(&self) -> &[u8] {
-        &self.arguments
+        self.arguments.as_ref()
     }
 
     /// Returns a truncated version of this data for when the event exceeds size limits.
@@ -129,7 +133,7 @@ impl EntrypointCallData {
             execution_id: self.execution_id,
             entrypoint_name: self.entrypoint_name,
             callee: self.callee,
-            arguments: TRUNCATED_DATA.to_vec(),
+            arguments: VmBytes::from_static(TRUNCATED_DATA),
             caller: self.caller,
         }
     }
@@ -366,7 +370,7 @@ mod tests {
     }
 
     fn test_gvm_component_id() -> GvmComponentId {
-        GvmComponentId::entity_manager_for(EntityId::from_u64(42))
+        GvmComponentId::account_for(EntityId::from_u64(42))
     }
 
     fn make_async_entrypoint_call(
@@ -378,7 +382,7 @@ mod tests {
                 .execution_id(exec_id)
                 .entrypoint_name("test_entry".to_owned())
                 .callee(callee)
-                .arguments(vec![])
+                .arguments(VmBytes::default())
                 .caller(DefaultGvmOrigin::from(EntityId::from_u64(1)))
                 .build(),
         ))
@@ -393,7 +397,7 @@ mod tests {
                 .execution_id(exec_id)
                 .entrypoint_name("sync_entry".to_owned())
                 .callee(callee)
-                .arguments(vec![])
+                .arguments(VmBytes::default())
                 .caller(DefaultGvmOrigin::from(EntityId::from_u64(1)))
                 .build(),
         ))
@@ -438,13 +442,13 @@ mod tests {
 
         let async_result = KernelEvent::async_entrypoint_call_result(
             exec_id,
-            ComponentCallResult::Ok(vec![1, 2, 3]),
+            ComponentCallResult::Ok(vec![1, 2, 3].into()),
         );
         assert_eq!(async_result.execution_id(), exec_id);
 
         let sync_result = KernelEvent::sync_entrypoint_call_result(
             exec_id,
-            ComponentCallResult::Ok(vec![4, 5, 6]),
+            ComponentCallResult::Ok(vec![4, 5, 6].into()),
         );
         assert_eq!(sync_result.execution_id(), exec_id);
 
@@ -475,12 +479,16 @@ mod tests {
     fn gvm_component_id_returns_none_for_result_and_yield_variants() {
         let exec_id = test_execution_id();
 
-        let async_result =
-            KernelEvent::async_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        let async_result = KernelEvent::async_entrypoint_call_result(
+            exec_id,
+            ComponentCallResult::Ok(vec![].into()),
+        );
         assert!(async_result.gvm_component_id().is_none());
 
-        let sync_result =
-            KernelEvent::sync_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        let sync_result = KernelEvent::sync_entrypoint_call_result(
+            exec_id,
+            ComponentCallResult::Ok(vec![].into()),
+        );
         assert!(sync_result.gvm_component_id().is_none());
 
         let yield_event = KernelEvent::execution_yield(
@@ -517,8 +525,10 @@ mod tests {
         let async_call = make_async_entrypoint_call(exec_id, component);
         assert!(!async_call.is_execution_finished());
 
-        let result =
-            KernelEvent::async_entrypoint_call_result(exec_id, ComponentCallResult::Ok(vec![]));
+        let result = KernelEvent::async_entrypoint_call_result(
+            exec_id,
+            ComponentCallResult::Ok(vec![].into()),
+        );
         assert!(!result.is_execution_finished());
     }
 }

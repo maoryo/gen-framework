@@ -17,7 +17,7 @@ use crate::{ActivationId, H256};
 ///
 /// Constructed by hashing `ActivationId` + `OperationIndexInExecution`, this type
 /// provides collision-free keys for storing and resuming execution context
-/// (VM state, on-finish context, entity manager context).
+/// (VM state, on-finish context, account context).
 ///
 /// Unlike `ActivationId` which identifies an activation, `UniqueExecutionId` identifies
 /// a specific operation's execution context within that activation.

@@ -27,14 +27,7 @@
     {
       "name": "install",
       "access_modifier": "runtime_only",
-      "params": [
-        {
-          "name": "_metadata",
-          "type": {
-            "tuple": []
-          }
-        }
-      ],
+      "params": [],
       "returns": [],
       "is_async": true
     }

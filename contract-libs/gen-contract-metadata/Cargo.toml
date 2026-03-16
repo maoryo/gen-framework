@@ -12,6 +12,7 @@ version = "0.1.0"
 [dependencies]
 bon = { workspace = true }
 borsh = { workspace = true, features = ["derive"] }
+bytes = { workspace = true }
 digest = { workspace = true }
 gen-digest = { workspace = true }
 hex = { workspace = true }
@@ -31,6 +32,9 @@ std = [
     "strum/std",
     "thiserror/std",
 ]
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+bytes = { workspace = true, features = ["extra-platforms"] }
 
 [dev-dependencies]
 rstest = { workspace = true }

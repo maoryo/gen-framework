@@ -13,7 +13,14 @@ version = "0.1.0"
 bon = { workspace = true }
 borsh = { workspace = true }
 ecalls = { workspace = true }
+gen-crypto = { workspace = true }
+gen-activation-wire = { workspace = true }
+static_assertions = { workspace = true }
 vm-primitives = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
+vm-primitives = { workspace = true, features = ["test-utils"] }
 
 [lints]
 workspace = true

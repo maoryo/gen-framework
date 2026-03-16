@@ -212,6 +212,29 @@
       }
     },
     {
+      "name": "gen_getCurrentBlockIndex",
+      "description": "Returns the latest finalized block index known to this RPC unit.",
+      "params": [
+        {
+          "name": "request",
+          "summary": "GetCurrentBlockIndexRequest",
+          "description": "GetCurrentBlockIndexRequest",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GetCurrentBlockIndexRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "summary": "GetCurrentBlockIndexResponse containing the current finalized block index",
+        "description": "GetCurrentBlockIndexResponse containing the current finalized block index",
+        "schema": {
+          "$ref": "#/components/schemas/GetCurrentBlockIndexResponse"
+        }
+      }
+    },
+    {
       "name": "gen_getEntity",
       "description": "Returns entity details by id.",
       "params": [
@@ -306,16 +329,16 @@
       }
     },
     {
-      "name": "gen_runTrace",
-      "description": "Executes a simulation trace for the given activation at a specific block height.  The activation is executed locally and all continuations are followed BFS-style. State queries are resolved against the specified block height.",
+      "name": "gen_simulateActivation",
+      "description": "Simulates an activation without submitting it to the network.  The activation is executed locally and all continuations are followed BFS-style. State queries are resolved against the specified block height (if provided).",
       "params": [
         {
           "name": "request",
-          "summary": "RunTraceRequest containing the base64-encoded activation payload and target block height",
-          "description": "RunTraceRequest containing the base64-encoded activation payload and target block height",
+          "summary": "SimulateActivationRequest containing the base64-encoded activation payload and optional block height",
+          "description": "SimulateActivationRequest containing the base64-encoded activation payload and optional block height",
           "required": true,
           "schema": {
-            "$ref": "#/components/schemas/RunTraceRequest"
+            "$ref": "#/components/schemas/SimulateActivationRequest"
           }
         }
       ],
@@ -324,7 +347,7 @@
         "summary": "JSON response with per-activation results",
         "description": "outcome, operation_results, activation bytes",
         "schema": {
-          "$ref": "#/components/schemas/RunTraceJsonResponse"
+          "$ref": "#/components/schemas/SimulateActivationResponse"
         }
       }
     },
@@ -1898,7 +1921,7 @@
         }
       },
       "GetComponentRequest": {
-        "description": "Request for the GetComponent RPC.\n\nContains the component identifier to query. When the component index is unspecified (entity manager), the handler resolves via the default route table.",
+        "description": "Request for the GetComponent RPC.\n\nContains the component identifier to query. When the component index is 0 (account), the handler resolves via the default route table.",
         "type": "object",
         "required": [
           "component_id"
@@ -1978,6 +2001,22 @@
                 "$ref": "#/components/schemas/ContractDetails"
               }
             ]
+          }
+        }
+      },
+      "GetCurrentBlockIndexRequest": {
+        "description": "Request for the GetCurrentBlockIndex RPC.",
+        "type": "object"
+      },
+      "GetCurrentBlockIndexResponse": {
+        "description": "Response payload returned by the GetCurrentBlockIndex RPC.",
+        "type": "object",
+        "required": [
+          "block_index"
+        ],
+        "properties": {
+          "block_index": {
+            "$ref": "#/components/schemas/U128String"
           }
         }
       },
@@ -2103,7 +2142,7 @@
         }
       },
       "GvmComponentIndex": {
-        "description": "Index of a component within a GVM system.\n\n`0` is reserved for the account/entity-manager component, while values greater than `0` represent explicit user component indices.",
+        "description": "Index of a component within a GVM system.\n\n`0` is reserved for the account component, while values greater than `0` represent explicit user component indices.",
         "type": "integer",
         "format": "uint32",
         "minimum": 0.0
@@ -2227,8 +2266,46 @@
           "i128"
         ]
       },
-      "RunTraceActivationResponse": {
-        "description": "Per-activation result in a simulation trace.",
+      "SimulateActivationRequest": {
+        "description": "Request for the SimulateActivation RPC.\n\nContains the activation payload to dry-run (encoded as base64) and an optional block height for point-in-time state reads. When `block_index` is omitted, the server uses the latest finalized block.",
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "block_index": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/U128String"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payload": {
+            "$ref": "#/components/schemas/Base64Bytes"
+          }
+        }
+      },
+      "SimulateActivationResponse": {
+        "description": "Response from a `simulate_activation` call.",
+        "type": "object",
+        "required": [
+          "activation_results"
+        ],
+        "properties": {
+          "activation_results": {
+            "description": "Per-activation results in BFS execution order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimulationActivationResult"
+            }
+          }
+        }
+      },
+      "SimulationActivationResult": {
+        "description": "Per-activation result from activation simulation.",
         "type": "object",
         "required": [
           "activation",
@@ -2276,38 +2353,6 @@
                 "$ref": "#/components/schemas/ExecutionOutcome"
               }
             ]
-          }
-        }
-      },
-      "RunTraceJsonResponse": {
-        "description": "Response from a `run_trace` simulation.",
-        "type": "object",
-        "required": [
-          "activation_results"
-        ],
-        "properties": {
-          "activation_results": {
-            "description": "Per-activation results in BFS execution order.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RunTraceActivationResponse"
-            }
-          }
-        }
-      },
-      "RunTraceRequest": {
-        "description": "Request for the RunTrace RPC.\n\nContains the activation payload to dry-run (encoded as base64) and the target block height for point-in-time state reads.",
-        "type": "object",
-        "required": [
-          "block_index",
-          "payload"
-        ],
-        "properties": {
-          "block_index": {
-            "$ref": "#/components/schemas/U128String"
-          },
-          "payload": {
-            "$ref": "#/components/schemas/Base64Bytes"
           }
         }
       },

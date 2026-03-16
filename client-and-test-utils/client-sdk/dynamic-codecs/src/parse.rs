@@ -445,7 +445,7 @@ fn extract_enum_variant<'a>(
         _ => Err(type_err(
             ctx,
             "string or object (enum)",
-            &json_type_name(value),
+            crate::json_value_type_name(value),
         )),
     }
 }
@@ -576,7 +576,11 @@ fn parse_string_parsable(
             bytes,
         });
     }
-    Err(type_err(context, "string", &json_type_name(value)))
+    Err(type_err(
+        context,
+        "string",
+        crate::json_value_type_name(value),
+    ))
 }
 
 // =============================================================================
@@ -585,18 +589,18 @@ fn parse_string_parsable(
 
 fn expect_bool(v: &JsonValue, ctx: &str) -> Result<bool> {
     v.as_bool()
-        .ok_or_else(|| type_err(ctx, "bool", &json_type_name(v)))
+        .ok_or_else(|| type_err(ctx, "bool", crate::json_value_type_name(v)))
 }
 
 fn expect_string(v: &JsonValue, ctx: &str) -> Result<String> {
     v.as_str()
         .map(String::from)
-        .ok_or_else(|| type_err(ctx, "string", &json_type_name(v)))
+        .ok_or_else(|| type_err(ctx, "string", crate::json_value_type_name(v)))
 }
 
 fn expect_array<'a>(v: &'a JsonValue, ctx: &str) -> Result<&'a Vec<JsonValue>> {
     v.as_array()
-        .ok_or_else(|| type_err(ctx, "array", &json_type_name(v)))
+        .ok_or_else(|| type_err(ctx, "array", crate::json_value_type_name(v)))
 }
 
 fn expect_object<'a>(
@@ -604,7 +608,7 @@ fn expect_object<'a>(
     ctx: &str,
 ) -> Result<&'a serde_json::Map<String, JsonValue>> {
     v.as_object()
-        .ok_or_else(|| type_err(ctx, "object", &json_type_name(v)))
+        .ok_or_else(|| type_err(ctx, "object", crate::json_value_type_name(v)))
 }
 
 // =============================================================================
@@ -622,7 +626,7 @@ fn expect_unsigned<T: TryFrom<u64> + std::str::FromStr>(v: &JsonValue, ctx: &str
                 message: format!("cannot parse '{s}' as unsigned integer"),
             });
         }
-        _ => return Err(type_err(ctx, "number", &json_type_name(v))),
+        _ => return Err(type_err(ctx, "number", crate::json_value_type_name(v))),
     };
     T::try_from(n).map_err(|_| DynamicCodecError::IntegerOverflow {
         value: n.to_string(),
@@ -640,7 +644,7 @@ fn expect_u128(v: &JsonValue, ctx: &str) -> Result<u128> {
             context: ctx.into(),
             message: format!("cannot parse '{s}' as u128"),
         }),
-        _ => Err(type_err(ctx, "number", &json_type_name(v))),
+        _ => Err(type_err(ctx, "number", crate::json_value_type_name(v))),
     }
 }
 
@@ -655,7 +659,7 @@ fn expect_signed<T: TryFrom<i64> + std::str::FromStr>(v: &JsonValue, ctx: &str) 
                 message: format!("cannot parse '{s}' as signed integer"),
             });
         }
-        _ => return Err(type_err(ctx, "number", &json_type_name(v))),
+        _ => return Err(type_err(ctx, "number", crate::json_value_type_name(v))),
     };
     T::try_from(n).map_err(|_| DynamicCodecError::IntegerOverflow {
         value: n.to_string(),
@@ -673,7 +677,7 @@ fn expect_i128(v: &JsonValue, ctx: &str) -> Result<i128> {
             context: ctx.into(),
             message: format!("cannot parse '{s}' as i128"),
         }),
-        _ => Err(type_err(ctx, "number", &json_type_name(v))),
+        _ => Err(type_err(ctx, "number", crate::json_value_type_name(v))),
     }
 }
 
@@ -687,18 +691,6 @@ fn type_err(ctx: &str, expected: &str, actual: &str) -> DynamicCodecError {
         expected: expected.into(),
         actual: actual.into(),
     }
-}
-
-fn json_type_name(v: &JsonValue) -> String {
-    match v {
-        JsonValue::Null => "null",
-        JsonValue::Bool(_) => "bool",
-        JsonValue::Number(_) => "number",
-        JsonValue::String(_) => "string",
-        JsonValue::Array(_) => "array",
-        JsonValue::Object(_) => "object",
-    }
-    .into()
 }
 
 #[cfg(test)]
@@ -1127,6 +1119,20 @@ mod tests {
     }
 
     #[test]
+    fn parse_type_mismatch_reports_context_expected_and_actual() {
+        let resolved = prim(PrimitiveType::Bool);
+        let result = parse_json(&json!("not a bool"), &resolved, "arg_2_u8");
+        assert!(matches!(
+            result,
+            Err(DynamicCodecError::TypeMismatch {
+                context,
+                expected,
+                actual
+            }) if context == "arg_2_u8" && expected == "bool" && actual == "string"
+        ));
+    }
+
+    #[test]
     fn parse_type_mismatch_number() {
         let resolved = prim(PrimitiveType::U64);
         let result = parse_json(&json!({"key": "value"}), &resolved, "test");
@@ -1181,6 +1187,20 @@ mod tests {
         assert!(matches!(
             result,
             Err(DynamicCodecError::TypeMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn parse_nested_tuple_type_mismatch_reports_nested_context() {
+        let resolved = tuple_types(vec![prim(PrimitiveType::U32), prim(PrimitiveType::String)]);
+        let result = parse_json(&json!([42, 7]), &resolved, "params");
+        assert!(matches!(
+            result,
+            Err(DynamicCodecError::TypeMismatch {
+                context,
+                expected,
+                actual
+            }) if context == "params.1" && expected == "string" && actual == "number"
         ));
     }
 

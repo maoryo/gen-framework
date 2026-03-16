@@ -15,8 +15,8 @@ use serde_json::Value;
 
 pub use rpc_types::{
     Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetActivationRequest, GetBlockRequest,
-    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest, RunTraceRequest,
-    U128String,
+    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest,
+    SimulateActivationRequest, U128String,
 };
 pub use rpc_types::{GetAbiByContractCodeIdRequest, GetAbiByContractIdRequest, GetContractRequest};
 
@@ -397,9 +397,9 @@ pub struct ActivationInfo {
     pub events: Vec<Event>,
 }
 
-/// Per-activation result in a simulation trace.
+/// Per-activation result from activation simulation.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
-pub struct RunTraceActivationResponse {
+pub struct SimulationActivationResult {
     /// ID of the activation that was executed.
     pub activation_id: ActivationId,
     /// Entity targeted by this activation.
@@ -412,9 +412,9 @@ pub struct RunTraceActivationResponse {
     pub activation: Base64Bytes,
 }
 
-/// Response from a `run_trace` simulation.
+/// Response from a `simulate_activation` call.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
-pub struct RunTraceJsonResponse {
+pub struct SimulateActivationResponse {
     /// Per-activation results in BFS execution order.
-    pub activation_results: Vec<RunTraceActivationResponse>,
+    pub activation_results: Vec<SimulationActivationResult>,
 }

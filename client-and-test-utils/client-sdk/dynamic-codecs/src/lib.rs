@@ -69,6 +69,18 @@ pub use config::{DecodeConfig, EncodeConfig};
 pub use error::{DynamicCodecError, Result};
 pub use value::{DynamicValue, EnumFields};
 
+/// Returns the JSON type name for a value in lowercase.
+pub fn json_value_type_name(value: &JsonValue) -> &'static str {
+    match value {
+        JsonValue::Null => "null",
+        JsonValue::Bool(_) => "bool",
+        JsonValue::Number(_) => "number",
+        JsonValue::String(_) => "string",
+        JsonValue::Array(_) => "array",
+        JsonValue::Object(_) => "object",
+    }
+}
+
 /// Resolve the codec for a given ABI encoding.
 pub fn codec_for_encoding(encoding: &AbiEncoding) -> Result<Box<dyn Codec>> {
     match encoding {

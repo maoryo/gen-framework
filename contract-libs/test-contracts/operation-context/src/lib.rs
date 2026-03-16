@@ -24,7 +24,7 @@ pub mod operation_context {
         use genie::prelude::{Component, Debug};
         use genie::{
             CallerIdentity, EntityId, GvmComponentId, GvmOrigin, Result, deploy,
-            installation_request, owner, view,
+            installation_request, owner, public, view,
         };
 
         /// Context information struct for validating execution context across different flows.
@@ -35,12 +35,18 @@ pub mod operation_context {
             pub to: GvmComponentId,
         }
 
-        pub struct OperationContextRoot;
+        pub struct OperationContextRoot {
+            installation_request_context: Option<ContextInfo>,
+            installation_request_context_after_async_resume: Option<ContextInfo>,
+        }
 
         impl OperationContextRoot {
             #[deploy]
             pub async fn deploy() -> Result<Self> {
-                Ok(Self)
+                Ok(Self {
+                    installation_request_context: None,
+                    installation_request_context_after_async_resume: None,
+                })
             }
 
             /// Called when a component requests installation.
@@ -49,6 +55,15 @@ pub mod operation_context {
                 &mut self,
                 _component_type: OperationContextComponents,
             ) -> Result<()> {
+                let installation_request_context = Self::current_context_info();
+                self.installation_request_context = Some(installation_request_context);
+                Component::create_new_entity(GvmOrigin::Component(
+                    Component::current_operation_context().to,
+                ))
+                .await?;
+
+                self.installation_request_context_after_async_resume =
+                    Some(Self::current_context_info());
                 Ok(())
             }
 
@@ -57,6 +72,22 @@ pub mod operation_context {
             pub fn get_context() -> Result<(CallerIdentity, GvmComponentId)> {
                 let ctx = Self::context();
                 Ok((ctx.from, ctx.to))
+            }
+
+            /// Returns the contexts observed inside `installation_request`.
+            #[view]
+            pub fn get_installation_request_contexts(
+                &self,
+            ) -> Result<(Option<ContextInfo>, Option<ContextInfo>)> {
+                Ok((
+                    self.installation_request_context.clone(),
+                    self.installation_request_context_after_async_resume.clone(),
+                ))
+            }
+
+            #[public]
+            pub async fn ping_public() -> Result<()> {
+                Ok(())
             }
 
             // ========================================================================
@@ -91,17 +122,12 @@ pub mod operation_context {
                 Debug::log(format!("Created new entity: {new_entity_id:?}"));
 
                 // Cross-entity installs require owner to belong to the target entity.
-                let new_entity_manager_component_id =
-                    GvmComponentId::entity_manager_for(new_entity_id);
+                let new_account_component_id = GvmComponentId::account_for(new_entity_id);
 
                 // Install the worker component on the new entity
                 let installation_result = OperationContextClient::installer()
                     .worker
-                    .install_with_options(
-                        my_contract,
-                        new_entity_id,
-                        new_entity_manager_component_id,
-                    )
+                    .install_with_options(my_contract, new_entity_id, new_account_component_id)
                     .await?;
 
                 let worker_component_id = installation_result.installed_component;
@@ -220,6 +246,15 @@ pub mod operation_context {
                     to: ctx.to,
                 })
             }
+
+            fn current_context_info() -> ContextInfo {
+                let ctx = Self::context();
+                ContextInfo {
+                    owner: Self::owner(),
+                    from: ctx.from,
+                    to: ctx.to,
+                }
+            }
         }
     }
 
@@ -231,7 +266,7 @@ pub mod operation_context {
 
         impl CallerComponent {
             #[install]
-            pub async fn install(_metadata: ()) -> Result<Self> {
+            pub async fn install() -> Result<Self> {
                 Ok(Self)
             }
 
@@ -251,8 +286,8 @@ pub mod operation_context {
     pub mod worker {
         use alloc::format;
         use borsh::{BorshDeserialize, BorshSerialize};
-        use genie::prelude::Debug;
-        use genie::{CallerIdentity, GvmComponentId, Result, install, owner, public};
+        use genie::prelude::{Component, Debug};
+        use genie::{CallerIdentity, GvmComponentId, Result, install, owner, public, view};
 
         /// Context information struct for validating execution context.
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -262,14 +297,28 @@ pub mod operation_context {
             pub to: GvmComponentId,
         }
 
-        pub struct OperationContextWorker;
+        pub struct OperationContextWorker {
+            install_context: Option<ContextInfo>,
+            install_context_after_async_resume: Option<ContextInfo>,
+        }
 
         impl OperationContextWorker {
             /// Install function for the worker component.
             #[install]
-            pub async fn install(_metadata: ()) -> Result<Self> {
+            pub async fn install() -> Result<Self> {
+                let install_context = Self::current_context_info();
+                let root_component_id = Component::current_operation_context()
+                    .to
+                    .root_component_id();
+                let client = super::OperationContextClient::new(root_component_id);
+                client.root.remote.ping_public().await?;
+                let install_context_after_async_resume = Self::current_context_info();
+
                 Debug::log("OperationContextWorker installed");
-                Ok(Self)
+                Ok(Self {
+                    install_context: Some(install_context),
+                    install_context_after_async_resume: Some(install_context_after_async_resume),
+                })
             }
 
             /// Simple ping function (sync version for local calls, async for remote).
@@ -289,17 +338,31 @@ pub mod operation_context {
             /// Returns current context info (sync version for local calls).
             #[owner]
             pub fn get_context_info() -> Result<ContextInfo> {
-                let ctx = Self::context();
-                let owner = Self::owner();
+                let context_info = Self::current_context_info();
                 Debug::log(format!(
-                    "Worker get_context_info: owner={owner:?}, from={:?}, to={:?}",
-                    ctx.from, ctx.to
+                    "Worker get_context_info: owner={:?}, from={:?}, to={:?}",
+                    context_info.owner, context_info.from, context_info.to
                 ));
-                Ok(ContextInfo {
-                    owner,
+                Ok(context_info)
+            }
+
+            #[view]
+            pub fn get_install_contexts(
+                &self,
+            ) -> Result<(Option<ContextInfo>, Option<ContextInfo>)> {
+                Ok((
+                    self.install_context.clone(),
+                    self.install_context_after_async_resume.clone(),
+                ))
+            }
+
+            fn current_context_info() -> ContextInfo {
+                let ctx = Self::context();
+                ContextInfo {
+                    owner: Self::owner(),
                     from: ctx.from,
                     to: ctx.to,
-                })
+                }
             }
         }
     }

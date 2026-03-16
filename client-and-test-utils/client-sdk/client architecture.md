@@ -54,7 +54,7 @@ It provides:
  │             Runtime SDK            │
  │ ├── Contract<T>                    │
  │ ├── Transport (send_call/view)     │
- │ ├── EntityManagerClient<T>         │
+ │ ├── AccountClient<T>               │
  │ ├── ActivationReceipt / Outcome    │
  │ ├── Borsh encoding                 │
  │ └── Errors                         │
@@ -293,7 +293,7 @@ Given a `ContractArtifactsManifest` (`*_modules.json`), it generates:
 - Optional lifecycle helpers derived from ABI (`deploy_contract`, `install_*`) when those ABI methods exist.
 - Lifecycle helper return types: `deploy_contract` returns the typed root client, and `install_<role>` returns the typed role client.
 
-This keeps integration tests and protocol bring-up code concise and reduces boilerplate around entity-manager flows.
+This keeps integration tests and protocol bring-up code concise and reduces boilerplate around account flows.
 
 ## 9. CLI (Dynamic)
 

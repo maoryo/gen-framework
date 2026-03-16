@@ -5,14 +5,14 @@ use gen_rpc_client::types::ActivationInfo;
 /// Contains the decoded result and the full activation trace (all activations
 /// in the call tree, in BFS traversal order).
 ///
-/// The `last` field stores a clone of the last activation info, guaranteeing
-/// access without runtime checks. This duplicates the last element but avoids
-/// runtime assertions.
+/// The `terminal` field stores the activation that produced the decoded result,
+/// guaranteeing that `result()` and `terminal_info()` always refer to the same
+/// activation.
 #[derive(Debug, Clone)]
 pub struct TraceOutcome<R> {
     result: R,
     trace: Vec<ActivationInfo>,
-    last: ActivationInfo,
+    terminal: ActivationInfo,
 }
 
 impl<R> TraceOutcome<R> {
@@ -22,12 +22,12 @@ impl<R> TraceOutcome<R> {
     ///
     /// * `result` - The decoded result of the activation
     /// * `trace` - The full activation trace (all activations in BFS order)
-    /// * `last` - The last activation info (should be a clone of the last element in trace)
-    pub(crate) fn new(result: R, trace: Vec<ActivationInfo>, last: ActivationInfo) -> Self {
+    /// * `terminal` - The activation that produced `result`
+    pub(crate) fn new(result: R, trace: Vec<ActivationInfo>, terminal: ActivationInfo) -> Self {
         Self {
             result,
             trace,
-            last,
+            terminal,
         }
     }
 
@@ -36,11 +36,9 @@ impl<R> TraceOutcome<R> {
         &self.result
     }
 
-    /// Returns the last activation info in the trace (the terminal activation).
-    ///
-    /// This is typically the activation that produced the decoded result.
-    pub fn last_info(&self) -> &ActivationInfo {
-        &self.last
+    /// Returns the terminal activation that produced the decoded result.
+    pub fn terminal_info(&self) -> &ActivationInfo {
+        &self.terminal
     }
 
     /// Returns the full activation trace.
@@ -57,9 +55,9 @@ impl<R> TraceOutcome<R> {
         self.result
     }
 
-    /// Consumes the outcome and returns the last activation info.
-    pub fn into_last_info(self) -> ActivationInfo {
-        self.last
+    /// Consumes the outcome and returns the terminal activation info.
+    pub fn into_terminal_info(self) -> ActivationInfo {
+        self.terminal
     }
 
     /// Consumes the outcome and returns the full activation trace.

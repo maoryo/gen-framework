@@ -33,9 +33,7 @@ pub fn generate_ecall_wrappers_from_trait(input_trait: TokenStream2) -> TokenStr
         use bytes::Bytes;
 
         use ecalls::interface::{EcallImplementation, EcallError};
-        // Note: StorageValueType is not imported because it's a type alias (Vec<u8>)
-        // and return type inference handles it automatically
-        use ecalls::types::{ExecutionError, PendingChanges, NextExecutionStep, StorageKeyType};
+        use ecalls::types::{ExecutionError, NextExecutionStep, PendingChanges, StorageKeyType};
 
         use crate::gvm_ecall_implementation::GvmEcallImplementation;
         use user_code_runner::runner::{MemoryAccessor, RegistersInOut, UserCodeRunnerError};
@@ -444,7 +442,7 @@ mod tests {
                 fn ecall_storage_get(
                     &mut self,
                     key: &StorageKeyType,
-                ) -> Result<Option<StorageValueType>, EcallError>;
+                ) -> Result<Option<VmBytes>, EcallError>;
                 // Check if a key exists in storage
                 fn ecall_storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
             }

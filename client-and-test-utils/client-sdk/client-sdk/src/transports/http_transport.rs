@@ -14,8 +14,8 @@ use ecalls::types::{ComponentCall, FunctionCall};
 use gen_rpc_client::ValidatorRpcApiClient;
 use gen_rpc_client::types::{ActivationInfo, Base64Bytes, EntityId, ViewResult};
 use gen_rpc_wire::{
-    EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
-    EXTERNAL_ACTIVATION_VERSION, ExternalActivation, ReadOnlyActivation,
+    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
+    ReadOnlyActivation,
 };
 use rpc_types::{
     EntityFaucetRequest, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse,
@@ -24,9 +24,12 @@ use rpc_types::{
 };
 use vm_primitives::{
     ActivationId,
+    external_activation::ChainId,
     gvm::{GvmComponentId, GvmContract, GvmContractCodeId},
 };
-use vm_primitives::{BlockIndex, EddsaSignature, EntityIdSigner, UserOperationMetadata};
+use vm_primitives::{BlockIndex, EddsaPublicKey, EddsaSignature, UserOperationMetadata};
+
+const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
 use crate::errors::{Result, SdkError, TransportError};
 use crate::transport::Transport;
@@ -76,10 +79,10 @@ impl HttpTransport {
         let payload = ExternalActivation::builder()
             .component_call(component_call)
             .to(*contract.component_entity_id())
-            .signer(EntityIdSigner::new(self.sender_entity_id))
+            .signer(EddsaPublicKey::from(self.sender_entity_id))
             .signature(EddsaSignature::new([0u8; 64]))
             .version(EXTERNAL_ACTIVATION_VERSION)
-            .chain_id(EXTERNAL_ACTIVATION_CHAIN_ID_FOR_TESTS)
+            .chain_id(PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID)
             .valid_until_block(BlockIndex::new(u128::MAX))
             .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
             .build();
@@ -115,7 +118,7 @@ impl Transport for HttpTransport {
             .await?;
         Ok(self
             .client
-            .send_activation(SubmitActivationRequest::new(payload))
+            .submit_activation(SubmitActivationRequest::new(payload))
             .await
             .map_err(|err| TransportError::RequestFailed {
                 message: err.to_string(),
@@ -188,7 +191,7 @@ impl HttpTransport {
     pub async fn send_raw_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
         Ok(self
             .client
-            .send_activation(SubmitActivationRequest::new(payload))
+            .submit_activation(SubmitActivationRequest::new(payload))
             .await
             .map_err(|err| TransportError::RequestFailed {
                 message: err.to_string(),
@@ -255,10 +258,14 @@ mod tests {
     use crate::test_utils::test_component_id;
     use gen_rpc_client::ValidatorRpcApiServer;
     use jsonrpsee::server::Server;
+    use jsonrpsee::types::ErrorObjectOwned;
+    use jsonrpsee::types::error::{CALL_EXECUTION_FAILED_CODE, ErrorCode, SERVER_IS_BUSY_CODE};
     use rpc_types::{
         FundAccountRequest as RpcFundAccountRequest, GetBlockRequest as RpcGetBlockRequest,
         GetComponentRequest as RpcGetComponentRequest, GetComponentResponse,
         GetContractRequest as RpcGetContractRequest, GetContractResponse,
+        GetCurrentBlockIndexRequest as RpcGetCurrentBlockIndexRequest,
+        GetCurrentBlockIndexResponse as RpcGetCurrentBlockIndexResponse,
         GetEntityRequest as RpcGetEntityRequest, GetStorageAtRequest as RpcGetStorageAtRequest,
         GetTraceRequest as RpcGetTraceRequest,
     };
@@ -266,6 +273,14 @@ mod tests {
         H256, VmComponentIndex,
         gvm::{GvmComponentIndex, GvmPushIndex},
     };
+
+    fn rpc_error(code: i32, message: impl Into<String>) -> ErrorObjectOwned {
+        ErrorObjectOwned::owned(code, message, None::<()>)
+    }
+
+    fn rpc_method_not_found_error() -> ErrorObjectOwned {
+        rpc_error(ErrorCode::MethodNotFound.code(), "not implemented")
+    }
 
     struct TestRpcService {
         expected_view_bytes: Vec<u8>,
@@ -280,26 +295,24 @@ mod tests {
 
     #[async_trait]
     impl ValidatorRpcApiServer for TestRpcService {
-        async fn send_activation(
+        async fn submit_activation(
             &self,
             request: SubmitActivationRequest,
         ) -> jsonrpsee::core::RpcResult<ActivationId> {
             let payload = request.into_payload();
             if payload.as_ref().is_empty() {
-                return Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                    -32602,
+                return Err(rpc_error(
+                    ErrorCode::InvalidParams.code(),
                     "payload must not be empty",
-                    None::<()>,
                 ));
             }
 
             let payload_bytes = payload.into_bytes();
             let activation_payload: ExternalActivation = borsh::from_slice(&payload_bytes)
                 .map_err(|e| {
-                    jsonrpsee::types::ErrorObjectOwned::owned(
-                        -32000,
+                    rpc_error(
+                        CALL_EXECUTION_FAILED_CODE,
                         format!("payload deserialize failed: {e}"),
-                        None::<()>,
                     )
                 })?;
 
@@ -309,7 +322,7 @@ mod tests {
             );
             assert_eq!(
                 activation_payload.signer,
-                EntityIdSigner::from(self.expected_sender)
+                EddsaPublicKey::from(self.expected_sender)
             );
             assert_eq!(
                 activation_payload
@@ -327,8 +340,8 @@ mod tests {
                 self.expected_call_func
             );
             assert_eq!(
-                activation_payload.component_call.call_data.input,
-                self.expected_call_args_bytes
+                activation_payload.component_call.call_data.input.as_ref(),
+                self.expected_call_args_bytes.as_slice()
             );
 
             Ok(self.rpc_activation_id)
@@ -337,20 +350,18 @@ mod tests {
         async fn view(&self, request: ViewRequest) -> jsonrpsee::core::RpcResult<ViewResult> {
             let payload = request.into_payload();
             if payload.as_ref().is_empty() {
-                return Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                    -32602,
+                return Err(rpc_error(
+                    ErrorCode::InvalidParams.code(),
                     "payload must not be empty",
-                    None::<()>,
                 ));
             }
 
             let payload_bytes = payload.into_bytes();
             let view_payload: ReadOnlyActivation =
                 borsh::from_slice(&payload_bytes).map_err(|e| {
-                    jsonrpsee::types::ErrorObjectOwned::owned(
-                        -32000,
+                    rpc_error(
+                        CALL_EXECUTION_FAILED_CODE,
                         format!("payload deserialize failed: {e}"),
-                        None::<()>,
                     )
                 })?;
 
@@ -369,44 +380,35 @@ mod tests {
             &self,
             _request: RpcGetComponentRequest,
         ) -> jsonrpsee::core::RpcResult<GetComponentResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_storage_at(
             &self,
             _request: RpcGetStorageAtRequest,
         ) -> jsonrpsee::core::RpcResult<Option<Base64Bytes>> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_block(
             &self,
             _request: RpcGetBlockRequest,
         ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::ClosedBlock> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
+        }
+
+        async fn get_current_block_index(
+            &self,
+            _request: RpcGetCurrentBlockIndexRequest,
+        ) -> jsonrpsee::core::RpcResult<RpcGetCurrentBlockIndexResponse> {
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_contract(
             &self,
             _request: RpcGetContractRequest,
         ) -> jsonrpsee::core::RpcResult<GetContractResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_abi_by_contract_id(
@@ -415,11 +417,7 @@ mod tests {
         ) -> jsonrpsee::core::RpcResult<GetAbiByContractIdResponse> {
             match &self.abi_by_contract_id_result {
                 Ok(response) => Ok(response.clone()),
-                Err(message) => Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                    -32000,
-                    message.clone(),
-                    None::<()>,
-                )),
+                Err(message) => Err(rpc_error(CALL_EXECUTION_FAILED_CODE, message.clone())),
             }
         }
 
@@ -429,11 +427,7 @@ mod tests {
         ) -> jsonrpsee::core::RpcResult<GetAbiByContractCodeIdResponse> {
             match &self.abi_by_contract_code_id_result {
                 Ok(response) => Ok(response.clone()),
-                Err(message) => Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                    -32000,
-                    message.clone(),
-                    None::<()>,
-                )),
+                Err(message) => Err(rpc_error(CALL_EXECUTION_FAILED_CODE, message.clone())),
             }
         }
 
@@ -441,22 +435,14 @@ mod tests {
             &self,
             _request: RpcGetTraceRequest,
         ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::TraceInfo> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_entity(
             &self,
             _request: RpcGetEntityRequest,
         ) -> jsonrpsee::core::RpcResult<rpc_types::GetEntityResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn get_activation(
@@ -466,14 +452,13 @@ mod tests {
             Ok(None)
         }
 
-        async fn run_trace(
+        async fn simulate_activation(
             &self,
-            _request: rpc_types::RunTraceRequest,
-        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::RunTraceJsonResponse> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32009,
-                "run_trace RPC method is not supported on HttpTransport",
-                None::<()>,
+            _request: rpc_types::SimulateActivationRequest,
+        ) -> jsonrpsee::core::RpcResult<gen_rpc_client::types::SimulateActivationResponse> {
+            Err(rpc_error(
+                SERVER_IS_BUSY_CODE,
+                "simulate_activation RPC method is not supported on HttpTransport",
             ))
         }
 
@@ -481,30 +466,18 @@ mod tests {
             &self,
             _request: RpcFundAccountRequest,
         ) -> jsonrpsee::core::RpcResult<bool> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn reset_state(&self) -> jsonrpsee::core::RpcResult<bool> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
 
         async fn entity_faucet(
             &self,
             _request: EntityFaucetRequest,
         ) -> jsonrpsee::core::RpcResult<ActivationId> {
-            Err(jsonrpsee::types::ErrorObjectOwned::owned(
-                -32601,
-                "not implemented",
-                None::<()>,
-            ))
+            Err(rpc_method_not_found_error())
         }
     }
 

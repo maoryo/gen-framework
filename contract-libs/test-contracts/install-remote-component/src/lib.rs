@@ -5,7 +5,7 @@
 //! This test contract demonstrates installing a component from another protocol
 //! with additional install parameters. It uses the `two-components` protocol's
 //! `RemoteComponent` installer to verify that extra install params are properly
-//! serialized and passed through the entity manager.
+//! serialized and passed through the account.
 
 extern crate alloc;
 
