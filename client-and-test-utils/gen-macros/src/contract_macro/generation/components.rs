@@ -1298,6 +1298,14 @@ fn generate_component_context_method(struct_name: &str) -> TokenStream2 {
             pub fn owner() -> Option<genie::CallerIdentity> {
                 genie::prelude::Component::get_owner()
             }
+
+            /// Set this component type's default route to `route_to`.
+            ///
+            /// This is a convenience wrapper around
+            /// `genie::prelude::Component::set_default_route(None, route_to)`.
+            pub async fn set_default_route(route_to: genie::GvmComponentId) -> genie::Result<()> {
+                genie::prelude::Component::set_default_route(None, route_to).await
+            }
         }
     }
 }

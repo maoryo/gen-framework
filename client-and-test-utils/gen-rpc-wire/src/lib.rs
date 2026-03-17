@@ -11,7 +11,7 @@ pub use gen_activation_wire::{
     GenWireExternalOperation, GenWireReadOnlyOperation, GvmExternal, GvmWireExternalOperation,
     GvmWireReadOnlyOperation, SerializedOperation, WireOperationsPayloadCodecError,
     decode_external_operations_payload, decode_read_only_operations_payload,
-    encode_external_operations_payload, encode_read_only_operations_payload,
+    encode_operations_payload,
 };
 use static_assertions::const_assert_eq;
 pub use vm_primitives::{

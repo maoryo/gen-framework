@@ -9,8 +9,7 @@ mod wire;
 
 pub use codec::{
     WireOperationsPayloadCodecError, decode_external_operations_payload,
-    decode_read_only_operations_payload, encode_external_operations_payload,
-    encode_read_only_operations_payload,
+    decode_read_only_operations_payload, encode_operations_payload,
 };
 pub use wire::{
     GenWireExternalOperation, GenWireReadOnlyOperation, GvmExternal, GvmWireExternalOperation,

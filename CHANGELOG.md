@@ -30,6 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-03-17
+
+### Fixed
+
+- Fixed VS Code Rust Analyzer and Flycheck failures caused by stripped `PATH` handling in Gen Framework cargo wrapper scripts.
+
 ## [v0.8.0] - 2026-03-16
 
 ### Added

@@ -4,7 +4,7 @@ use gen_activation_wire::{
     GenWireExternalOperation, GenWireReadOnlyOperation, GvmWireExternalOperation,
     GvmWireReadOnlyOperation, SerializedOperation, WireOperationsPayloadCodecError,
     decode_external_operations_payload, decode_read_only_operations_payload,
-    encode_external_operations_payload, encode_read_only_operations_payload,
+    encode_operations_payload,
 };
 use vm_primitives::{
     EntityId, UserOperationMetadata, VmId,
@@ -40,7 +40,7 @@ fn gvm_wire_operations_from_component_call_preserve_target_payload_and_metadata(
 }
 
 #[test]
-fn encode_external_operations_payload_matches_canonical_wire_layout() {
+fn encode_operations_payload_matches_canonical_wire_layout_for_external_operations() {
     let wire_operation = GenWireExternalOperation::GvmOperation(Box::new(
         GvmWireExternalOperation::from_component_call(ComponentCall::new(
             sample_component_id(1),
@@ -53,7 +53,7 @@ fn encode_external_operations_payload_matches_canonical_wire_layout() {
         borsh::to_vec(&wire_operation).expect("wire operation should serialize"),
     );
 
-    let actual_payload = encode_external_operations_payload(core::slice::from_ref(&operation))
+    let actual_payload = encode_operations_payload(core::slice::from_ref(&operation))
         .expect("external operations payload should encode");
 
     let expected_operation_bytes =
@@ -73,7 +73,7 @@ fn encode_external_operations_payload_matches_canonical_wire_layout() {
 }
 
 #[test]
-fn encode_read_only_operations_payload_matches_canonical_wire_layout() {
+fn encode_operations_payload_matches_canonical_wire_layout_for_read_only_operations() {
     let metadata = UserOperationMetadata::default();
     let component_call = ComponentCall::new(sample_component_id(2), "view_entry", vec![7, 8])
         .with_metadata(metadata);
@@ -85,7 +85,7 @@ fn encode_read_only_operations_payload_matches_canonical_wire_layout() {
         borsh::to_vec(&wire_operation).expect("wire operation should serialize"),
     );
 
-    let actual_payload = encode_read_only_operations_payload(core::slice::from_ref(&operation))
+    let actual_payload = encode_operations_payload(core::slice::from_ref(&operation))
         .expect("read-only operations payload should encode");
 
     let expected_operation_bytes =
@@ -132,8 +132,8 @@ fn decode_external_operations_payload_rejects_trailing_bytes() {
         VmId::Gvm,
         borsh::to_vec(&wire_operation).expect("wire operation should serialize"),
     );
-    let mut encoded_payload = encode_external_operations_payload(&[operation])
-        .expect("external operations payload should encode");
+    let mut encoded_payload =
+        encode_operations_payload(&[operation]).expect("external operations payload should encode");
     encoded_payload.push(0xFF);
 
     let decode_error = decode_external_operations_payload(&encoded_payload)
@@ -181,7 +181,7 @@ fn decode_read_only_operations_payload_rejects_truncated_operation_bytes() {
         VmId::Gvm,
         borsh::to_vec(&wire_operation).expect("wire operation should serialize"),
     );
-    let mut encoded_payload = encode_read_only_operations_payload(&[operation])
+    let mut encoded_payload = encode_operations_payload(&[operation])
         .expect("read-only operations payload should encode");
     let _ = encoded_payload.pop();
 
@@ -230,7 +230,7 @@ fn external_operations_payload_round_trips_multiple_operations() {
             .expect("wire operation should serialize"),
         ),
     ];
-    let encoded_payload = encode_external_operations_payload(&original_operations)
+    let encoded_payload = encode_operations_payload(&original_operations)
         .expect("external operations payload should encode");
     let decoded_operations = decode_external_operations_payload(&encoded_payload)
         .expect("external operations payload should decode");

@@ -64,7 +64,7 @@ pub mod delegated_access_test {
         use borsh::{BorshDeserialize, BorshSerialize};
         use fungible_token::FungibleTokenClient;
         use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
-        use genie::prelude::{Component, Storage};
+        use genie::prelude::Storage;
         use genie::{
             AbacAttribute, AbacAttributes, AmountInSubunits, DefaultGvmOrigin, GrantScope, Result,
             UserDelegatedAccessModifier, UserDelegatedAccessModifierContainer,
@@ -95,14 +95,13 @@ pub mod delegated_access_test {
             pub async fn install(holder_system: GvmComponentId) -> Result<Self> {
                 let my_holder: ft_gen_token::Holder = FungibleTokenClient::installer()
                     .holder
+                    .with_default_route()
                     .install(*holder_system.header().contract())
                     .await?
                     .installed_component
                     .try_into()?;
 
                 Storage::save(WorkerConfig { my_holder })?;
-
-                Component::set_default_route(None, *my_holder.component_id()).await?;
 
                 Ok(Self)
             }

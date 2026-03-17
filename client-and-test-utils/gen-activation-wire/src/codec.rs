@@ -74,8 +74,7 @@ pub enum WireOperationsPayloadCodecError {
     },
 }
 
-/// Encodes opaque external-scope operations into canonical `operations_payload`
-/// bytes.
+/// Encodes opaque operations into canonical `operations_payload` bytes.
 ///
 /// The canonical framing is:
 /// - `u8` operation count
@@ -95,81 +94,7 @@ pub enum WireOperationsPayloadCodecError {
 /// Returns [`WireOperationsPayloadCodecError`] if the operation count exceeds
 /// the canonical `u8` limit, an encoded operation exceeds the canonical `u32`
 /// length prefix, or an operation fails to serialize.
-pub fn encode_external_operations_payload(
-    operations: &[SerializedOperation],
-) -> Result<Vec<u8>, WireOperationsPayloadCodecError> {
-    encode_operations_payload(operations)
-}
-
-/// Decodes canonical `operations_payload` bytes into opaque external-scope
-/// operations.
-///
-/// # Arguments
-///
-/// * `operations_payload` - Canonical framed payload bytes
-///
-/// # Returns
-///
-/// Returns decoded opaque operations.
-///
-/// # Errors
-///
-/// Returns [`WireOperationsPayloadCodecError`] if framing is malformed,
-/// operation bytes are truncated, trailing bytes remain after decoding, or an
-/// operation fails to deserialize.
-pub fn decode_external_operations_payload(
-    operations_payload: &[u8],
-) -> Result<Vec<SerializedOperation>, WireOperationsPayloadCodecError> {
-    decode_operations_payload(operations_payload, "external")
-}
-
-/// Encodes opaque read-only-scope operations into canonical
-/// `operations_payload` bytes.
-///
-/// The framing matches [`encode_external_operations_payload`].
-///
-/// # Arguments
-///
-/// * `operations` - Opaque operations to encode
-///
-/// # Returns
-///
-/// Returns canonical framed payload bytes.
-///
-/// # Errors
-///
-/// Returns [`WireOperationsPayloadCodecError`] if the operation count exceeds
-/// the canonical `u8` limit, an encoded operation exceeds the canonical `u32`
-/// length prefix, or an operation fails to serialize.
-pub fn encode_read_only_operations_payload(
-    operations: &[SerializedOperation],
-) -> Result<Vec<u8>, WireOperationsPayloadCodecError> {
-    encode_operations_payload(operations)
-}
-
-/// Decodes canonical `operations_payload` bytes into opaque read-only-scope
-/// operations.
-///
-/// # Arguments
-///
-/// * `operations_payload` - Canonical framed payload bytes
-///
-/// # Returns
-///
-/// Returns decoded opaque operations.
-///
-/// # Errors
-///
-/// Returns [`WireOperationsPayloadCodecError`] if framing is malformed,
-/// operation bytes are truncated, trailing bytes remain after decoding, or an
-/// operation fails to deserialize.
-pub fn decode_read_only_operations_payload(
-    operations_payload: &[u8],
-) -> Result<Vec<SerializedOperation>, WireOperationsPayloadCodecError> {
-    decode_operations_payload(operations_payload, "read-only")
-}
-
-fn encode_operations_payload(
+pub fn encode_operations_payload(
     operations: &[SerializedOperation],
 ) -> Result<Vec<u8>, WireOperationsPayloadCodecError> {
     let operation_count = u8::try_from(operations.len()).map_err(|_| {
@@ -195,6 +120,50 @@ fn encode_operations_payload(
         payload.extend_from_slice(&encoded);
     }
     Ok(payload)
+}
+
+/// Decodes canonical `operations_payload` bytes into opaque external-scope
+/// operations.
+///
+/// # Arguments
+///
+/// * `operations_payload` - Canonical framed payload bytes
+///
+/// # Returns
+///
+/// Returns decoded opaque operations.
+///
+/// # Errors
+///
+/// Returns [`WireOperationsPayloadCodecError`] if framing is malformed,
+/// operation bytes are truncated, trailing bytes remain after decoding, or an
+/// operation fails to deserialize.
+pub fn decode_external_operations_payload(
+    operations_payload: &[u8],
+) -> Result<Vec<SerializedOperation>, WireOperationsPayloadCodecError> {
+    decode_operations_payload(operations_payload, "external")
+}
+
+/// Decodes canonical `operations_payload` bytes into opaque read-only-scope
+/// operations.
+///
+/// # Arguments
+///
+/// * `operations_payload` - Canonical framed payload bytes
+///
+/// # Returns
+///
+/// Returns decoded opaque operations.
+///
+/// # Errors
+///
+/// Returns [`WireOperationsPayloadCodecError`] if framing is malformed,
+/// operation bytes are truncated, trailing bytes remain after decoding, or an
+/// operation fails to deserialize.
+pub fn decode_read_only_operations_payload(
+    operations_payload: &[u8],
+) -> Result<Vec<SerializedOperation>, WireOperationsPayloadCodecError> {
+    decode_operations_payload(operations_payload, "read-only")
 }
 
 fn decode_operations_payload(

@@ -2964,6 +2964,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "default-route-test"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "fungible-token",
+ "genie",
+]
+
+[[package]]
 name = "defmt"
 version = "1.0.1"
 source = "git+https://github.com/gen-bc/defmt?branch=main#a498ed6a4e3f896357ecced27b7a2c82dec8d20a"
@@ -3808,6 +3817,7 @@ dependencies = [
  "gen-events",
  "gen-primitives",
  "gen-riscv-artifact",
+ "gen-rpc-wire",
  "genlib",
  "googletest",
  "gvm-resources",
@@ -4865,6 +4875,7 @@ dependencies = [
  "rand 0.9.2",
  "revm",
  "serde",
+ "sha2 0.10.9",
  "storage-interface",
  "storage-layer",
  "strum",
@@ -5027,6 +5038,7 @@ dependencies = [
  "tonic 0.12.3",
  "tracing-subscriber",
  "vcu",
+ "vm-primitives",
  "with-std-deps",
 ]
 
@@ -5233,6 +5245,37 @@ dependencies = [
  "tracing-opentelemetry 0.27.0",
  "tracing-subscriber",
  "with-std-deps",
+]
+
+[[package]]
+name = "gen-orchestrator"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "borsh",
+ "bytes",
+ "defmt",
+ "delegate",
+ "flume",
+ "futures",
+ "gen-allocator",
+ "gen-primitives",
+ "gen-runtime",
+ "genlib",
+ "genlib-macros",
+ "monoio",
+ "observability",
+ "parking_lot",
+ "rand 0.9.2",
+ "serde",
+ "strum",
+ "strum_macros",
+ "thiserror 2.0.17",
+ "tokio",
+ "tokio-retry2",
+ "tokio-stream",
+ "tonic 0.12.3",
+ "vm-primitives",
 ]
 
 [[package]]

@@ -890,6 +890,7 @@ impl Component {
     ///
     /// This function can only be called by a component that has Owner or Private
     /// permission on the targeted component.
+    // TODO: (GVM-734) - Remove remove routing_component, once implemented - as routing_component can only be None.
     pub async fn set_default_route(
         routing_component: Option<ecalls::types::GvmComponentIndex>,
         route_to: GvmComponentId,

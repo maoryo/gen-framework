@@ -45,11 +45,10 @@ impl EscrowCommon {
     pub async fn install(holder_system: GenToken) -> Result<()> {
         let installed = FungibleTokenClient::installer()
             .holder
+            .with_default_route()
             .install(*holder_system.component_id().header().contract())
             .await?;
         let my_holder: Holder = installed.installed_component.try_into()?;
-
-        Component::set_default_route(None, *my_holder.component_id()).await?;
 
         Storage::save(EscrowConfig {
             funding_source: None,

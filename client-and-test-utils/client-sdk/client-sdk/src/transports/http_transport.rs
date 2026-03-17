@@ -20,7 +20,7 @@ use gen_rpc_wire::{
 use rpc_types::{
     EntityFaucetRequest, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse,
     GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetActivationRequest,
-    SubmitActivationRequest, ViewRequest,
+    GetComponentRequest, GetComponentResponse, SubmitActivationRequest, ViewRequest,
 };
 use vm_primitives::{
     ActivationId,
@@ -249,6 +249,36 @@ impl HttpTransport {
             })
             .map_err(SdkError::from)
     }
+
+    /// Fetches component metadata including the resolved component ID.
+    ///
+    /// This is useful when a component ID has a default/unspecified code ID
+    /// (zeroed pusher_entity and push_index) and needs to be resolved to the
+    /// actual code ID before use.
+    ///
+    /// # Arguments
+    ///
+    /// * `component_id` - The component ID to query (may have default code ID).
+    ///
+    /// # Returns
+    ///
+    /// Returns the component response including the resolved component ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`SdkError`] if the RPC request fails.
+    pub async fn get_component(
+        &self,
+        component_id: GvmComponentId,
+    ) -> Result<GetComponentResponse> {
+        self.client
+            .get_component(GetComponentRequest::new(component_id))
+            .await
+            .map_err(|err| TransportError::RequestFailed {
+                message: err.to_string(),
+            })
+            .map_err(SdkError::from)
+    }
 }
 
 #[cfg(all(test, feature = "http"))]
@@ -262,9 +292,8 @@ mod tests {
     use jsonrpsee::types::error::{CALL_EXECUTION_FAILED_CODE, ErrorCode, SERVER_IS_BUSY_CODE};
     use rpc_types::{
         FundAccountRequest as RpcFundAccountRequest, GetBlockRequest as RpcGetBlockRequest,
-        GetComponentRequest as RpcGetComponentRequest, GetComponentResponse,
-        GetContractRequest as RpcGetContractRequest, GetContractResponse,
-        GetCurrentBlockIndexRequest as RpcGetCurrentBlockIndexRequest,
+        GetComponentRequest as RpcGetComponentRequest, GetContractRequest as RpcGetContractRequest,
+        GetContractResponse, GetCurrentBlockIndexRequest as RpcGetCurrentBlockIndexRequest,
         GetCurrentBlockIndexResponse as RpcGetCurrentBlockIndexResponse,
         GetEntityRequest as RpcGetEntityRequest, GetStorageAtRequest as RpcGetStorageAtRequest,
         GetTraceRequest as RpcGetTraceRequest,

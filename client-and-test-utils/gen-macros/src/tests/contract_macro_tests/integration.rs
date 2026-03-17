@@ -190,6 +190,14 @@ mod tests {
             ])
         );
 
+        assert_that!(
+            output_str.as_str(),
+            contains_patterns(&[
+                "pub async fn set_default_route (route_to : genie :: GvmComponentId) -> genie :: Result < () >",
+                "pub fn with_default_route (mut self) -> Self",
+            ])
+        );
+
         // Test root_client method is generated (since root has entry points)
         assert_that!(
             output_str.as_str(),

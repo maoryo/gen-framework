@@ -100,6 +100,10 @@ pub(crate) fn generate_component_installer(
     let installer_error_msg =
         format!("failed to serialize {component_name} installer parameters: {{:?}}");
     let installer_error_msg = syn::LitStr::new(&installer_error_msg, Span::call_site());
+    let default_route_error_msg = syn::LitStr::new(
+        "with_default_route requires installing on the caller's entity: caller entity={:?}, installed_on_entity={:?}",
+        Span::call_site(),
+    );
 
     // Simple install method - uses current operation context for owner and entity
     let install_method_simple = quote! {
@@ -138,6 +142,23 @@ pub(crate) fn generate_component_installer(
             owner: genie::GvmComponentId,
             #(#param_declarations),*
         ) -> genie::Result<#installation_result_name> {
+            if self.set_default_route {
+                // `with_default_route()` expands to `set_default_route(None, ...)`, which sets
+                // the caller component's own default route. That only makes sense for installs on
+                // the caller's entity; cross-entity installs must route explicitly.
+                let caller_entity =
+                    *genie::prelude::Component::current_operation_context()
+                        .to
+                        .component_entity_id();
+                if installed_on_entity != caller_entity {
+                    return Err(genie::GenieError::InvalidInput(alloc::format!(
+                        #default_route_error_msg,
+                        caller_entity,
+                        installed_on_entity
+                    )));
+                }
+            }
+
             // Get the role index for this component type
             let component_type_index = genie::ComponentTypeIndex::new(super::#component_trait_name::component_type_index());
 
@@ -173,6 +194,10 @@ pub(crate) fn generate_component_installer(
                 new_component_header,
             );
 
+            if self.set_default_route {
+                genie::Component::set_default_route(None, installed_component).await?;
+            }
+
             Ok(#installation_result_name::new(installed_component))
         }
     };
@@ -195,11 +220,24 @@ pub(crate) fn generate_component_installer(
         }
 
         /// Auto-generated installer for this component
-        pub struct #installer_name;
+        pub struct #installer_name {
+            set_default_route: bool,
+        }
 
         impl #installer_name {
             pub fn new() -> Self {
-                Self
+                Self {
+                    set_default_route: false,
+                }
+            }
+
+            /// Configure the installer to set the caller component's default route
+            /// to the installed component after a successful installation.
+            ///
+            /// This requires the install target entity to match the caller's entity.
+            pub fn with_default_route(mut self) -> Self {
+                self.set_default_route = true;
+                self
             }
 
             #install_method_simple
