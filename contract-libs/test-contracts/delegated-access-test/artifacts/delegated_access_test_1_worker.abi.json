@@ -25,7 +25,7 @@
       "is_async": false
     },
     {
-      "name": "call_other_worker_to_burn_async",
+      "name": "call_other_worker_to_burn_async_low_level_delegated_access",
       "access_modifier": "owner",
       "params": [
         {
@@ -38,12 +38,6 @@
           "name": "amount",
           "type": {
             "named": "AmountInSubunits"
-          }
-        },
-        {
-          "name": "with_delegated_access",
-          "type": {
-            "primitive": "bool"
           }
         }
       ],
@@ -51,7 +45,7 @@
       "is_async": true
     },
     {
-      "name": "call_other_worker_to_burn_sync",
+      "name": "call_other_worker_to_burn_async_preferred_flow",
       "access_modifier": "owner",
       "params": [
         {
@@ -65,11 +59,105 @@
           "type": {
             "named": "AmountInSubunits"
           }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "call_other_worker_to_burn_async_without_delegation",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "target_worker",
+          "type": {
+            "named": "GvmComponentId"
+          }
         },
         {
-          "name": "with_delegated_access",
+          "name": "amount",
           "type": {
-            "primitive": "bool"
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "call_other_worker_to_burn_sync_low_level_delegated_access",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "target_worker",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "call_other_worker_to_burn_sync_preferred_flow",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "target_worker",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "call_other_worker_to_burn_sync_with_options",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "target_worker",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "call_other_worker_to_burn_sync_without_delegation",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "target_worker",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
           }
         }
       ],
@@ -107,14 +195,7 @@
     {
       "name": "install",
       "access_modifier": "runtime_only",
-      "params": [
-        {
-          "name": "holder_system",
-          "type": {
-            "named": "GvmComponentId"
-          }
-        }
-      ],
+      "params": [],
       "returns": [],
       "is_async": true
     }

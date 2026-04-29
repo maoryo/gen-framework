@@ -16,8 +16,8 @@ use crate::type_validation::{
 /// # Returns
 /// * A TokenStream containing the generated wrapper functions and supporting code
 pub fn generate_ecall_wrappers_from_trait(input_trait: TokenStream2) -> TokenStream2 {
-    let input_trait = syn::parse2::<ItemTrait>(input_trait).expect("Expected a trait");
-    let wrappers = &input_trait
+    let parsed_trait = syn::parse2::<ItemTrait>(input_trait).expect("Expected a trait");
+    let wrappers = &parsed_trait
         .items
         .iter()
         .map(|item| {
@@ -35,17 +35,16 @@ pub fn generate_ecall_wrappers_from_trait(input_trait: TokenStream2) -> TokenStr
         use ecalls::interface::{EcallImplementation, EcallError};
         use ecalls::types::{ExecutionError, NextExecutionStep, PendingChanges, StorageKeyType};
 
-        use crate::gvm_ecall_implementation::GvmEcallImplementation;
-        use user_code_runner::runner::{MemoryAccessor, RegistersInOut, UserCodeRunnerError};
+        use user_code_runner::runner::{EcallImplState, MemoryAccessor, RegistersInOut, UserCodeRunnerError, VirtualDataPointer, VirtualDataSize};
         use tracing::error;
 
-        pub(crate) fn get_ecall_arg(memory_accessor: &mut dyn MemoryAccessor, size: usize, ptr: u32) -> Result<Bytes, UserCodeRunnerError> {
+        pub(crate) fn get_ecall_arg(memory_accessor: &mut dyn MemoryAccessor, size: u32, ptr: u32) -> Result<Bytes, UserCodeRunnerError> {
             // Safety: Return empty bytes immediately if size is 0 to avoid dereferencing null pointer
             if size == 0 {
                 return Ok(Bytes::new());
             }
-            let mut v = vec![0u8; size];
-            memory_accessor.read_memory(ptr, size, &mut v)?;
+            let mut v = vec![0u8; size as usize];
+            memory_accessor.read_memory(VirtualDataPointer::new(ptr), VirtualDataSize::new(size), &mut v)?;
             Ok(Bytes::from(v))
         }
 
@@ -144,7 +143,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
         // Deserialize arguments as a tuple (using owned types)
         quote! {
             let (input_data_size, input_data_ptr) = registers.get_input_size_and_ptr();
-            let args_bytes = match get_ecall_arg(memory_accessor, input_data_size as usize, input_data_ptr) {
+            let args_bytes = match get_ecall_arg(memory_accessor, input_data_size, input_data_ptr) {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     error!("Failed to get ecall argument: {e}");
@@ -180,22 +179,14 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
 
     let expanded = quote! {
         // Auto-generated wrapper function
-        pub fn #wrapper_name(
-            ecall_implementation: &mut GvmEcallImplementation,
+        pub fn #wrapper_name<E: EcallImplementation + EcallImplState>(
+            ecall_implementation: &mut E,
             memory_accessor: &mut dyn MemoryAccessor,
             registers: &mut RegistersInOut,
         ) {
             #tuple_deserialization
 
-            let gas = match memory_accessor.get_gas() {
-                Ok(gas) => gas,
-                Err(e) => {
-                    error!("Failed to get gas from memory accessor: {e}");
-                    registers.set_ecall_error(EcallError::InternalError as i32);
-                    return;
-                }
-            };
-            ecall_implementation.set_remaining_gas(gas);
+            ecall_implementation.set_remaining_gas(memory_accessor.get_gas());
             let is_error = ecall_implementation.#fn_name(#(#fn_args),*);
             match is_error {
                 Ok(#result_var) => {

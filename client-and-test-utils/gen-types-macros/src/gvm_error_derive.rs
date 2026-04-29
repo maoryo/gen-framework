@@ -168,11 +168,11 @@ fn get_gvm_error_details_path() -> TokenStream2 {
 
 /// Implementation of the GvmError derive macro
 pub(crate) fn gvm_error_derive_inner(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
+    let derive_input = parse_macro_input!(input as DeriveInput);
 
-    let name = &input.ident;
+    let name = &derive_input.ident;
 
-    let Data::Enum(data_enum) = &input.data else {
+    let Data::Enum(data_enum) = &derive_input.data else {
         return syn::Error::new_spanned(name, "GvmError can only be derived for enums")
             .to_compile_error()
             .into();
@@ -181,12 +181,8 @@ pub(crate) fn gvm_error_derive_inner(input: TokenStream) -> TokenStream {
     // Extract variant information
     let mut variant_infos = Vec::new();
     // the need and the use of the code is a place holder and will evolve in the next PRs.
-    let mut base_code = 1000; // Starting code
-
-    for variant in &data_enum.variants {
+    for (code, variant) in (1000..).zip(&data_enum.variants) {
         let variant_name = &variant.ident;
-        let code = base_code;
-        base_code += 1;
 
         // Check variant type
         let is_unit = matches!(&variant.fields, Fields::Unit);

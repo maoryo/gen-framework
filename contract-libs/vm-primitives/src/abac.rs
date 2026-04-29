@@ -313,12 +313,12 @@ mod tests {
     #[test]
     fn test_custom_attribute_bits() {
         let custom0 = CustomAttributeId::new(0).unwrap();
-        let attr = AbacAttribute::Custom(custom0);
-        assert_eq!(attr.bit_mask(), 1 << PREDEFINED_BITS);
+        let attr0 = AbacAttribute::Custom(custom0);
+        assert_eq!(attr0.bit_mask(), 1 << PREDEFINED_BITS);
 
         let custom_max = CustomAttributeId::new(CustomAttributeId::MAX).unwrap();
-        let attr = AbacAttribute::Custom(custom_max);
-        assert_eq!(attr.bit_mask(), 1 << (STORAGE_BITS - 1));
+        let attr_max = AbacAttribute::Custom(custom_max);
+        assert_eq!(attr_max.bit_mask(), 1 << (STORAGE_BITS - 1));
     }
 
     #[test]

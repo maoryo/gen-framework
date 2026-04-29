@@ -46,7 +46,7 @@ impl defmt::Format for EntityNonceOverflow {
 )]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(transparent)]
-pub struct EntityNonce(pub(crate) u128);
+pub struct EntityNonce(u64);
 
 impl EntityNonce {
     /// Creates a new entity nonce.
@@ -65,7 +65,7 @@ impl EntityNonce {
     /// # use vm_primitives::EntityNonce;
     /// let nonce = EntityNonce::new(42);
     /// ```
-    pub const fn new(value: u128) -> Self {
+    pub const fn new(value: u64) -> Self {
         Self(value)
     }
 
@@ -114,17 +114,17 @@ impl EntityNonce {
     ///
     /// # Returns
     ///
-    /// A 16-byte array containing the nonce in little-endian format
+    /// An 8-byte array containing the nonce in little-endian format
     ///
     /// # Examples
     ///
     /// ```
     /// # use vm_primitives::EntityNonce;
-    /// let nonce = EntityNonce::new(0x123456789ABCDEF0);
+    /// let nonce = EntityNonce::new(0x0706050403020100);
     /// let bytes = nonce.to_le_bytes();
     /// // bytes contains the nonce in little-endian format
     /// ```
-    pub const fn to_le_bytes(&self) -> [u8; 16] {
+    pub const fn to_le_bytes(&self) -> [u8; 8] {
         self.0.to_le_bytes()
     }
 }
@@ -135,20 +135,21 @@ mod tests {
 
     #[test]
     fn test_entity_nonce_increment() {
-        let start: u128 = u128::MAX - 1;
+        let start: u64 = u64::MAX - 1;
         let seq = EntityNonce::new(start);
-        let seq = seq
+        let seq_incremented = seq
             .increment_by_one()
             .expect("Increment should not error out it is still a valid value.");
-        assert_eq!(seq.0, u128::MAX);
-        seq.increment_by_one()
+        assert_eq!(seq_incremented.0, u64::MAX);
+        seq_incremented
+            .increment_by_one()
             .expect_err("Expected an overflow error.");
     }
 
     #[test]
     fn test_entity_nonce_to_le_bytes() {
-        let start: u128 = 0x0f0e0d0c0b0a09080706050403020100u128;
-        let mut bytes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf];
+        let start: u64 = 0x0706050403020100u64;
+        let mut bytes = [0, 1, 2, 3, 4, 5, 6, 7];
         assert_eq!(EntityNonce::new(start).to_le_bytes(), bytes);
         bytes.reverse();
         assert_ne!(EntityNonce::new(start).to_le_bytes(), bytes);

@@ -81,8 +81,8 @@ pub async fn handle_cancel_order(order_book: &mut OrderBook, order: &Order) -> R
         });
 
     // Check if order exists
-    if let Some(order_to_cancel) = order_to_cancel {
-        let order_id_to_cancel_full = order_to_cancel.order_id;
+    if let Some(found_order) = order_to_cancel {
+        let order_id_to_cancel_full = found_order.order_id;
 
         // Remove the order from the book first
         order_book.remove_by_id(order_id_to_cancel_full);
@@ -97,7 +97,7 @@ pub async fn handle_cancel_order(order_book: &mut OrderBook, order: &Order) -> R
         .await
         {
             // Compensation: restore the order to the book
-            order_book.restore_order(order_to_cancel);
+            order_book.restore_order(found_order);
             return Err(e);
         }
     } else {

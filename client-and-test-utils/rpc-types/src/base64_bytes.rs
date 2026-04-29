@@ -34,6 +34,10 @@ impl JsonSchema for Base64Bytes {
 
     fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
         SchemaObject {
+            metadata: Some(Box::new(schemars::schema::Metadata {
+                description: Some("Arbitrary binary data encoded as a base64 string.".to_string()),
+                ..Default::default()
+            })),
             instance_type: Some(InstanceType::String.into()),
             format: Some("byte".to_string()),
             ..Default::default()

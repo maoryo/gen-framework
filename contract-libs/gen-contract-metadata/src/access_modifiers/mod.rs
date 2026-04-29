@@ -12,6 +12,7 @@ pub const OWNER: &str = "owner";
 pub const PRIVATE: &str = "private";
 pub const RUNTIME_ONLY: &str = "runtime_only";
 
+/// Visibility level for a contract method: public, view, owner, private, or runtime_only.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(
     Debug,

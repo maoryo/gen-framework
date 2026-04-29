@@ -66,12 +66,9 @@ pub(crate) fn filter_attributes_with_config(
                         return false;
                     }
                 }
-
-                true
-            } else {
-                // Keep attributes without identifiable names
-                true
             }
+            // Keep attributes without identifiable names, or that passed all filters
+            true
         })
         .cloned()
         .collect()

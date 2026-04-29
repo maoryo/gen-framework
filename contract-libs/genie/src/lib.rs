@@ -10,8 +10,9 @@ extern crate alloc;
 /// Entities and functions the Genie standard library exposes
 pub mod prelude;
 pub use prelude::{
-    Async, Component, ComponentCallFuture, Debug, Event, EventTypeName, SpawnHandle,
-    SpawnHandleWithError, SpawnHandleWithSuccess, Storage, StorageGuard,
+    Async, CallOptions, Component, ComponentCallFuture, Debug, DelegatedAccessScopeTarget, Event,
+    EventTypeName, SpawnHandle, SpawnHandleWithError, SpawnHandleWithSuccess, Storage,
+    StorageGuard,
 };
 
 mod spawn;
@@ -32,15 +33,15 @@ pub use gen_types::ensure;
 
 // Native types for GVM standard library
 pub use gen_types::{
-    AmountInSubunits, CallbackResult, CallerIdentity, ContractRefError, CurrentOperationContext,
-    CustomPermissionId, EntityId, EntryPointName, GenComponentIdGetter, GenFuture, GenieError,
-    GvmContract, Permissions, Result, SelfRefError, StorageKey, TypedOnErrorCallback,
-    TypedOnResultCallback, TypedOnSuccessCallback,
+    AmountInSubunits, CallbackResult, CallerIdentity, ComponentOwner, ContractRefError,
+    CurrentOperationContext, CustomPermissionId, EntityId, EntryPointName, GenComponentIdGetter,
+    GenFuture, GenieError, GvmContract, Permissions, Result, SelfRefError, StorageKey,
+    TypedOnErrorCallback, TypedOnResultCallback, TypedOnSuccessCallback,
 };
 
 pub use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentHeader, GvmComponentId, GvmOrigin};
 
-pub use gen_errors::gvm_error::{GvmError, GvmErrorDetails};
+pub use gen_errors::gvm_error::{GvmError, GvmErrorDetails, GvmResult};
 pub use libg::execution_context::{
     ExecutionContext, StorageCallback, init_execution_ctx, with_execution_ctx, yield_execution_ctx,
 };

@@ -46,8 +46,8 @@ pub fn storage_key_to_hex(key: &str) -> String {
     hex::encode(hash)
 }
 
-/// Versioned ABI enum that can represent different ABI versions
-/// The version is determined from the binary header, not from the JSON itself
+/// Versioned ABI enum that can represent different ABI versions.
+/// The version is determined from the binary header, not from the JSON itself.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 pub enum Abi {

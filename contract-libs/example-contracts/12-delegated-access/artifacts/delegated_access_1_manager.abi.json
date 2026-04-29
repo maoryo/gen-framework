@@ -1,0 +1,94 @@
+{
+  "contract_name": "delegated_access",
+  "encoding": "Borsh",
+  "module_name": "manager",
+  "component_type_index": 1,
+  "methods": [
+    {
+      "name": "get_managed_withdrawals",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "managed_withdraw",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "managed_withdraw_explicit",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": true
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "Manager",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "managed_withdrawals",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

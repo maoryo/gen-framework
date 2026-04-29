@@ -1,0 +1,109 @@
+{
+  "contract_name": "multi_component",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_counter",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "increment",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "MultiComponentComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "reset",
+      "access_modifier": "private",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "MultiComponentComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Resetter",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "MultiComponentCounter",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

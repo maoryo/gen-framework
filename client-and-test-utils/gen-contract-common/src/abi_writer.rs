@@ -119,9 +119,14 @@ pub fn write_abi_json(
 
 /// Writes any `Serialize`-able value to a pretty-printed JSON file inside `output_dir`.
 ///
-/// Creates `output_dir` if it does not already exist. The write is atomic: content is
-/// first written to a temporary file, then renamed to the target path. This prevents
-/// concurrent readers from observing a truncated/empty file during `build-all`.
+/// Creates `output_dir` if it does not already exist. If the file already exists with
+/// identical content, the write is skipped to preserve the file's mtime. This prevents
+/// cargo from seeing a spurious mtime change and unnecessarily recompiling downstream
+/// crates that read the file via proc macros.
+///
+/// When a write is needed, it is atomic: content is first written to a temporary file,
+/// then renamed to the target path. This prevents concurrent readers from observing a
+/// truncated/empty file during `build-all`.
 ///
 /// # Arguments
 ///
@@ -148,6 +153,14 @@ pub fn write_json_file<T: Serialize + ?Sized>(
     json.push('\n');
 
     let file_path = output_dir.join(filename);
+
+    // Skip the write if the file already exists with identical content. This preserves
+    // the file's mtime so cargo's fingerprinting does not mark downstream crates as dirty.
+    if let Ok(existing) = fs::read_to_string(&file_path)
+        && existing == json
+    {
+        return Ok(());
+    }
 
     let mut tmp_file = NamedTempFile::new_in(output_dir).map_err(|e| AbiWriteError::FileWrite {
         path: output_dir.display().to_string(),
@@ -196,6 +209,66 @@ mod tests {
         fn drop(&mut self) {
             drop(fs::remove_dir_all(&self.0));
         }
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods)]
+    fn skips_write_when_content_unchanged() {
+        let output_dir = unique_test_dir("skip_unchanged");
+        let _guard = TestDirGuard(output_dir.clone());
+
+        let value = serde_json::json!({ "contract": "account", "version": 1 });
+
+        // First write creates the file.
+        write_json_file(&value, "test.abi.json", &output_dir).expect("first write should succeed");
+
+        let mtime_after_first = fs::metadata(output_dir.join("test.abi.json"))
+            .expect("file should exist")
+            .modified()
+            .expect("modified time should be available");
+
+        // Tiny sleep so a second write would have a different mtime.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+
+        // Second write with identical content should be skipped.
+        write_json_file(&value, "test.abi.json", &output_dir).expect("second write should succeed");
+
+        let mtime_after_second = fs::metadata(output_dir.join("test.abi.json"))
+            .expect("file should exist")
+            .modified()
+            .expect("modified time should be available");
+
+        assert_eq!(
+            mtime_after_first, mtime_after_second,
+            "mtime must not change when content is identical"
+        );
+    }
+
+    #[test]
+    fn writes_when_content_changed() {
+        let output_dir = unique_test_dir("write_changed");
+        let _guard = TestDirGuard(output_dir.clone());
+
+        let value_v1 = serde_json::json!({ "contract": "account", "version": 1 });
+        let value_v2 = serde_json::json!({ "contract": "account", "version": 2 });
+
+        write_json_file(&value_v1, "test.abi.json", &output_dir)
+            .expect("first write should succeed");
+
+        let content_v1 =
+            fs::read_to_string(output_dir.join("test.abi.json")).expect("file should exist");
+
+        write_json_file(&value_v2, "test.abi.json", &output_dir)
+            .expect("second write should succeed");
+
+        let content_v2 =
+            fs::read_to_string(output_dir.join("test.abi.json")).expect("file should exist");
+
+        assert_ne!(content_v1, content_v2, "file content should be updated");
+        assert!(
+            content_v2.contains("\"version\": 2"),
+            "file should contain new version"
+        );
     }
 
     #[test]

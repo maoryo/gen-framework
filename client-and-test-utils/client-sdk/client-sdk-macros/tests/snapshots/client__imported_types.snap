@@ -9,106 +9,144 @@ pub mod imported_types {
         concat!(env!("CARGO_MANIFEST_DIR"), "/",
         "tests/fixtures/imported_types.abi.json")
     );
-    /// Event types and enum for this component.
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `imported_types`::`imported_types` module.
-    pub struct ImportedTypes<T: ::client_sdk::Transport> {
-        contract: ::client_sdk::Contract<T>,
+    pub mod errors {
+        use super::*;
     }
-    impl<T: ::client_sdk::Transport> ImportedTypes<T> {
-        /// Create a new typed contract client.
-        pub fn new(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self {
-                contract: ::client_sdk::Contract::new(component_id, client),
-            }
+    #[derive(Clone, Debug)]
+    ///Typed payload client for the `imported_types`::`imported_types` module.
+    pub struct ImportedTypes {
+        component_id: ::client_sdk::types::GvmComponentId,
+    }
+    impl ImportedTypes {
+        pub fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
         }
-        /// Create a new typed contract client.
-        ///
-        /// This is an alias for `new` for API compatibility.
-        pub fn new_with_client(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self::new(component_id, client)
+        pub fn new(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self::at(component_id)
         }
-        /// Access the underlying generic contract handle.
-        pub fn contract(&self) -> &::client_sdk::Contract<T> {
-            &self.contract
-        }
-        /// Returns the component id this client targets.
         pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
-            self.contract.component_id()
+            &self.component_id
         }
-        /// Returns this client's `GvmContract` identifier.
-        ///
-        /// This delegates to `self.contract.gvm_contract()`.
         pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
-            self.contract.gvm_contract()
-        }
-        /// Returns a reference to the underlying transport.
-        pub fn transport(&self) -> &T {
-            self.contract.transport()
+            self.component_id.to_gvm_contract()
         }
         ///View function `get_component_id`.
-        pub async fn get_component_id(
+        pub fn get_component_id(
             &self,
-        ) -> ::client_sdk::errors::Result<::client_sdk::types::GvmComponentId> {
-            self.contract
-                .view::<(), ::client_sdk::types::GvmComponentId>("get_component_id", ())
-                .await
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<::client_sdk::types::GvmComponentId>,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_component_id",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `get_caller`.
-        pub async fn get_caller(
+        pub fn get_caller(
             &self,
-        ) -> ::client_sdk::errors::Result<::client_sdk::types::CallerIdentity> {
-            self.contract
-                .view::<(), ::client_sdk::types::CallerIdentity>("get_caller", ())
-                .await
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<::client_sdk::types::CallerIdentity>,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_caller",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///Call function `transfer_to`.
-        pub async fn transfer_to(
+        pub fn transfer_to(
             &self,
             recipient: ::client_sdk::types::EntityId,
             amount: ::client_sdk::types::AmountInSubunits,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            ::client_sdk::payload::TypedActivationPayload<()>,
         > {
-            self.contract.call("transfer_to", (recipient, amount)).await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
+                    (
+                        ::client_sdk::types::EntityId,
+                        ::client_sdk::types::AmountInSubunits,
+                    ),
+                >(&(recipient, amount))?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    "transfer_to",
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `get_components`.
-        pub async fn get_components(
+        pub fn get_components(
             &self,
-        ) -> ::client_sdk::errors::Result<Vec<::client_sdk::types::GvmComponentId>> {
-            self.contract
-                .view::<
-                    (),
-                    Vec<::client_sdk::types::GvmComponentId>,
-                >("get_components", ())
-                .await
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<
+                Vec<::client_sdk::types::GvmComponentId>,
+            >,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_components",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `find_component`.
-        pub async fn find_component(
+        pub fn find_component(
             &self,
+            sender_entity_id: ::client_sdk::types::EntityId,
             id: ::client_sdk::types::GvmComponentId,
         ) -> ::client_sdk::errors::Result<
-            Option<::client_sdk::types::GvmComponentHeader>,
+            ::client_sdk::payload::TypedViewPayload<
+                Option<::client_sdk::types::GvmComponentHeader>,
+            >,
         > {
-            self.contract
-                .view::<
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
                     (::client_sdk::types::GvmComponentId,),
-                    Option<::client_sdk::types::GvmComponentHeader>,
-                >("find_component", (id,))
-                .await
+                >(&(id,))?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "find_component",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
     }
-    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for ImportedTypes<T> {
-        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
-            Self { contract }
+    impl ::client_sdk::payload::FromComponentId for ImportedTypes {
+        fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
+        }
+        fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            &self.component_id
         }
     }
 }

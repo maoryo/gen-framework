@@ -125,7 +125,9 @@ mod tests {
             output_str.as_str(),
             contains_patterns(&[
                 "pub struct RootEntryLocalRouter",
+                "pub struct RootEntryLocalRouterConfigured",
                 "pub struct RootEntryRemoteRouter",
+                "pub struct RootEntryRemoteRouterConfigured",
             ])
         );
 
@@ -182,20 +184,25 @@ mod tests {
             output_str.as_str(),
             contains_patterns(&[
                 // Component-scoped client (returns the component's own router)
-                "pub fn client (dest : genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
-                "pub fn client (dest : genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
-                "pub fn client (dest : genie :: GvmComponentId) -> super :: manager :: ManagerEntryRouter",
+                "pub fn client (dest : :: genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
+                "pub fn client (dest : :: genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
+                "pub fn client (dest : :: genie :: GvmComponentId) -> super :: manager :: ManagerEntryRouter",
                 // Contract client (returns full contract client)
-                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: ComprehensiveTestClient",
+                "pub fn contract_client (dest : :: genie :: GvmComponentId) -> super :: ComprehensiveTestClient",
             ])
         );
 
         assert_that!(
             output_str.as_str(),
             contains_patterns(&[
-                "pub async fn set_default_route (route_to : genie :: GvmComponentId) -> genie :: Result < () >",
-                "pub fn with_default_route (mut self) -> Self",
+                "pub async fn set_default_route (route_to : :: genie :: GvmComponentId) -> :: genie :: Result < () >",
+                "pub async fn get_default_route (gvm_contract : :: genie :: GvmContract) -> :: genie :: Result < Option < :: genie :: GvmComponentIndex",
+                "pub async fn remove_default_route (gvm_contract : :: genie :: GvmContract) -> :: genie :: Result < () >",
             ])
+        );
+        assert_that!(
+            output_str.as_str(),
+            not(contains_substring("with_default_route"))
         );
 
         // Test root_client method is generated (since root has entry points)
@@ -294,7 +301,7 @@ mod tests {
         assert_that!(
             output_str.as_str(),
             contains_patterns(&[
-                "pub fn client (dest : genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
+                "pub fn client (dest : :: genie :: GvmComponentId) -> super :: root :: RootEntryRouter",
             ])
         );
 
@@ -311,7 +318,7 @@ mod tests {
         assert_that!(
             output_str.as_str(),
             contains_patterns(&[
-                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: EmptyComponentTestClient",
+                "pub fn contract_client (dest : :: genie :: GvmComponentId) -> super :: EmptyComponentTestClient",
             ])
         );
     }
@@ -373,7 +380,7 @@ mod tests {
         assert_that!(
             output_str.as_str(),
             contains_patterns(&[
-                "pub fn client (dest : genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
+                "pub fn client (dest : :: genie :: GvmComponentId) -> super :: worker :: WorkerEntryRouter",
             ])
         );
 
@@ -381,7 +388,7 @@ mod tests {
         assert_that!(
             output_str.as_str(),
             contains_patterns(&[
-                "pub fn contract_client (dest : genie :: GvmComponentId) -> super :: NoRootEntriesClient",
+                "pub fn contract_client (dest : :: genie :: GvmComponentId) -> super :: NoRootEntriesClient",
             ])
         );
     }

@@ -53,7 +53,7 @@
         {
           "name": "holder_system",
           "type": {
-            "named": "fungible_token::GenToken"
+            "named": "GvmContract"
           }
         }
       ],
@@ -103,7 +103,7 @@
         {
           "name": "funding_source",
           "type": {
-            "named": "fungible_token::Holder"
+            "named": "fungible_token::ft_impl::Holder"
           }
         }
       ],
@@ -179,27 +179,13 @@
       }
     },
     {
-      "name": "fungible_token::GenToken",
+      "name": "fungible_token::ft_impl::Holder",
       "docs": [],
       "def": {
         "contract_ref": {
-          "instance": {
+          "implementation": {
             "component_code_name": "fungible-token",
-            "contract_instance_name": "gen_token",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
-          }
-        }
-      }
-    },
-    {
-      "name": "fungible_token::Holder",
-      "docs": [],
-      "def": {
-        "contract_ref": {
-          "instance": {
-            "component_code_name": "fungible-token",
-            "contract_instance_name": "gen_token::holder",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "code_id": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 2
           }
         }

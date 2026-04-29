@@ -478,14 +478,18 @@ fn parse_enum_fields(
         }
 
         // Tuple variant: [field1, field2, ...]
-        (ResolvedEnumFields::Tuple(types), Some(payload)) => {
-            parse_enum_tuple_fields(types, payload, &variant_ctx, max_recursion_depth, depth)
-        }
+        (ResolvedEnumFields::Tuple(types), Some(inner_payload)) => parse_enum_tuple_fields(
+            types,
+            inner_payload,
+            &variant_ctx,
+            max_recursion_depth,
+            depth,
+        ),
 
         // Named variant: {"field1": value1, "field2": value2}
-        (ResolvedEnumFields::Named(named_fields), Some(payload)) => parse_enum_named_fields(
+        (ResolvedEnumFields::Named(named_fields), Some(inner_payload)) => parse_enum_named_fields(
             named_fields,
-            payload,
+            inner_payload,
             &variant_ctx,
             max_recursion_depth,
             depth,

@@ -323,9 +323,9 @@ impl RiscvCodeArtifact {
     where
         I: IntoIterator<Item = (String, EntryPointConfiguration)>,
     {
-        let entry_points: BTreeMap<String, EntryPointConfiguration> =
+        let resolved_entry_points: BTreeMap<String, EntryPointConfiguration> =
             entry_points.into_iter().collect();
-        Self::from_elf_and_metadata(name, Bytes::from(bytes), entry_points)
+        Self::from_elf_and_metadata(name, Bytes::from(bytes), resolved_entry_points)
     }
 
     /// Creates a new code artifact from bytes and extracts entry points from the ABI section.
@@ -389,15 +389,15 @@ impl RiscvCodeArtifact {
         }
 
         let frame = Bytes::from(frame_bytes);
-        let elf_bytes =
+        let elf_bytes_view =
             frame.slice(FRAME_HEADER_SIZE_IN_BYTES..payload_layout.elf_end_offset_in_bytes);
-        let name = Arc::new(name);
-        let entry_points = Arc::new(entry_points);
+        let name_arc = Arc::new(name);
+        let entry_points_arc = Arc::new(entry_points);
         Ok(Self {
             frame,
-            elf_bytes,
-            name,
-            entry_points,
+            elf_bytes: elf_bytes_view,
+            name: name_arc,
+            entry_points: entry_points_arc,
             digest,
         })
     }

@@ -39,6 +39,24 @@ pub struct OperationMetadata<Granter = DefaultGvmOrigin> {
     delegated_access: Option<DelegatedAccessModifierContainer<Granter>>,
 }
 
+trait MergeDelegatedAccess: Sized {
+    fn merge(self, other: Self) -> Self;
+}
+
+impl MergeDelegatedAccess for DelegatedAccessModifierContainer<NoGranter> {
+    fn merge(mut self, other: Self) -> Self {
+        self.add_all(&other);
+        self
+    }
+}
+
+impl MergeDelegatedAccess for DelegatedAccessModifierContainer<DefaultGvmOrigin> {
+    fn merge(mut self, other: Self) -> Self {
+        self.add_all(&other);
+        self
+    }
+}
+
 impl<Granter> Default for OperationMetadata<Granter> {
     fn default() -> Self {
         Self::new()
@@ -94,7 +112,40 @@ impl<Granter> OperationMetadata<Granter> {
 
     /// Returns true if this metadata has no content.
     pub fn is_empty(&self) -> bool {
-        self.delegated_access.is_none()
+        let OperationMetadata { delegated_access } = self;
+        delegated_access.is_none()
+    }
+}
+
+fn merge_operation_metadata<Granter>(
+    mut metadata: OperationMetadata<Granter>,
+    other: OperationMetadata<Granter>,
+) -> OperationMetadata<Granter>
+where
+    DelegatedAccessModifierContainer<Granter>: MergeDelegatedAccess,
+{
+    let OperationMetadata {
+        delegated_access: other_delegated_access,
+    } = other;
+
+    metadata.delegated_access = match (metadata.delegated_access.take(), other_delegated_access) {
+        (Some(existing), Some(additional)) => Some(existing.merge(additional)),
+        (Some(existing), None) => Some(existing),
+        (None, Some(additional)) => Some(additional),
+        (None, None) => None,
+    };
+
+    metadata
+}
+
+impl OperationMetadata<NoGranter> {
+    /// Merges another metadata value into this one.
+    ///
+    /// This is the central merge point for `OperationMetadata`. Keep this
+    /// implementation exhaustive so adding fields to `OperationMetadata`
+    /// forces an explicit merge decision for the new field.
+    pub fn merge(self, other: Self) -> Self {
+        merge_operation_metadata(self, other)
     }
 }
 
@@ -115,7 +166,10 @@ impl OperationMetadata<NoGranter> {
         self,
         granter: DefaultGvmOrigin,
     ) -> Result<OperationMetadata<DefaultGvmOrigin>, InvalidMetadataError> {
-        let delegated_access = match self.delegated_access {
+        let OperationMetadata {
+            delegated_access: partial_delegated_access,
+        } = self;
+        let full_delegated_access = match partial_delegated_access {
             Some(container) => Some(
                 container
                     .into_full_container(granter)
@@ -124,15 +178,22 @@ impl OperationMetadata<NoGranter> {
             None => None,
         };
 
-        let mut metadata = OperationMetadata::<DefaultGvmOrigin>::new();
-        if let Some(da) = delegated_access {
-            metadata.set_delegated_access(da);
-        }
-        Ok(metadata)
+        Ok(OperationMetadata::<DefaultGvmOrigin> {
+            delegated_access: full_delegated_access,
+        })
     }
 }
 
 impl OperationMetadata<DefaultGvmOrigin> {
+    /// Merges another metadata value into this one.
+    ///
+    /// This is the central merge point for `OperationMetadata`. Keep this
+    /// implementation exhaustive so adding fields to `OperationMetadata`
+    /// forces an explicit merge decision for the new field.
+    pub fn merge(self, other: Self) -> Self {
+        merge_operation_metadata(self, other)
+    }
+
     /// Creates new metadata for outgoing calls by cloning and optionally adding grants.
     ///
     /// This is used when propagating metadata through the call chain.
@@ -192,8 +253,7 @@ impl OperationMetadataFullOptionExt for Option<OperationMetadata<DefaultGvmOrigi
         &self,
         component_id: &GvmComponentId,
     ) -> Option<DelegatedAccessModifierContainer> {
-        self.as_ref()
-            .and_then(|metadata| metadata.delegated_access_for_component(component_id))
+        self.as_ref()?.delegated_access_for_component(component_id)
     }
 }
 
@@ -202,14 +262,14 @@ impl OperationMetadataFullOptionExt for Option<&OperationMetadata<DefaultGvmOrig
         &self,
         component_id: &GvmComponentId,
     ) -> Option<DelegatedAccessModifierContainer> {
-        self.as_ref()
-            .and_then(|metadata| metadata.delegated_access_for_component(component_id))
+        self.as_ref()?.delegated_access_for_component(component_id)
     }
 }
 
 impl<Granter: HashDigest> HashDigest for OperationMetadata<Granter> {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
-        self.delegated_access.hash_digest(state);
+        let OperationMetadata { delegated_access } = self;
+        delegated_access.hash_digest(state);
     }
 }
 
@@ -390,5 +450,78 @@ mod tests {
         let outgoing = metadata.new_outgoing(Some(&container2));
 
         assert_eq!(outgoing.delegated_access().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_merge_merges_delegated_access() {
+        let grantee = make_origin(9);
+        let component_a = make_component_id(10, 10);
+        let component_b = make_component_id(11, 11);
+        let owner = AbacAttributes::from_single(AbacAttribute::Owner);
+
+        let metadata_a = OperationMetadata::<NoGranter>::default().with_delegated_access(
+            DelegatedAccessModifierContainer::from_single(
+                DelegatedAccessModifier::<NoGranter>::new(
+                    grantee,
+                    GrantScope::Specific(component_a),
+                    owner,
+                ),
+            ),
+        );
+        let metadata_b = OperationMetadata::<NoGranter>::default().with_delegated_access(
+            DelegatedAccessModifierContainer::from_single(
+                DelegatedAccessModifier::<NoGranter>::new(
+                    grantee,
+                    GrantScope::Specific(component_b),
+                    owner,
+                ),
+            ),
+        );
+
+        let merged = metadata_a.merge(metadata_b);
+
+        assert_eq!(
+            merged
+                .delegated_access()
+                .expect("merged metadata should contain delegated access")
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn test_merge_deduplicates_identical_delegated_access() {
+        let grantee = make_origin(9);
+        let component = make_component_id(10, 10);
+        let owner = AbacAttributes::from_single(AbacAttribute::Owner);
+
+        let metadata_a = OperationMetadata::<NoGranter>::default().with_delegated_access(
+            DelegatedAccessModifierContainer::from_single(
+                DelegatedAccessModifier::<NoGranter>::new(
+                    grantee,
+                    GrantScope::Specific(component),
+                    owner,
+                ),
+            ),
+        );
+        let metadata_b = OperationMetadata::<NoGranter>::default().with_delegated_access(
+            DelegatedAccessModifierContainer::from_single(
+                DelegatedAccessModifier::<NoGranter>::new(
+                    grantee,
+                    GrantScope::Specific(component),
+                    owner,
+                ),
+            ),
+        );
+
+        let merged = metadata_a.merge(metadata_b);
+
+        assert_eq!(
+            merged
+                .delegated_access()
+                .expect("merged metadata should contain delegated access")
+                .len(),
+            1
+        );
     }
 }

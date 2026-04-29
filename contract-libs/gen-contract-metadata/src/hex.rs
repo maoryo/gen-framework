@@ -41,11 +41,11 @@ pub fn strip_hex_prefix(s: &str) -> &str {
 /// assert_eq!(bytes[31], 0x01);
 /// ```
 pub fn parse_hex_to_bytes_32(hex_str: &str) -> [u8; 32] {
-    let hex_str = strip_hex_prefix(hex_str);
+    let stripped = strip_hex_prefix(hex_str);
     let mut result = [0u8; 32];
 
     // Decode hex string to bytes
-    let decoded = match hex::decode(hex_str) {
+    let decoded = match hex::decode(stripped) {
         Ok(bytes) => bytes,
         Err(_) => return result, // Return zeros on decode error
     };

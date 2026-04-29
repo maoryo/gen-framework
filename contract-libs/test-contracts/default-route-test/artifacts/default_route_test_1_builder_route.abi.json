@@ -33,16 +33,32 @@
       "is_async": false
     },
     {
-      "name": "install",
-      "access_modifier": "runtime_only",
-      "params": [
+      "name": "get_my_holder_default_route",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
         {
-          "name": "holder_contract",
+          "name": "return",
           "type": {
-            "named": "GvmContract"
+            "option": {
+              "named": "GvmComponentIndex"
+            }
           }
         }
       ],
+      "is_async": true
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "remove_my_holder_default_route",
+      "access_modifier": "owner",
+      "params": [],
       "returns": [],
       "is_async": true
     }
@@ -247,51 +263,17 @@
       }
     },
     {
-      "name": "GvmContract",
+      "name": "GvmComponentIndex",
       "docs": [],
       "def": {
         "imported": {
-          "path": "genie::GvmContract",
+          "path": "genie::GvmComponentIndex",
           "layout": {
-            "struct": {
-              "fields": [
-                {
-                  "name": "deployer",
-                  "type": {
-                    "tuple": [
-                      {
-                        "tuple": [
-                          {
-                            "tuple": [
-                              {
-                                "array": {
-                                  "inner": {
-                                    "primitive": "u8"
-                                  },
-                                  "length": 32
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    ]
-                  },
-                  "docs": []
-                },
-                {
-                  "name": "component_index",
-                  "type": {
-                    "tuple": [
-                      {
-                        "primitive": "u32"
-                      }
-                    ]
-                  },
-                  "docs": []
-                }
-              ]
-            }
+            "tuple": [
+              {
+                "primitive": "u32"
+              }
+            ]
           }
         }
       }
@@ -304,7 +286,7 @@
           "instance": {
             "component_code_name": "fungible-token",
             "contract_instance_name": "gen_token::holder",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 2
           }
         }

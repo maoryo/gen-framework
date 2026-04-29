@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "collections-and-storage-example",
+  "contract_name": "collections_and_storage",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "collections_and_storage_0_root.o",
+      "abi_path": "collections_and_storage_0_root.abi.json"
+    }
+  ]
+}

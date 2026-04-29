@@ -907,9 +907,10 @@ fn value_type_to_tokens_impl(
 ) -> Result<TokenStream2> {
     match ty {
         AbiMethodValueType::Primitive(p) => Ok(primitive_to_tokens(p)),
-        AbiMethodValueType::Named(name) => {
-            named_to_tokens_with_qualification(name.as_ref(), named_qualification)
-        }
+        AbiMethodValueType::Named(name) => Ok(named_to_tokens_with_qualification(
+            name.as_ref(),
+            named_qualification,
+        )),
         AbiMethodValueType::Array { inner, length } => {
             let inner_tokens = value_type_to_tokens_impl(inner, span, named_qualification)?;
             Ok(array_tokens(inner_tokens, *length))
@@ -968,6 +969,25 @@ pub fn generate_type_definitions(
         .collect::<Result<Vec<_>>>()?;
 
     Ok((definitions, registry))
+}
+
+/// Generates Rust error type definitions from ABI error definitions.
+///
+/// In addition to the type definition itself, each generated error type gets a
+/// `TryFrom<::client_sdk::types::GvmError>` implementation so callers can use
+/// `error.try_as::<GeneratedError>()` without depending on the original
+/// contract crate.
+pub fn generate_error_definitions(
+    errors: &[AbiTypeDefinition],
+    span: proc_macro2::Span,
+    registry: &ContractRefRegistry,
+) -> Result<Vec<TokenStream2>> {
+    validate_unique_type_names(errors, span)?;
+
+    errors
+        .iter()
+        .map(|def| generate_error_definition(def, span, registry))
+        .collect()
 }
 
 /// Generates a storage struct for deserializing component state from storage reads.
@@ -1055,7 +1075,7 @@ fn generate_type_definition(
             validate_type_name(name_str, span)?;
             let (module_segments, type_name) = split_type_name_path(name_str);
             let name = format_ident!("{}", type_name);
-            let tokens = generate_enum(&name, &doc_comments, enum_def, span)?;
+            let tokens = generate_enum(&name, &doc_comments, enum_def, span, registry)?;
             Ok(wrap_in_nested_modules(&module_segments, tokens))
         }
         AbiValueType::Tuple(elements) => {
@@ -1108,6 +1128,74 @@ fn generate_type_definition(
             ),
         )),
     }
+}
+
+fn generate_error_definition(
+    def: &AbiTypeDefinition,
+    span: proc_macro2::Span,
+    registry: &ContractRefRegistry,
+) -> Result<TokenStream2> {
+    let name_str = def.name.as_ref();
+    validate_type_name(name_str, span)?;
+    let (module_segments, type_name) = split_type_name_path(name_str);
+    let type_ident = format_ident!("{type_name}");
+
+    let type_tokens = match &def.def {
+        AbiValueType::Struct(struct_def) => generate_struct(
+            &type_ident,
+            &generate_doc_comments(&def.docs),
+            struct_def,
+            span,
+            registry,
+        )?,
+        AbiValueType::Enum(enum_def) => generate_enum(
+            &type_ident,
+            &generate_doc_comments(&def.docs),
+            enum_def,
+            span,
+            registry,
+        )?,
+        AbiValueType::Tuple(elements) => generate_tuple_struct(
+            &type_ident,
+            &generate_doc_comments(&def.docs),
+            elements,
+            span,
+            registry,
+        )?,
+        _ => {
+            return Err(syn::Error::new(
+                span,
+                format!("Error definition `{name_str}` must be a struct, tuple struct, or enum."),
+            ));
+        }
+    };
+
+    let conversion_impl = quote! {
+        impl ::core::convert::TryFrom<::client_sdk::types::GvmError> for #type_ident {
+            type Error = &'static str;
+
+            fn try_from(
+                gvm_error: ::client_sdk::types::GvmError,
+            ) -> ::core::result::Result<Self, Self::Error> {
+                match gvm_error {
+                    ::client_sdk::types::GvmError::ExecutionError(details) => {
+                        let serialized_data =
+                            details.serialized_data.ok_or("No serialized_data available")?;
+                        ::borsh::from_slice(&serialized_data).map_err(|_| "Failed to deserialize")
+                    }
+                    _ => Err("Cannot convert non-ExecutionError GvmError to this error type"),
+                }
+            }
+        }
+    };
+
+    Ok(wrap_in_nested_modules(
+        &module_segments,
+        quote! {
+            #type_tokens
+            #conversion_impl
+        },
+    ))
 }
 
 fn split_type_name_path(name: &str) -> (Vec<String>, String) {
@@ -1176,18 +1264,18 @@ fn named_to_tokens(name: &str) -> TokenStream2 {
 fn named_to_tokens_with_qualification(
     name: &str,
     qualification: NamedTypeQualification<'_>,
-) -> Result<TokenStream2> {
+) -> TokenStream2 {
     match qualification {
-        NamedTypeQualification::Unqualified => Ok(named_to_tokens(name)),
+        NamedTypeQualification::Unqualified => named_to_tokens(name),
         NamedTypeQualification::LocalPrefix {
             local_type_names,
             module_prefix,
         } => {
             let type_tokens = named_to_tokens(name);
             if local_type_names.contains(name) {
-                Ok(quote!(#module_prefix::#type_tokens))
+                quote!(#module_prefix::#type_tokens)
             } else {
-                Ok(type_tokens)
+                type_tokens
             }
         }
     }
@@ -1395,14 +1483,12 @@ fn generate_enum(
     doc_comments: &TokenStream2,
     enum_def: &AbiEnumDef,
     span: proc_macro2::Span,
+    registry: &ContractRefRegistry,
 ) -> Result<TokenStream2> {
-    // Use an empty registry for enum variants - contract refs in enums are rare
-    // and will be treated as GvmComponentId
-    let empty_registry = ContractRefRegistry::default();
     let variants = enum_def
         .variants
         .iter()
-        .map(|variant| generate_enum_variant(variant, span, &empty_registry))
+        .map(|variant| generate_enum_variant(variant, span, registry))
         .collect::<Result<Vec<_>>>()?;
 
     Ok(quote! {

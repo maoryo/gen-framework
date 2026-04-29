@@ -6,7 +6,8 @@
 //! - RemoteRouter - async calls to components on any entity
 //! - CallbacksRouter - typed callbacks for private methods
 
-use proc_macro2::TokenStream as TokenStream2;
+use bon::Builder;
+use proc_macro2::{Ident, TokenStream as TokenStream2};
 use quote::{format_ident, quote};
 use syn::{FnArg, PatType, ReturnType, Type};
 
@@ -55,6 +56,7 @@ pub(crate) fn generate_router_method(
     func: &FunctionInfo,
     module_name: &str,
     method_type: RouterMethodType,
+    options_expr: Option<TokenStream2>,
 ) -> TokenStream2 {
     let method_name = &func.name;
     let method_ident = format_ident!("{}", method_name);
@@ -73,13 +75,13 @@ pub(crate) fn generate_router_method(
     };
 
     // Create error context for deserialization with method name
-    let error_msg =
+    let error_msg_str =
         format!("failed to deserialize response from {module_name}::{method_name}: {{:?}}");
-    let error_msg = syn::LitStr::new(&error_msg, method_name.span());
+    let error_msg = syn::LitStr::new(&error_msg_str, method_name.span());
 
-    match method_type {
-        RouterMethodType::LocalPublic | RouterMethodType::LocalCrate => {
-            let visibility = match method_type {
+    match (method_type, options_expr) {
+        (mt @ (RouterMethodType::LocalPublic | RouterMethodType::LocalCrate), None) => {
+            let visibility = match mt {
                 RouterMethodType::LocalPublic => quote! { pub },
                 RouterMethodType::LocalCrate => quote! { pub(crate) },
                 _ => unreachable!(),
@@ -131,8 +133,44 @@ pub(crate) fn generate_router_method(
                 }
             }
         }
-        RouterMethodType::RemotePublic | RouterMethodType::RemoteCrate => {
-            let visibility = match method_type {
+        (mt @ (RouterMethodType::LocalPublic | RouterMethodType::LocalCrate), Some(opts_expr)) => {
+            let visibility = match mt {
+                RouterMethodType::LocalPublic => quote! { pub },
+                RouterMethodType::LocalCrate => quote! { pub(crate) },
+                _ => unreachable!(),
+            };
+
+            let inner_type = match output {
+                ReturnType::Default => quote! { () },
+                ReturnType::Type(_, ty) => extract_result_ok_type(ty),
+            };
+
+            quote! {
+                #visibility fn #method_ident(&self, #(#non_self_inputs),*) -> genie::CallbackResult<#inner_type> {
+                    let call_input = #serialized_input;
+                    let component_call = genie::SameEntityComponentCall::new(
+                        *self.component_id.header(),
+                        #entry_point,
+                        call_input,
+                    )
+                    .with_options(#opts_expr.clone());
+                    let next_step = genie::NextExecutionStep::SyncCall {
+                        component_call,
+                    };
+                    let result = genie::ExecutionContext::yield_execution(next_step)
+                        .map_err(|e| {
+                            let msg = alloc::format!("Ecall failed: {:?}", e);
+                            genie::GvmError::EcallError(genie::GvmErrorDetails::with_code(e as u16, "EcallError", msg))
+                        })?;
+                    borsh::from_slice(&result?)
+                        .map_err(|e| genie::GvmError::DeserializationError(
+                            genie::GvmErrorDetails::new("DeserializationError", alloc::format!(#error_msg, e))
+                        ))
+                }
+            }
+        }
+        (mt @ (RouterMethodType::RemotePublic | RouterMethodType::RemoteCrate), None) => {
+            let visibility = match mt {
                 RouterMethodType::RemotePublic => quote! { pub },
                 RouterMethodType::RemoteCrate => quote! { pub(crate) },
                 _ => unreachable!(),
@@ -155,12 +193,38 @@ pub(crate) fn generate_router_method(
                 }
             }
         }
+        (
+            mt @ (RouterMethodType::RemotePublic | RouterMethodType::RemoteCrate),
+            Some(opts_expr),
+        ) => {
+            let visibility = match mt {
+                RouterMethodType::RemotePublic => quote! { pub },
+                RouterMethodType::RemoteCrate => quote! { pub(crate) },
+                _ => unreachable!(),
+            };
+
+            let inner_type = match output {
+                ReturnType::Default => quote! { () },
+                ReturnType::Type(_, ty) => extract_result_ok_type(ty),
+            };
+
+            let args_tuple = generate_args_tuple_type(&func.inputs);
+
+            quote! {
+                #visibility fn #method_ident(&self, #(#non_self_inputs),*) -> genie::ComponentCallFuture<#inner_type, #args_tuple> {
+                    let call_input = #serialized_input;
+                    let target = self.component_id;
+                    genie::ComponentCallFuture::<#inner_type, #args_tuple>::new(target, #entry_point, call_input)
+                        .with_options(#opts_expr.clone())
+                }
+            }
+        }
     }
 }
 
 /// Generate router method for local router (sync methods only).
 pub(crate) fn generate_local_router_method(func: &FunctionInfo, module_name: &str) -> TokenStream2 {
-    generate_router_method(func, module_name, RouterMethodType::LocalPublic)
+    generate_router_method(func, module_name, RouterMethodType::LocalPublic, None)
 }
 
 /// Generate router method for remote router (async versions).
@@ -168,7 +232,7 @@ pub(crate) fn generate_remote_router_method(
     func: &FunctionInfo,
     module_name: &str,
 ) -> TokenStream2 {
-    generate_router_method(func, module_name, RouterMethodType::RemotePublic)
+    generate_router_method(func, module_name, RouterMethodType::RemotePublic, None)
 }
 
 /// Generate private router method for local router with pub(crate) visibility.
@@ -176,7 +240,7 @@ pub(crate) fn generate_private_local_router_method(
     func: &FunctionInfo,
     module_name: &str,
 ) -> TokenStream2 {
-    generate_router_method(func, module_name, RouterMethodType::LocalCrate)
+    generate_router_method(func, module_name, RouterMethodType::LocalCrate, None)
 }
 
 /// Generate private router method for remote router with pub(crate) visibility.
@@ -184,7 +248,124 @@ pub(crate) fn generate_private_remote_router_method(
     func: &FunctionInfo,
     module_name: &str,
 ) -> TokenStream2 {
-    generate_router_method(func, module_name, RouterMethodType::RemoteCrate)
+    generate_router_method(func, module_name, RouterMethodType::RemoteCrate, None)
+}
+
+/// Generate router method for configured local router (sync methods only).
+pub(crate) fn generate_configured_local_router_method(
+    func: &FunctionInfo,
+    module_name: &str,
+) -> TokenStream2 {
+    generate_router_method(
+        func,
+        module_name,
+        RouterMethodType::LocalPublic,
+        Some(quote!(self.options)),
+    )
+}
+
+/// Generate router method for configured remote router (async methods only).
+pub(crate) fn generate_configured_remote_router_method(
+    func: &FunctionInfo,
+    module_name: &str,
+) -> TokenStream2 {
+    generate_router_method(
+        func,
+        module_name,
+        RouterMethodType::RemotePublic,
+        Some(quote!(self.options)),
+    )
+}
+
+/// Generate router method for configured private local router.
+pub(crate) fn generate_configured_private_local_router_method(
+    func: &FunctionInfo,
+    module_name: &str,
+) -> TokenStream2 {
+    generate_router_method(
+        func,
+        module_name,
+        RouterMethodType::LocalCrate,
+        Some(quote!(self.options)),
+    )
+}
+
+/// Generate router method for configured private remote router.
+pub(crate) fn generate_configured_private_remote_router_method(
+    func: &FunctionInfo,
+    module_name: &str,
+) -> TokenStream2 {
+    generate_router_method(
+        func,
+        module_name,
+        RouterMethodType::RemoteCrate,
+        Some(quote!(self.options)),
+    )
+}
+
+pub(crate) fn generate_router_builder_methods(
+    configured_router_name: &Ident,
+    genie_prefix: TokenStream2,
+) -> TokenStream2 {
+    quote! {
+        pub fn with_options(self, options: #genie_prefix::CallOptions) -> #configured_router_name {
+            #configured_router_name::new(self.component_id, options)
+        }
+
+        pub fn with_delegated_access(
+            self,
+            delegated_access: #genie_prefix::UserDelegatedAccessModifierContainer,
+        ) -> #configured_router_name {
+            self.with_options(#genie_prefix::CallOptions::new().with_delegated_access(delegated_access))
+        }
+
+        pub fn with_delegated_owner<S>(
+            self,
+            scope: S,
+        ) -> #configured_router_name
+        where
+            S: #genie_prefix::DelegatedAccessScopeTarget,
+        {
+            let component_id = self.component_id;
+            self.with_options(
+                #genie_prefix::CallOptions::new().with_delegated_owner(
+                    #genie_prefix::DefaultGvmOrigin::Component(component_id),
+                    scope,
+                ),
+            )
+        }
+    }
+}
+
+pub(crate) fn generate_configured_router_builder_methods(
+    genie_prefix: TokenStream2,
+) -> TokenStream2 {
+    quote! {
+        pub fn with_options(mut self, options: #genie_prefix::CallOptions) -> Self {
+            self.options = self.options.merge(options);
+            self
+        }
+
+        pub fn with_delegated_access(
+            self,
+            delegated_access: #genie_prefix::UserDelegatedAccessModifierContainer,
+        ) -> Self {
+            self.with_options(#genie_prefix::CallOptions::new().with_delegated_access(delegated_access))
+        }
+
+        pub fn with_delegated_owner<S>(self, scope: S) -> Self
+        where
+            S: #genie_prefix::DelegatedAccessScopeTarget,
+        {
+            let component_id = self.component_id;
+            self.with_options(
+                #genie_prefix::CallOptions::new().with_delegated_owner(
+                    #genie_prefix::DefaultGvmOrigin::Component(component_id),
+                    scope,
+                ),
+            )
+        }
+    }
 }
 
 // =============================================================================
@@ -339,20 +520,38 @@ pub(crate) fn generate_callback_field_init(
 // Router Structure Generation
 // =============================================================================
 
+#[derive(Builder)]
+pub(crate) struct RouterMethodSets {
+    local_methods: Vec<TokenStream2>,
+    remote_methods: Vec<TokenStream2>,
+    configured_local_methods: Vec<TokenStream2>,
+    configured_remote_methods: Vec<TokenStream2>,
+    callbacks_fields: Vec<TokenStream2>,
+    callbacks_field_inits: Vec<TokenStream2>,
+}
+
 /// Generate the router structure (main, local, remote, callbacks).
 pub(crate) fn generate_router_structure(
     component_name: &str,
     router_type: &str, // "Entry" or "Root"
-    local_methods: Vec<TokenStream2>,
-    remote_methods: Vec<TokenStream2>,
-    callbacks_fields: Vec<TokenStream2>,
-    callbacks_field_inits: Vec<TokenStream2>,
+    method_sets: RouterMethodSets,
 ) -> TokenStream2 {
+    let RouterMethodSets {
+        local_methods,
+        remote_methods,
+        configured_local_methods,
+        configured_remote_methods,
+        callbacks_fields,
+        callbacks_field_inits,
+    } = method_sets;
+
     let router_name = pascal_ident_with_suffix(component_name, &format!("{router_type}Router"));
     let local_router_name =
         pascal_ident_with_suffix(component_name, &format!("{router_type}LocalRouter"));
+    let configured_local_router_name = format_ident!("{local_router_name}Configured");
     let remote_router_name =
         pascal_ident_with_suffix(component_name, &format!("{router_type}RemoteRouter"));
+    let configured_remote_router_name = format_ident!("{remote_router_name}Configured");
     let callbacks_router_name =
         pascal_ident_with_suffix(component_name, &format!("{router_type}CallbacksRouter"));
 
@@ -406,6 +605,15 @@ pub(crate) fn generate_router_structure(
         }
     };
 
+    let local_builder_methods =
+        generate_router_builder_methods(&configured_local_router_name, quote!(::genie));
+    let configured_local_builder_methods =
+        generate_configured_router_builder_methods(quote!(::genie));
+    let remote_builder_methods =
+        generate_router_builder_methods(&configured_remote_router_name, quote!(::genie));
+    let configured_remote_builder_methods =
+        generate_configured_router_builder_methods(quote!(::genie));
+
     quote! {
         /// Auto-generated local router for this component
         #[derive(Clone, Copy, Debug, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -418,7 +626,27 @@ pub(crate) fn generate_router_structure(
                 Self { component_id }
             }
 
+            #local_builder_methods
             #(#local_methods)*
+        }
+
+        /// Auto-generated configured local router for this component.
+        #[derive(Clone, Debug)]
+        pub struct #configured_local_router_name {
+            component_id: genie::GvmComponentId,
+            options: genie::CallOptions,
+        }
+
+        impl #configured_local_router_name {
+            fn new(component_id: genie::GvmComponentId, options: genie::CallOptions) -> Self {
+                Self {
+                    component_id,
+                    options,
+                }
+            }
+
+            #configured_local_builder_methods
+            #(#configured_local_methods)*
         }
 
         /// Auto-generated remote router for this component
@@ -432,7 +660,27 @@ pub(crate) fn generate_router_structure(
                 Self { component_id }
             }
 
+            #remote_builder_methods
             #(#remote_methods)*
+        }
+
+        /// Auto-generated configured remote router for this component.
+        #[derive(Clone, Debug)]
+        pub struct #configured_remote_router_name {
+            component_id: genie::GvmComponentId,
+            options: genie::CallOptions,
+        }
+
+        impl #configured_remote_router_name {
+            fn new(component_id: genie::GvmComponentId, options: genie::CallOptions) -> Self {
+                Self {
+                    component_id,
+                    options,
+                }
+            }
+
+            #configured_remote_builder_methods
+            #(#configured_remote_methods)*
         }
 
         #callbacks_router_struct

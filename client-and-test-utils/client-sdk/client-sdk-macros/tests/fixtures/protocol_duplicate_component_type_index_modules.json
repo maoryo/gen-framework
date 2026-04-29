@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "counter",
+  "contract_name": "counter",
+  "modules": [
+    {
+      "name": "system",
+      "component_type_index": 0,
+      "object_path": null,
+      "abi_path": "counter.abi.json"
+    },
+    {
+      "name": "system_duplicate",
+      "component_type_index": 0,
+      "object_path": null,
+      "abi_path": "counter.abi.json"
+    }
+  ]
+}

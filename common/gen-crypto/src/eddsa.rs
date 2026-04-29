@@ -1,5 +1,6 @@
 mod derivation;
 
+use crate::keygen_seed::KeyGenSeed;
 use borsh::{BorshDeserialize, BorshSerialize};
 use fastcrypto::ed25519::{Ed25519KeyPair, Ed25519PrivateKey, Ed25519PublicKey, Ed25519Signature};
 use fastcrypto::error::FastCryptoError;
@@ -233,7 +234,7 @@ impl EddsaPrivateKey {
     /// Gen BIP-44-style path.
     ///
     /// This is the simplest entry point when you want the standard Gen
-    /// derivation path `m/44'/9000'/0'/0'/0'`.
+    /// derivation path [`DEFAULT_BIP44_DERIVATION_PATH`].
     ///
     /// The mnemonic sentence is BIP-39. The default path is BIP-44-style.
     ///
@@ -252,13 +253,31 @@ impl EddsaPrivateKey {
     /// Constructs an `EddsaPrivateKey` from a BIP-39 mnemonic and a validated
     /// [`Bip44Path`].
     ///
-    /// The path must be assembled from the typed BIP-44 segment newtypes or use
+    /// The path must be assembled from the typed BIP-44 segment new-types or use
     /// [`DEFAULT_BIP44_DERIVATION_PATH`].
     pub fn from_mnemonic_with_path(
         phrase: &str,
         path: &Bip44Path,
     ) -> Result<Self, EddsaDerivationError> {
         Self::from_mnemonic_with_passphrase_and_path(phrase, "", path)
+    }
+
+    /// Constructs an `EddsaPrivateKey` from raw SLIP-0010 seed bytes and a validated
+    /// [`Bip44Path`].
+    ///
+    /// The seed bytes are passed directly into the SLIP-0010 Ed25519
+    /// derivation flow. Callers are responsible for generating these bytes
+    /// with a cryptographically secure random source.
+    pub fn from_keygen_seed_with_path(
+        seed_bytes: &KeyGenSeed,
+        path: &Bip44Path,
+    ) -> Result<Self, EddsaDerivationError> {
+        let path_segments = path.segments();
+        let key_bytes = Zeroizing::new(slip10_ed25519::derive_ed25519_private_key(
+            seed_bytes.as_bytes().as_slice(),
+            &path_segments,
+        ));
+        Self::from_bytes(&key_bytes).map_err(EddsaDerivationError::InvalidDerivedKey)
     }
 
     /// Constructs an `EddsaPrivateKey` from a BIP-39 mnemonic, BIP-39
@@ -536,10 +555,26 @@ impl Display for EddsaPublicKey {
     }
 }
 
+impl BorshSerialize for EddsaPublicKey {
+    fn serialize<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<()> {
+        let bytes = self.to_bytes();
+        BorshSerialize::serialize(&bytes, writer)
+    }
+}
+
+impl BorshDeserialize for EddsaPublicKey {
+    fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
+        let bytes: [u8; EddsaPublicKey::KEY_LENGTH_IN_BYTES] =
+            BorshDeserialize::deserialize_reader(reader)?;
+        EddsaPublicKey::from_bytes(&bytes)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-
     use super::*;
+    use crate::keygen_seed::KEYGEN_SEED_LENGTH_IN_BYTES;
     use ed25519_dalek::{Signature, SigningKey, ed25519::signature::SignerMut};
     use googletest::prelude::*;
     use rand::{RngCore, SeedableRng, rngs::StdRng};
@@ -761,6 +796,29 @@ mod tests {
     }
 
     #[test]
+    fn same_slip10_seed_same_path_is_deterministic() {
+        let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
+        let path = bip44_path(0, 0, 0);
+        let key1 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &path)
+            .expect("first derivation");
+        let key2 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &path)
+            .expect("second derivation");
+
+        assert_eq!(key1.to_bytes(), key2.to_bytes());
+    }
+
+    #[test]
+    fn slip10_seed_path_changes_derived_key_material() {
+        let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
+        let key0 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &bip44_path(0, 0, 0))
+            .expect("path 0");
+        let key1 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &bip44_path(0, 0, 1))
+            .expect("path 1");
+
+        assert_ne!(key0.to_bytes(), key1.to_bytes());
+    }
+
+    #[test]
     fn passphrase_changes_derived_key_material() {
         let without_passphrase = EddsaPrivateKey::from_mnemonic_with_passphrase_and_path(
             TEST_MNEMONIC,
@@ -827,7 +885,7 @@ mod tests {
         assert_eq!(hex::encode(seed), expected_seed, "BIP-39 seed mismatch");
 
         let expected_private_key =
-            "f900f1a1352ce441531887b8b9b2c91d3f6a4b40c154ad68483e8e634d801432";
+            "6a90cfe7cbca0d933cd40822d3377ed9977183cd2659cfe3cd13c8497028d308";
         let api_key =
             EddsaPrivateKey::from_mnemonic_with_path(TEST_MNEMONIC, &DEFAULT_BIP44_DERIVATION_PATH)
                 .expect("derivation failed");
@@ -1212,5 +1270,17 @@ mod tests {
         let result = EddsaPublicKey::from_hex_string(short_hex).map(|_| ());
 
         assert_that!(result, err(pat!(EddsaError::InvalidKeyBytes(_))));
+    }
+
+    #[test]
+    fn borsh_roundtrip_eddsa_public_key() {
+        let keypair = EddsaKeyPair::generate();
+        let original = keypair.public().clone();
+
+        let bytes = borsh::to_vec(&original).expect("serialize");
+        assert_eq!(bytes.len(), EddsaPublicKey::KEY_LENGTH_IN_BYTES);
+
+        let decoded: EddsaPublicKey = borsh::from_slice(&bytes).expect("deserialize");
+        assert_eq!(decoded, original);
     }
 }

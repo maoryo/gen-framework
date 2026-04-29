@@ -20,6 +20,8 @@ const _: usize = size_of::<alloc::collections::BTreeSet<u8>>();
 
 use borsh::{BorshDeserialize, BorshSerialize};
 
+mod packed_bytes;
+
 /// Marker trait for types that are reviewed and approved for storage serialization.
 ///
 /// Types implementing this trait have been verified to serialize safely and
@@ -52,6 +54,8 @@ pub trait GenSafeSerialize: BorshSerialize + BorshDeserialize {}
 // Serde macro for fixed-length hex types (no_std compatible)
 #[cfg(feature = "serde")]
 mod hex_serde;
+#[cfg(feature = "std")]
+mod numeric_string;
 
 // JSON Schema utilities for hex-encoded types (only available with std feature)
 #[cfg(feature = "std")]
@@ -59,3 +63,7 @@ mod json_schema;
 
 #[cfg(feature = "std")]
 pub use json_schema::{hex_json_schema, hex_string_len_with_prefix};
+
+pub use packed_bytes::{
+    PackedBytesError, PackedBytesResult, genzee_pack, genzee_unpack, genzee_unpack_into,
+};

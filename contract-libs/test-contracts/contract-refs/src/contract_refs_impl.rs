@@ -80,19 +80,19 @@ pub mod contract_refs {
             /// Get the Alpha token as a GvmComponentId.
             #[view]
             pub fn get_alpha_token(&self) -> Result<GvmComponentId> {
-                Ok(*self.config.alpha_token.component_id())
+                Ok(*self.config.alpha_token)
             }
 
             /// Get the Beta token as a GvmComponentId.
             #[view]
             pub fn get_beta_token(&self) -> Result<GvmComponentId> {
-                Ok(*self.config.beta_token.component_id())
+                Ok(*self.config.beta_token)
             }
 
             /// Get the trusted implementation as a GvmComponentId.
             #[view]
             pub fn get_trusted_impl(&self) -> Result<GvmComponentId> {
-                Ok(*self.config.trusted_impl.component_id())
+                Ok(*self.config.trusted_impl)
             }
 
             /// Get the pool configuration with all contract references.
@@ -119,7 +119,7 @@ pub mod contract_refs {
             /// Using #[public] to allow cross-component calls (e.g., from Self::client).
             #[public]
             pub fn validate_alpha(&self, alpha: Alpha) -> Result<GvmComponentId> {
-                Ok(*alpha.component_id())
+                Ok(*alpha)
             }
 
             /// Validates a Beta contract reference and returns its component ID.
@@ -128,7 +128,7 @@ pub mod contract_refs {
             /// that doesn't match the expected Beta instance, deserialization fails.
             #[public]
             pub fn validate_beta(&self, beta: Beta) -> Result<GvmComponentId> {
-                Ok(*beta.component_id())
+                Ok(*beta)
             }
 
             /// Validates an Implementation contract reference and returns its component ID.
@@ -140,7 +140,7 @@ pub mod contract_refs {
                 &self,
                 implementation: Implementation,
             ) -> Result<GvmComponentId> {
-                Ok(*implementation.component_id())
+                Ok(*implementation)
             }
 
             // =========================================================================
@@ -158,7 +158,7 @@ pub mod contract_refs {
             /// Passing an Alpha Holder component will fail deserialization.
             #[public]
             pub fn validate_alpha_root(&self, root: alpha::Root) -> Result<GvmComponentId> {
-                Ok(*root.component_id())
+                Ok(*root)
             }
 
             /// Validates an Alpha Holder component and returns its component ID.
@@ -167,7 +167,7 @@ pub mod contract_refs {
             /// Passing an Alpha Root component will fail deserialization.
             #[public]
             pub fn validate_alpha_holder(&self, holder: alpha::Holder) -> Result<GvmComponentId> {
-                Ok(*holder.component_id())
+                Ok(*holder)
             }
 
             /// Validates an Implementation Root component and returns its component ID.
@@ -176,7 +176,7 @@ pub mod contract_refs {
             /// Passing a Holder component will fail deserialization.
             #[public]
             pub fn validate_impl_root(&self, root: implementation::Root) -> Result<GvmComponentId> {
-                Ok(*root.component_id())
+                Ok(*root)
             }
 
             /// Validates an Implementation Holder component and returns its component ID.
@@ -188,7 +188,7 @@ pub mod contract_refs {
                 &self,
                 holder: implementation::Holder,
             ) -> Result<GvmComponentId> {
-                Ok(*holder.component_id())
+                Ok(*holder)
             }
 
             // =========================================================================
@@ -248,7 +248,7 @@ pub mod contract_refs {
                 &self,
                 holder: alpha::Holder,
             ) -> Result<GvmComponentId> {
-                let alpha: Alpha = (*holder.component_id()).try_into()?;
+                let alpha: Alpha = (*holder).try_into()?;
 
                 // Call validate_alpha through the client - tests that Holder's ID works as Alpha
                 let self_id = Component::current_operation_context().to;
@@ -343,7 +343,7 @@ pub mod contract_refs {
             /// Passing a component from a different contract or with wrong type index fails.
             #[public]
             pub fn validate_self_root(&self, root: self_refs::Root) -> Result<GvmComponentId> {
-                Ok(*root.component_id())
+                Ok(*root)
             }
         }
     }

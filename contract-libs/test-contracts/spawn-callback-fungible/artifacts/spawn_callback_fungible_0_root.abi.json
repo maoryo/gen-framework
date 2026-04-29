@@ -60,14 +60,7 @@
     {
       "name": "install_holder",
       "access_modifier": "owner",
-      "params": [
-        {
-          "name": "ft_root",
-          "type": {
-            "named": "GvmComponentId"
-          }
-        }
-      ],
+      "params": [],
       "returns": [],
       "is_async": true
     },
@@ -91,12 +84,6 @@
           "name": "_recipient",
           "type": {
             "named": "fungible_token::ft_gen_token::Holder"
-          }
-        },
-        {
-          "name": "_wait_for_confirmation",
-          "type": {
-            "primitive": "bool"
           }
         }
       ],
@@ -123,12 +110,6 @@
           "name": "_recipient",
           "type": {
             "named": "fungible_token::ft_gen_token::Holder"
-          }
-        },
-        {
-          "name": "_wait_for_confirmation",
-          "type": {
-            "primitive": "bool"
           }
         }
       ],
@@ -616,7 +597,7 @@
           "instance": {
             "component_code_name": "fungible-token",
             "contract_instance_name": "gen_token::holder",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 2
           }
         }

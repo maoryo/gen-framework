@@ -1,11 +1,11 @@
 [package]
-edition.workspace = true
-license.workspace = true
+edition = { workspace = true }
+license = { workspace = true }
 name = "gen-types-macros"
-publish.workspace = true
-repository.workspace = true
-rust-version.workspace = true
-version = "0.1.0"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
 
 [lib]
 proc-macro = true

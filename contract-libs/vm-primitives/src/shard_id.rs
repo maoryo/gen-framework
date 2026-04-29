@@ -293,25 +293,15 @@ impl Default for ShardId {
 
 impl From<u32> for ShardId {
     fn from(shard_id: u32) -> Self {
-        // !u32 values are always non-zero (since !u32::MAX > 0 in u64)
-        Self(NonZeroU64::new(!(shard_id as u64)).expect("!u32 is always non-zero in u64"))
+        const { assert!(u32::MAX as u64 != u64::MAX) }
+        match Self::try_new(shard_id as u64) {
+            Some(id) => id,
+            None => unreachable!("u32 always fits in ShardId"),
+        }
     }
 }
 
-/// Infallible conversion from u64. Only available in tests.
-///
-/// # Panics
-///
-/// Panics if `shard_id` is `u64::MAX`.
-#[cfg(any(test, feature = "test-utils"))]
-impl From<u64> for ShardId {
-    fn from(shard_id: u64) -> Self {
-        Self::new(shard_id)
-    }
-}
-
-/// Fallible conversion from u64. Available in production code.
-#[cfg(not(any(test, feature = "test-utils")))]
+/// Fallible conversion from u64.
 impl TryFrom<u64> for ShardId {
     type Error = ShardIdError;
 
@@ -320,20 +310,7 @@ impl TryFrom<u64> for ShardId {
     }
 }
 
-/// Infallible conversion from usize. Only available in tests.
-///
-/// # Panics
-///
-/// Panics if `shard_id` is `u64::MAX` (possible on 64-bit platforms).
-#[cfg(any(test, feature = "test-utils"))]
-impl From<usize> for ShardId {
-    fn from(shard_id: usize) -> Self {
-        Self::new(shard_id as u64)
-    }
-}
-
-/// Fallible conversion from usize. Available in production code.
-#[cfg(not(any(test, feature = "test-utils")))]
+/// Fallible conversion from usize.
 impl TryFrom<usize> for ShardId {
     type Error = ShardIdError;
 
@@ -629,7 +606,7 @@ mod tests {
 
     #[test]
     fn encoded_option_shard_id_max_minus_one_roundtrip() {
-        let original = Some(ShardId::try_new(u64::MAX - 1).expect("MAX-1 is valid"));
+        let original = Some(ShardId::new(u64::MAX - 1));
         let encoded = EncodedOptionShardId::from(original);
         let decoded: Option<ShardId> = encoded.into();
         assert_eq!(decoded, original);

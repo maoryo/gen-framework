@@ -20,6 +20,8 @@
 //! - **Balance Management**: Secure asset management for traders
 //! - **Price-Time Priority**: Orders matched by price and time priority
 //! - **Security**: Comprehensive validation and permission checks
+// Metadata-only contract-ref changes do not always invalidate Cargo artifacts on their own.
+// Keep this crate source touched when fixture contract identities change so dependent .o files are rebuilt.
 
 extern crate alloc;
 

@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "cross-contract-install-example",
+  "contract_name": "cross_contract_install",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "cross_contract_install_0_root.o",
+      "abi_path": "cross_contract_install_0_root.abi.json"
+    }
+  ]
+}

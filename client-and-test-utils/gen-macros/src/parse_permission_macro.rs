@@ -75,15 +75,15 @@ fn parse_permission_runtime(input_expr: Expr) -> TokenStream {
 pub(crate) fn parse_permission_str(s: &str) -> Result<TokenStream2, String> {
     // For compile-time parsing, we'll generate code that uses the runtime parsing
     // This ensures we stay in sync with the runtime implementation automatically
-    let s = s.trim();
+    let input = s.trim();
     // Try to parse as a custom permission first (case-insensitive)
-    if let Some(result) = try_parse_custom_permission(s) {
+    if let Some(result) = try_parse_custom_permission(input) {
         return result;
     }
 
     // For standard permission variants, generate code that uses the runtime parser
     // but also validate at compile time that the permission is valid
-    match validate_standard_permission(s) {
+    match validate_standard_permission(input) {
         Ok(variant_name) => {
             let variant_ident = syn::Ident::new(variant_name, proc_macro2::Span::call_site());
             Ok(quote! { ::genie::Permissions::#variant_ident })

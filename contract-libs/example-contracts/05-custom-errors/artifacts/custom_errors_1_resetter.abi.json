@@ -1,0 +1,39 @@
+{
+  "contract_name": "custom_errors",
+  "encoding": "Borsh",
+  "module_name": "resetter",
+  "component_type_index": 1,
+  "methods": [
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "reset",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": true
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": []
+}

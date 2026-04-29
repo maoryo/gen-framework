@@ -44,6 +44,13 @@ pub(crate) const MAX_NON_ROOT_COMPONENTS: usize = 255;
 pub(crate) const ROLE_ASSIGNMENT_MISSING_MSG: &str =
     "Role assignment missing for component - this is a bug in gen-contract-common";
 
+/// Method names reserved for generated router builder helpers.
+const RESERVED_ROUTER_BUILDER_METHOD_NAMES: &[&str] = &[
+    "with_options",
+    "with_delegated_access",
+    "with_delegated_owner",
+];
+
 // =============================================================================
 // Main Contract Validation
 // =============================================================================
@@ -111,6 +118,7 @@ pub(crate) fn validate_contract(contract: &ParsedContract) -> Result<(), syn::Er
     // Validate each component's lifecycle methods
     let has_non_root_components = non_root_count > 0;
     for component in &contract.components {
+        validate_reserved_router_method_names(component)?;
         validate_component_lifecycle(
             component,
             &contract.original_module.ident,
@@ -155,6 +163,31 @@ pub(crate) fn validate_contract(contract: &ParsedContract) -> Result<(), syn::Er
                     \n\
                     A contract must define exactly one root component to coordinate installation.",
                     contract.name
+                ),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_reserved_router_method_names(
+    component: &super::types::ComponentInfo,
+) -> Result<(), syn::Error> {
+    for func in component
+        .entry_functions
+        .iter()
+        .chain(component.private_functions.iter())
+    {
+        let func_name = func.name.to_string();
+        if RESERVED_ROUTER_BUILDER_METHOD_NAMES.contains(&func_name.as_str()) {
+            return Err(syn::Error::new(
+                func.name.span(),
+                format!(
+                    "Function name `{func_name}` in component `{}` is reserved by generated router builders. \
+                    Generated routers already define `{}` methods automatically, so entry and private methods must use different names.",
+                    component.name,
+                    RESERVED_ROUTER_BUILDER_METHOD_NAMES.join("`, `")
                 ),
             ));
         }
@@ -851,19 +884,16 @@ fn parse_gas_config_from_meta(
     let mut max_gas = None;
 
     if let syn::Meta::List(meta_list) = meta {
-        meta_list.parse_nested_meta(|meta| {
-            if meta.path.is_ident(MIN_GAS) {
-                let value: syn::LitInt = meta.value()?.parse()?;
+        meta_list.parse_nested_meta(|nested_meta| {
+            if nested_meta.path.is_ident(MIN_GAS) {
+                let value: syn::LitInt = nested_meta.value()?.parse()?;
                 min_gas = Some(value.base10_parse::<u128>()?);
-                Ok(())
-            } else if meta.path.is_ident(MAX_GAS) {
-                let value: syn::LitInt = meta.value()?.parse()?;
+            } else if nested_meta.path.is_ident(MAX_GAS) {
+                let value: syn::LitInt = nested_meta.value()?.parse()?;
                 max_gas = Some(value.base10_parse::<u128>()?);
-                Ok(())
-            } else {
-                // Ignore other parameters
-                Ok(())
             }
+            // Ignore other parameters
+            Ok(())
         })?;
     }
 

@@ -16,15 +16,18 @@ pub mod fungible_token {}
 pub mod escrow {}
 
 #[tokio::test]
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-944 - https://linear.app/genlabs/issue/GVM-944"]
 async fn install_local_escrow_with_validator_cli() {
     info!("Running escrow client-sdk example against a validator");
 
     let ctx = create_test_context(ValidatorMode::from_env()).await;
 
-    let token_deployer_entity = ctx.new_entity();
-    let escrow_root_deployer_entity = ctx.new_entity();
-    let escrow_installer_entity = ctx.new_entity();
+    let token_deployer_signer = ctx.new_signer();
+    let escrow_root_deployer_signer = ctx.new_signer();
+    let escrow_installer_signer = ctx.new_signer();
+    let token_deployer_entity = token_deployer_signer.entity_id();
+    let escrow_root_deployer_entity = escrow_root_deployer_signer.entity_id();
+    let escrow_installer_entity = escrow_installer_signer.entity_id();
 
     ctx.bootstrap_entities(&[
         token_deployer_entity,
@@ -34,20 +37,18 @@ async fn install_local_escrow_with_validator_cli() {
     .await
     .expect("bootstrap should succeed");
 
-    let token_deployer_client = ctx.sdk_client(token_deployer_entity);
-    let escrow_root_deployer_client = ctx.sdk_client(escrow_root_deployer_entity);
-    let escrow_installer_client = ctx.sdk_client(escrow_installer_entity);
+    let gen_client = ctx
+        .gen_client()
+        .expect("gen client creation should succeed");
 
-    let ft_push_id = fungible_token::push_contract(
+    let ft_push_id = fungible_token::push_contract(token_deployer_entity, tokio::fs::read)
+        .await
+        .expect("build fungible token push payload")
+        .execute(&gen_client, &token_deployer_signer)
+        .await
+        .expect("fungible token push should succeed");
+    let ft_root = fungible_token::deploy_contract(
         token_deployer_entity,
-        &token_deployer_client,
-        tokio::fs::read,
-    )
-    .await
-    .expect("fungible token push should succeed");
-    let ft_deployed = fungible_token::deploy_contract(
-        token_deployer_entity,
-        &token_deployer_client,
         ft_push_id,
         "Gen Token".to_owned(),
         "GEN".to_owned(),
@@ -59,41 +60,36 @@ async fn install_local_escrow_with_validator_cli() {
         Some(AmountInSubunits::new(1_000_000_000_000_000_000)),
         None,
     )
+    .expect("build fungible token deploy payload")
+    .execute(&gen_client, &token_deployer_signer)
     .await
     .expect("fungible token deploy should succeed");
-    let holder_root_component = *ft_deployed.component().contract().component_id();
-    let holder_contract = ft_deployed.component().gvm_contract();
+    let holder_contract = ft_root.gvm_contract();
 
-    let escrow_push_id = escrow::push_contract(
-        escrow_root_deployer_entity,
-        &escrow_root_deployer_client,
-        tokio::fs::read,
-    )
-    .await
-    .expect("escrow push should succeed");
-    let holder_root_ref: escrow::fungible_token::GenToken =
-        holder_root_component.try_into().expect("valid root");
-    let escrow_deployed = escrow::deploy_contract(
-        escrow_root_deployer_entity,
-        &escrow_root_deployer_client,
-        escrow_push_id,
-        holder_root_ref,
-    )
-    .await
-    .expect("escrow deploy should succeed");
-    let escrow_contract = escrow_deployed.component().gvm_contract();
+    let escrow_push_id = escrow::push_contract(escrow_root_deployer_entity, tokio::fs::read)
+        .await
+        .expect("build escrow push payload")
+        .execute(&gen_client, &escrow_root_deployer_signer)
+        .await
+        .expect("escrow push should succeed");
+    let escrow_root =
+        escrow::deploy_contract(escrow_root_deployer_entity, escrow_push_id, holder_contract)
+            .expect("build escrow deploy payload")
+            .execute(&gen_client, &escrow_root_deployer_signer)
+            .await
+            .expect("escrow deploy should succeed");
+    let escrow_contract = escrow_root.gvm_contract();
 
-    let escrow_client = escrow::install_local_escrow(
-        escrow_installer_entity,
-        &escrow_installer_client,
-        escrow_contract,
-    )
-    .await
-    .expect("escrow install should succeed")
-    .into_component();
+    let escrow_client = escrow::install_local_escrow(escrow_installer_entity, escrow_contract)
+        .expect("build escrow install payload")
+        .execute(&gen_client, &escrow_installer_signer)
+        .await
+        .expect("escrow install should succeed");
 
     let balance = escrow_client
-        .escrow_balance()
+        .escrow_balance(escrow_installer_entity)
+        .expect("build escrow balance payload")
+        .execute(&gen_client)
         .await
         .expect("escrow balance view should succeed");
     assert_eq!(
@@ -103,7 +99,9 @@ async fn install_local_escrow_with_validator_cli() {
     );
 
     let reported_holder_system = escrow_client
-        .my_holders_system()
+        .my_holders_system(escrow_installer_entity)
+        .expect("build my_holders_system payload")
+        .execute(&gen_client)
         .await
         .expect("my_holders_system view should succeed");
     assert_eq!(

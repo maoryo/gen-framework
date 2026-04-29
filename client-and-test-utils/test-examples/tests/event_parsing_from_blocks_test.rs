@@ -18,22 +18,25 @@
 //! All tests use a polling pattern instead of fixed block ranges to reliably catch
 //! events from spawned tasks in async systems.
 
-use client_sdk::HttpTransport;
+use borsh::BorshDeserialize;
 use client_sdk::events::{
     BlockEventContext, EventParser, FilterId, FilteredResults, GvmEvent, KernelEvent, ParsedEvent,
     RawUserEvent, extract_gvm_events_from_block, extract_user_events_from_block,
     kernel_event_to_json,
 };
+use client_sdk::payload::TypedActivationPayload;
 use client_sdk::types::{AmountInSubunits, GvmComponentId, GvmContractCodeId};
+use client_sdk::{GenClient, GenSigner};
 use client_sdk_macros::generate_contract_client;
-use gen_rpc_client::{ActivationId, BlockIndex, ClosedBlock, ValidatorRpcApiClient};
+use gen_rpc_client::{
+    ActivationId, BlockIndex, ClosedBlock, GenRpcApiClient, types::ActivationInfo,
+};
 use gen_test_tools::{TestContext, test_context};
 use rpc_types::{GetActivationRequest, GetBlockRequest};
 use rstest::rstest;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use tracing::info;
-
 #[generate_contract_client(
     "../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json"
 )]
@@ -223,9 +226,10 @@ fn process_fungible_token_event(event: &fungible_token::Events, state: &mut Toke
             RootEvents::MintEvent(mint) => {
                 info!(
                     "Found MintEvent: destination={}, amount={}",
-                    mint.destination, mint.amount.0
+                    mint.destination,
+                    u128::from(mint.amount)
                 );
-                state.apply_mint(&mint.destination.to_string(), mint.amount.0);
+                state.apply_mint(&mint.destination.to_string(), u128::from(mint.amount));
             }
         },
         fungible_token::Events::Issuer(issuer_event) => match issuer_event {
@@ -238,31 +242,36 @@ fn process_fungible_token_event(event: &fungible_token::Events, state: &mut Toke
             HolderEvents::TransferCompletedEvent(transfer) => {
                 info!(
                     "Found TransferCompletedEvent: from={}, to={}, amount={}",
-                    transfer.from, transfer.to, transfer.amount.0
+                    transfer.from,
+                    transfer.to,
+                    u128::from(transfer.amount)
                 );
                 state.apply_transfer(
                     &transfer.from.to_string(),
                     &transfer.to.to_string(),
-                    transfer.amount.0,
+                    u128::from(transfer.amount),
                 );
             }
             HolderEvents::BurnedEvent(burn) => {
                 info!(
                     "Found BurnedEvent: holder={}, amount_burned={}",
-                    burn.holder, burn.amount_burned.0
+                    burn.holder,
+                    u128::from(burn.amount_burned)
                 );
-                state.apply_burn(&burn.holder.to_string(), burn.amount_burned.0);
+                state.apply_burn(&burn.holder.to_string(), u128::from(burn.amount_burned));
             }
             HolderEvents::TransferInitiatedEvent(initiated) => {
                 info!(
                     "Found TransferInitiatedEvent: from={}, to={}, amount={}",
-                    initiated.from, initiated.to, initiated.amount.0
+                    initiated.from,
+                    initiated.to,
+                    u128::from(initiated.amount)
                 );
             }
             HolderEvents::ReceivedEvent(received) => {
                 info!(
                     "Found ReceivedEvent: amount_received={}",
-                    received.amount_received.0
+                    u128::from(received.amount_received)
                 );
             }
             HolderEvents::HolderInstalledEvent(installed) => {
@@ -288,9 +297,10 @@ fn process_user_event_manual(
             RootEvents::MintEvent(mint) => {
                 info!(
                     "Found MintEvent: destination={}, amount={}",
-                    mint.destination, mint.amount.0
+                    mint.destination,
+                    u128::from(mint.amount)
                 );
-                state.apply_mint(&mint.destination.to_string(), mint.amount.0);
+                state.apply_mint(&mint.destination.to_string(), u128::from(mint.amount));
             }
         }
         return;
@@ -302,32 +312,37 @@ fn process_user_event_manual(
             HolderEvents::TransferCompletedEvent(transfer) => {
                 info!(
                     "Found TransferCompletedEvent: from={}, to={}, amount={}",
-                    transfer.from, transfer.to, transfer.amount.0
+                    transfer.from,
+                    transfer.to,
+                    u128::from(transfer.amount)
                 );
                 state.apply_transfer(
                     &transfer.from.to_string(),
                     &transfer.to.to_string(),
-                    transfer.amount.0,
+                    u128::from(transfer.amount),
                 );
             }
             HolderEvents::BurnedEvent(burn) => {
                 info!(
                     "Found BurnedEvent: holder={}, amount_burned={}",
-                    burn.holder, burn.amount_burned.0
+                    burn.holder,
+                    u128::from(burn.amount_burned)
                 );
-                state.apply_burn(&burn.holder.to_string(), burn.amount_burned.0);
+                state.apply_burn(&burn.holder.to_string(), u128::from(burn.amount_burned));
             }
             // Log other events but don't update state
             HolderEvents::TransferInitiatedEvent(initiated) => {
                 info!(
                     "Found TransferInitiatedEvent: from={}, to={}, amount={}",
-                    initiated.from, initiated.to, initiated.amount.0
+                    initiated.from,
+                    initiated.to,
+                    u128::from(initiated.amount)
                 );
             }
             HolderEvents::ReceivedEvent(received) => {
                 info!(
                     "Found ReceivedEvent: amount_received={}",
-                    received.amount_received.0
+                    u128::from(received.amount_received)
                 );
             }
             HolderEvents::HolderInstalledEvent(installed) => {
@@ -361,8 +376,8 @@ fn tokens_to_subunits_u128(tokens: u128, decimals: u8) -> u128 {
 /// In async systems, events from spawned tasks can land in blocks produced well after
 /// the main activation ends; polling until the expected events appear is more reliable.
 async fn poll_blocks_until_satisfied(
-    http_client: &(impl ValidatorRpcApiClient + Sync),
-    start_block: u128,
+    http_client: &(impl GenRpcApiClient + Sync),
+    start_block: u64,
     mut process_and_check: impl FnMut(&ClosedBlock) -> bool,
 ) {
     let deadline = Instant::now()
@@ -380,7 +395,8 @@ async fn poll_blocks_until_satisfied(
             .get_block(GetBlockRequest::new(BlockIndex::from(current)))
             .await
         {
-            Ok(block) => {
+            Ok(response) => {
+                let block = response.into_closed_block();
                 if process_and_check(&block) {
                     return;
                 }
@@ -397,42 +413,47 @@ async fn poll_blocks_until_satisfied(
 // Common test setup helpers
 // =============================================================================
 
-type SdkClient = HttpTransport;
-
 /// Setup for tests that use a single holder (2 entities: deployer + holder).
 ///
 /// Used by: iterator, filtered, multi-filter tests.
 struct SimpleTokenSetup {
+    gen_client: GenClient,
+    deployer_signer: GenSigner,
+    holder_signer: GenSigner,
     contract_code_id: GvmContractCodeId,
     deploy_params: DeployParams,
-    issuer: fungible_token::issuer::Issuer<SdkClient>,
-    holder: fungible_token::holder::Holder<SdkClient>,
+    issuer: fungible_token::issuer::Issuer,
+    holder: fungible_token::holder::Holder,
     holder_component_id: GvmComponentId,
     test_entity_ids: HashSet<String>,
 }
 
 impl SimpleTokenSetup {
     async fn new(ctx: &TestContext) -> Self {
-        let deployer_entity = ctx.new_entity();
-        let holder_entity = ctx.new_entity();
+        let deployer_signer = ctx.new_signer();
+        let holder_signer = ctx.new_signer();
+        let deployer_entity = deployer_signer.entity_id();
+        let holder_entity = holder_signer.entity_id();
 
         ctx.bootstrap_entities(&[deployer_entity, holder_entity])
             .await
             .expect("bootstrap should succeed");
 
-        let deployer_client = ctx.sdk_client(deployer_entity);
-        let holder_client = ctx.sdk_client(holder_entity);
+        let gen_client = ctx
+            .gen_client()
+            .expect("gen client creation should succeed");
 
-        let push_id =
-            fungible_token::push_contract(deployer_entity, &deployer_client, tokio::fs::read)
-                .await
-                .expect("push should succeed");
+        let push_id = fungible_token::push_contract(deployer_entity, tokio::fs::read)
+            .await
+            .expect("build push payload")
+            .execute(&gen_client, &deployer_signer)
+            .await
+            .expect("push should succeed");
 
         let contract_code_id = push_id;
         let deploy_params = DeployParams::default();
-        let deployed = fungible_token::deploy_contract(
+        let root = fungible_token::deploy_contract(
             deployer_entity,
-            &deployer_client,
             push_id,
             deploy_params.name.clone(),
             deploy_params.symbol.clone(),
@@ -444,20 +465,23 @@ impl SimpleTokenSetup {
             deploy_params.max_supply,
             None,
         )
+        .expect("build deploy payload")
+        .execute(&gen_client, &deployer_signer)
         .await
         .expect("deploy should succeed");
-        let root = deployed.component().gvm_contract();
 
-        let issuer_result = fungible_token::install_issuer(deployer_entity, &deployer_client, root)
+        let issuer = fungible_token::install_issuer(deployer_entity, root.gvm_contract())
+            .expect("build issuer install payload")
+            .execute(&gen_client, &deployer_signer)
             .await
             .expect("issuer installation should succeed");
-        let issuer = issuer_result.into_component();
 
-        let holder_result = fungible_token::install_holder(holder_entity, &holder_client, root)
+        let holder = fungible_token::install_holder(holder_entity, root.gvm_contract())
+            .expect("build holder install payload")
+            .execute(&gen_client, &holder_signer)
             .await
             .expect("holder installation should succeed");
-        let holder = holder_result.into_component();
-        let holder_component_id = *holder.contract().component_id();
+        let holder_component_id = *holder.component_id();
 
         let test_entity_ids: HashSet<String> = [deployer_entity, holder_entity]
             .into_iter()
@@ -465,6 +489,9 @@ impl SimpleTokenSetup {
             .collect();
 
         Self {
+            gen_client,
+            deployer_signer,
+            holder_signer,
             contract_code_id,
             deploy_params,
             issuer,
@@ -479,10 +506,13 @@ impl SimpleTokenSetup {
 ///
 /// Used by: event_parser, manual, JSON serialization tests.
 struct FullTokenSetup {
+    gen_client: GenClient,
+    deployer_signer: GenSigner,
+    holder_1_signer: GenSigner,
     contract_code_id: GvmContractCodeId,
     deploy_params: DeployParams,
-    issuer: fungible_token::issuer::Issuer<SdkClient>,
-    holder_1: fungible_token::holder::Holder<SdkClient>,
+    issuer: fungible_token::issuer::Issuer,
+    holder_1: fungible_token::holder::Holder,
     holder_1_component_id: GvmComponentId,
     holder_2_component_id: GvmComponentId,
     test_entity_ids: HashSet<String>,
@@ -490,28 +520,32 @@ struct FullTokenSetup {
 
 impl FullTokenSetup {
     async fn new(ctx: &TestContext) -> Self {
-        let deployer_entity = ctx.new_entity();
-        let holder_1_entity = ctx.new_entity();
-        let holder_2_entity = ctx.new_entity();
+        let deployer_signer = ctx.new_signer();
+        let holder_1_signer = ctx.new_signer();
+        let holder_2_signer = ctx.new_signer();
+        let deployer_entity = deployer_signer.entity_id();
+        let holder_1_entity = holder_1_signer.entity_id();
+        let holder_2_entity = holder_2_signer.entity_id();
 
         ctx.bootstrap_entities(&[deployer_entity, holder_1_entity, holder_2_entity])
             .await
             .expect("bootstrap should succeed");
 
-        let deployer_client = ctx.sdk_client(deployer_entity);
-        let holder_1_client = ctx.sdk_client(holder_1_entity);
-        let holder_2_client = ctx.sdk_client(holder_2_entity);
+        let gen_client = ctx
+            .gen_client()
+            .expect("gen client creation should succeed");
 
-        let push_id =
-            fungible_token::push_contract(deployer_entity, &deployer_client, tokio::fs::read)
-                .await
-                .expect("push should succeed");
+        let push_id = fungible_token::push_contract(deployer_entity, tokio::fs::read)
+            .await
+            .expect("build push payload")
+            .execute(&gen_client, &deployer_signer)
+            .await
+            .expect("push should succeed");
 
         let contract_code_id = push_id;
         let deploy_params = DeployParams::default();
-        let deployed = fungible_token::deploy_contract(
+        let root = fungible_token::deploy_contract(
             deployer_entity,
-            &deployer_client,
             push_id,
             deploy_params.name.clone(),
             deploy_params.symbol.clone(),
@@ -523,27 +557,30 @@ impl FullTokenSetup {
             deploy_params.max_supply,
             None,
         )
+        .expect("build deploy payload")
+        .execute(&gen_client, &deployer_signer)
         .await
         .expect("deploy should succeed");
-        let root = deployed.component().gvm_contract();
 
-        let issuer_result = fungible_token::install_issuer(deployer_entity, &deployer_client, root)
+        let issuer = fungible_token::install_issuer(deployer_entity, root.gvm_contract())
+            .expect("build issuer install payload")
+            .execute(&gen_client, &deployer_signer)
             .await
             .expect("issuer installation should succeed");
-        let issuer = issuer_result.into_component();
 
-        let holder_1_result =
-            fungible_token::install_holder(holder_1_entity, &holder_1_client, root)
-                .await
-                .expect("holder 1 installation should succeed");
-        let holder_1 = holder_1_result.into_component();
-        let holder_1_component_id = *holder_1.contract().component_id();
+        let holder_1 = fungible_token::install_holder(holder_1_entity, root.gvm_contract())
+            .expect("build holder 1 install payload")
+            .execute(&gen_client, &holder_1_signer)
+            .await
+            .expect("holder 1 installation should succeed");
+        let holder_1_component_id = *holder_1.component_id();
 
-        let holder_2_result =
-            fungible_token::install_holder(holder_2_entity, &holder_2_client, root)
-                .await
-                .expect("holder 2 installation should succeed");
-        let holder_2_component_id = *holder_2_result.component().contract().component_id();
+        let holder_2 = fungible_token::install_holder(holder_2_entity, root.gvm_contract())
+            .expect("build holder 2 install payload")
+            .execute(&gen_client, &holder_2_signer)
+            .await
+            .expect("holder 2 installation should succeed");
+        let holder_2_component_id = *holder_2.component_id();
 
         let test_entity_ids: HashSet<String> = [deployer_entity, holder_1_entity, holder_2_entity]
             .into_iter()
@@ -551,6 +588,9 @@ impl FullTokenSetup {
             .collect();
 
         Self {
+            gen_client,
+            deployer_signer,
+            holder_1_signer,
             contract_code_id,
             deploy_params,
             issuer,
@@ -562,6 +602,27 @@ impl FullTokenSetup {
     }
 }
 
+async fn submit_and_wait<R: BorshDeserialize>(
+    gen_client: &GenClient,
+    signer: &GenSigner,
+    payload: &TypedActivationPayload<R>,
+) -> ActivationId {
+    let activation_id = payload
+        .submit(gen_client, signer)
+        .await
+        .expect("activation submission should succeed");
+    let outcome = gen_client
+        .wait(activation_id)
+        .await
+        .expect("activation outcome should succeed");
+    drop(
+        payload
+            .decode(&outcome)
+            .expect("activation result should decode"),
+    );
+    activation_id
+}
+
 /// Creates an `EventParser` pre-registered with the fungible token contract decoder.
 fn new_event_parser(contract_code_id: GvmContractCodeId) -> EventParser {
     let mut parser = EventParser::new();
@@ -571,16 +632,16 @@ fn new_event_parser(contract_code_id: GvmContractCodeId) -> EventParser {
 
 /// Computes the earliest start block across a set of activation IDs.
 async fn compute_start_block(
-    http_client: &(impl ValidatorRpcApiClient + Sync),
+    http_client: &(impl GenRpcApiClient + Sync),
     activation_ids: &[ActivationId],
-) -> u128 {
-    let mut min_block = u128::MAX;
+) -> u64 {
+    let mut min_block = u64::MAX;
     for activation_id in activation_ids {
-        let activation_info = http_client
+        let activation_info: ActivationInfo = http_client
             .get_activation(GetActivationRequest::new(*activation_id))
             .await
             .expect("get_activation should succeed")
-            .expect("activation should exist");
+            .into();
         min_block = min_block.min(activation_info.start_block.value());
     }
     min_block
@@ -599,7 +660,7 @@ async fn compute_start_block(
 /// 4. Fetch blocks via `get_block` RPC
 /// 5. Parse events using `EventParser::parse_block`
 /// 6. Build indexed state and validate against expected values
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-945 - https://linear.app/genlabs/issue/GVM-945"]
 #[tokio::test]
 #[rstest]
 async fn parse_events_from_blocks_with_event_parser(#[future] test_context: TestContext) {
@@ -615,47 +676,34 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
     let burn_amount: u128 = tokens_to_subunits_u128(100, setup.deploy_params.decimals);
 
     info!("Minting {mint_amount} tokens to holder 1");
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
     info!("Transferring {transfer_amount} tokens from holder 1 to holder 2");
-    let transfer_receipt = setup
+    let transfer_payload = setup
         .holder_1
-        .transfer(
+        .transfer_with_confirmation(
             AmountInSubunits::new(transfer_amount),
             setup.holder_2_component_id.into(),
-            true,
         )
-        .await
-        .expect("transfer should succeed");
-    let transfer_activation_id = *transfer_receipt.activation_id();
-    transfer_receipt
-        .wait_for_outcome()
-        .await
-        .expect("transfer outcome should succeed");
+        .expect("build transfer payload");
+    let transfer_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &transfer_payload).await;
 
     info!("Burning {burn_amount} tokens from holder 1");
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder_1
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &burn_payload).await;
 
     // Fetch blocks and parse events (polling until satisfied)
     info!("Polling blocks for activations...");
@@ -795,7 +843,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
 /// This test shows the alternative approach of manually trying each component's
 /// decoder, which is useful when you don't have access to the contract code ID
 /// or want more control over the decoding process.
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-946 - https://linear.app/genlabs/issue/GVM-946"]
 #[tokio::test]
 #[rstest]
 async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
@@ -810,47 +858,34 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
     let burn_amount: u128 = tokens_to_subunits_u128(100, setup.deploy_params.decimals);
 
     info!("Minting {mint_amount} tokens to holder 1");
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
     info!("Transferring {transfer_amount} tokens from holder 1 to holder 2");
-    let transfer_receipt = setup
+    let transfer_payload = setup
         .holder_1
-        .transfer(
+        .transfer_with_confirmation(
             AmountInSubunits::new(transfer_amount),
             setup.holder_2_component_id.into(),
-            true,
         )
-        .await
-        .expect("transfer should succeed");
-    let transfer_activation_id = *transfer_receipt.activation_id();
-    transfer_receipt
-        .wait_for_outcome()
-        .await
-        .expect("transfer outcome should succeed");
+        .expect("build transfer payload");
+    let transfer_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &transfer_payload).await;
 
     info!("Burning {burn_amount} tokens from holder 1");
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder_1
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &burn_payload).await;
 
     // Fetch blocks and parse events using manual decoding (polling)
     info!("Polling blocks for activations...");
@@ -953,7 +988,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
 /// This test demonstrates using `iter_block()` for lazy event iteration,
 /// which is useful when you want to process events one at a time without
 /// collecting them all into a Vec first.
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-947 - https://linear.app/genlabs/issue/GVM-947"]
 #[tokio::test]
 #[rstest]
 async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
@@ -967,30 +1002,22 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
     let mint_amount = tokens_to_subunits_u128(500, setup.deploy_params.decimals);
     let burn_amount = tokens_to_subunits_u128(100, setup.deploy_params.decimals);
 
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
     let start_block =
         compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
@@ -999,22 +1026,25 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
     let mut burn_events: u32 = 0;
 
     poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
-        for event in event_parser.iter_block(block) {
-            let entity_id = get_event_entity_id(&event);
+        for parsed in event_parser.iter_block(block) {
+            let entity_id = get_event_entity_id(&parsed);
             if !setup.test_entity_ids.contains(&entity_id) {
                 continue;
             }
 
-            if let ParsedEvent::User { event, .. } = event
+            if let ParsedEvent::User { event, .. } = parsed
                 && let Some(ft_event) = event.downcast_ref::<fungible_token::Events>()
             {
                 match ft_event {
                     fungible_token::Events::Root(RootEvents::MintEvent(data)) => {
-                        info!("[Iterator] MintEvent: {} tokens", data.amount.0);
+                        info!("[Iterator] MintEvent: {} tokens", u128::from(data.amount));
                         mint_events = mint_events.saturating_add(1);
                     }
                     fungible_token::Events::Holder(HolderEvents::BurnedEvent(data)) => {
-                        info!("[Iterator] BurnedEvent: {} tokens", data.amount_burned.0);
+                        info!(
+                            "[Iterator] BurnedEvent: {} tokens",
+                            u128::from(data.amount_burned)
+                        );
                         burn_events = burn_events.saturating_add(1);
                     }
                     _ => {}
@@ -1059,7 +1089,7 @@ fn extract_burned_event(event: &fungible_token::Events) -> Option<BurnedEvent> {
 ///
 /// This test demonstrates using `parse_block_filtered()` and `iter_block_filtered()`
 /// to efficiently extract only the events you care about.
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-948 - https://linear.app/genlabs/issue/GVM-948"]
 #[tokio::test]
 #[rstest]
 async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
@@ -1073,30 +1103,22 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
     let mint_amount = tokens_to_subunits_u128(1000, setup.deploy_params.decimals);
     let burn_amount = tokens_to_subunits_u128(200, setup.deploy_params.decimals);
 
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
     let start_block =
         compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
@@ -1111,12 +1133,12 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
         all_mints.extend(
             mints
                 .into_iter()
-                .filter(|(ctx, _)| setup.test_entity_ids.contains(ctx.entity_id())),
+                .filter(|(block_ctx, _)| setup.test_entity_ids.contains(block_ctx.entity_id())),
         );
 
         for (_context, _burn_data) in event_parser
             .iter_block_filtered::<fungible_token::Events, _, _>(block, extract_burned_event)
-            .filter(|(ctx, _)| setup.test_entity_ids.contains(ctx.entity_id()))
+            .filter(|(block_ctx, _)| setup.test_entity_ids.contains(block_ctx.entity_id()))
         {
             burn_count = burn_count.saturating_add(1);
         }
@@ -1128,14 +1150,17 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
     for (context, mint_data) in &all_mints {
         info!(
             "  - Minted {} tokens to {} (new supply: {})",
-            mint_data.amount.0, mint_data.destination, mint_data.new_total_supply.0
+            u128::from(mint_data.amount),
+            mint_data.destination,
+            u128::from(mint_data.new_total_supply)
         );
         info!("    Entity: {}", context.entity_id());
     }
 
     assert_eq!(all_mints.len(), 1, "Expected exactly 1 MintEvent");
     assert_eq!(
-        all_mints[0].1.amount.0, mint_amount,
+        u128::from(all_mints[0].1.amount),
+        mint_amount,
         "Expected mint amount to match"
     );
     assert_eq!(burn_count, 1, "Expected exactly 1 BurnedEvent");
@@ -1159,7 +1184,7 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
 /// 2. They're deserialized into Rust types (KernelEvent, fungible_token::Events)
 /// 3. The Rust types are then serialized to JSON via serde
 /// 4. The JSON is validated for structure and can be deserialized back (roundtrip)
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-949 - https://linear.app/genlabs/issue/GVM-949"]
 #[tokio::test]
 #[rstest]
 async fn json_serialization_of_user_and_kernel_events(#[future] test_context: TestContext) {
@@ -1174,45 +1199,32 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     let transfer_amount = tokens_to_subunits_u128(300, setup.deploy_params.decimals);
     let burn_amount = tokens_to_subunits_u128(100, setup.deploy_params.decimals);
 
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_1_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
-    let transfer_receipt = setup
+    let transfer_payload = setup
         .holder_1
-        .transfer(
+        .transfer_with_confirmation(
             AmountInSubunits::new(transfer_amount),
             setup.holder_2_component_id.into(),
-            true,
         )
-        .await
-        .expect("transfer should succeed");
-    let transfer_activation_id = *transfer_receipt.activation_id();
-    transfer_receipt
-        .wait_for_outcome()
-        .await
-        .expect("transfer outcome should succeed");
+        .expect("build transfer payload");
+    let transfer_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &transfer_payload).await;
 
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder_1
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_1_signer, &burn_payload).await;
 
     // Fetch blocks (polling) and collect JSON representations
     let start_block = compute_start_block(
@@ -1325,10 +1337,10 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     let transfer_json =
         transfer_event_json.expect("Should have captured a TransferCompletedEvent JSON");
     info!("Validating TransferCompletedEvent JSON structure...");
-    let holder_inner = transfer_json
+    let transfer_holder_inner = transfer_json
         .get("Holder")
         .expect("TransferCompletedEvent should be under 'Holder' component variant");
-    let transfer_inner = holder_inner
+    let transfer_inner = transfer_holder_inner
         .get("TransferCompletedEvent")
         .expect("Holder variant should contain 'TransferCompletedEvent'");
     assert!(
@@ -1358,10 +1370,10 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     // {"Holder": {"BurnedEvent": {"holder": ..., "amount_burned": N, ...}}}
     let burn_json = burn_event_json.expect("Should have captured a BurnedEvent JSON");
     info!("Validating BurnedEvent JSON structure...");
-    let holder_inner = burn_json
+    let burn_holder_inner = burn_json
         .get("Holder")
         .expect("BurnedEvent should be under 'Holder' component variant");
-    let burn_inner = holder_inner
+    let burn_inner = burn_holder_inner
         .get("BurnedEvent")
         .expect("Holder variant should contain 'BurnedEvent'");
     assert!(
@@ -1517,7 +1529,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
 ///
 /// This is more efficient than calling `parse_block_filtered` multiple times
 /// because the block is only parsed once.
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-950 - https://linear.app/genlabs/issue/GVM-950"]
 #[tokio::test]
 #[rstest]
 async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
@@ -1546,30 +1558,22 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     let mint_amount = tokens_to_subunits_u128(1000, setup.deploy_params.decimals);
     let burn_amount = tokens_to_subunits_u128(200, setup.deploy_params.decimals);
 
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
     let start_block =
         compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
@@ -1585,14 +1589,14 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
         all_mints.extend(
             mints
                 .into_iter()
-                .filter(|(ctx, _)| setup.test_entity_ids.contains(ctx.entity_id())),
+                .filter(|(block_ctx, _)| setup.test_entity_ids.contains(block_ctx.entity_id())),
         );
 
         let burns = results.take::<BurnedEvent>(burn_filter);
         all_burns.extend(
             burns
                 .into_iter()
-                .filter(|(ctx, _)| setup.test_entity_ids.contains(ctx.entity_id())),
+                .filter(|(block_ctx, _)| setup.test_entity_ids.contains(block_ctx.entity_id())),
         );
 
         !all_mints.is_empty() && !all_burns.is_empty()
@@ -1603,7 +1607,9 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     for (context, mint_data) in &all_mints {
         info!(
             "  - Minted {} tokens to {} (new supply: {})",
-            mint_data.amount.0, mint_data.destination, mint_data.new_total_supply.0
+            u128::from(mint_data.amount),
+            mint_data.destination,
+            u128::from(mint_data.new_total_supply)
         );
         info!("    Entity: {}", context.entity_id());
     }
@@ -1612,19 +1618,22 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     for (context, burn_data) in &all_burns {
         info!(
             "  - Burned {} tokens by {}",
-            burn_data.amount_burned.0, burn_data.holder
+            u128::from(burn_data.amount_burned),
+            burn_data.holder
         );
         info!("    Entity: {}", context.entity_id());
     }
 
     assert_eq!(all_mints.len(), 1, "Expected exactly 1 MintEvent");
     assert_eq!(
-        all_mints[0].1.amount.0, mint_amount,
+        u128::from(all_mints[0].1.amount),
+        mint_amount,
         "Expected mint amount to match"
     );
     assert_eq!(all_burns.len(), 1, "Expected exactly 1 BurnedEvent");
     assert_eq!(
-        all_burns[0].1.amount_burned.0, burn_amount,
+        u128::from(all_burns[0].1.amount_burned),
+        burn_amount,
         "Expected burn amount to match"
     );
 
@@ -1760,7 +1769,7 @@ fn process_kernel_event(ke: &KernelEvent, counts: &mut KernelEventCounts) {
 ///
 /// Kernel events always carry an `execution_id` that correlates related events
 /// across operations and blocks.
-#[ignore]
+#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-951 - https://linear.app/genlabs/issue/GVM-951"]
 #[tokio::test]
 #[rstest]
 async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
@@ -1773,30 +1782,22 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
     let mint_amount = tokens_to_subunits_u128(500, setup.deploy_params.decimals);
     let burn_amount = tokens_to_subunits_u128(100, setup.deploy_params.decimals);
 
-    let mint_receipt = setup
+    let mint_payload = setup
         .issuer
         .mint(
             setup.holder_component_id.into(),
             AmountInSubunits::new(mint_amount),
         )
-        .await
-        .expect("mint should succeed");
-    let mint_activation_id = *mint_receipt.activation_id();
-    mint_receipt
-        .wait_for_outcome()
-        .await
-        .expect("mint outcome should succeed");
+        .expect("build mint payload");
+    let mint_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.deployer_signer, &mint_payload).await;
 
-    let burn_receipt = setup
+    let burn_payload = setup
         .holder
         .burn(AmountInSubunits::new(burn_amount))
-        .await
-        .expect("burn should succeed");
-    let burn_activation_id = *burn_receipt.activation_id();
-    burn_receipt
-        .wait_for_outcome()
-        .await
-        .expect("burn outcome should succeed");
+        .expect("build burn payload");
+    let burn_activation_id =
+        submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
     let start_block =
         compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;

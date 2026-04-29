@@ -1,6 +1,6 @@
 #![cfg(feature = "integration-tests")]
 
-use gen_rpc_client::{BlockIndex, ValidatorRpcApiClient as _};
+use gen_rpc_client::{BlockIndex, GenRpcApiClient as _};
 use gen_test_tools::{
     ValidatorContainer, ValidatorContainerConfig, ValidatorContainerError, ValidatorMode,
     create_test_context,
@@ -21,7 +21,7 @@ async fn validator_container_starts_and_responds_to_rpc() {
 
     // Genesis block should have index 0
     assert_eq!(
-        block.block_index.value(),
+        block.block_index().value(),
         0,
         "genesis block should have index 0"
     );

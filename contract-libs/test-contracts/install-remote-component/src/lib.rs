@@ -55,12 +55,10 @@ pub mod install_remote_component {
 
                 // Prepare install arguments with descriptive names
                 let target_contract = *two_components_system.header().contract();
-                let installation_result = TwoComponentsClient::installer()
+                let installed_component_id = TwoComponentsClient::installer()
                     .remote_component
                     .install(target_contract, config_value, config_name)
                     .await?;
-
-                let installed_component_id = installation_result.installed_component;
 
                 Debug::log(format!(
                     "RemoteComponent installed: {installed_component_id:?}"

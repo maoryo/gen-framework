@@ -66,10 +66,10 @@ fn expand_with_manifest_dir(
 /// - The attribute expects a string literal path that is resolved relative to the
 ///   invoking crate's `CARGO_MANIFEST_DIR`.
 /// - The module must be an **inline module with an empty body** (`mod name {}`).
-///   The macro expands the entire module including the embedded ABI JSON, typed client struct,
-///   and all method wrappers.
+///   The macro expands the entire module including the embedded ABI JSON, typed payload client
+///   struct, and all method payload builders.
 /// - The generated module exposes an `ABI_JSON` constant, the typed client struct, and
-///   async wrappers for every ABI method using `client_sdk`.
+///   payload-first wrappers for every ABI method using `client_sdk`.
 ///
 /// # Example
 /// ```ignore
@@ -78,8 +78,11 @@ fn expand_with_manifest_dir(
 /// #[generate_component_client("artifacts/counter.abi.json")]
 /// pub mod counter {}
 ///
-/// async fn query_value(client: &counter::Counter<impl ::client_sdk::Transport>) -> u64 {
-///     client.get_value().await.unwrap()
+/// fn query_value(
+///     client: &counter::Counter,
+///     sender_entity_id: ::client_sdk::types::EntityId,
+/// ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
+///     client.get_value(sender_entity_id)
 /// }
 /// ```
 ///
@@ -116,9 +119,9 @@ pub fn generate_component_client(attr: TokenStream, item: TokenStream) -> TokenS
 /// #[generate_builtin_client("path/to/account.abi.json")]
 /// pub mod account {
 ///     // Custom items are preserved and included after the generated code
-///     impl<T: ::client_sdk::Transport> Account<T> {
-///         pub fn new_for_entity(entity_id: ::client_sdk::types::EntityId, client: ::client_sdk::Client<T>) -> Self {
-///             Self::new(::client_sdk::types::GvmComponentId::account_for(entity_id), client)
+///     impl Account {
+///         pub fn for_entity(entity_id: ::client_sdk::types::EntityId) -> Self {
+///             Self::at(::client_sdk::types::GvmComponentId::account_for(entity_id))
 ///         }
 ///     }
 /// }
@@ -152,26 +155,25 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
 /// - **One submodule per manifest module** (by role index), each generated using `#[generate_component_client]`.
 /// - `ROLE_COUNT`: number of roles/modules found in the manifest.
 /// - `MANIFEST_PATH` and `MANIFEST_PATH_ABS` constants.
-/// - `push_contract(...)`: runtime-agnostic helper to push all module artifacts via account.
+/// - `push_contract(...)`: payload-first helper to build the push payload for all module artifacts.
 /// - Optional lifecycle helpers (depending on ABI):
-///   - `deploy_contract(...)` when role `0` contains a `deploy` method (returns the typed role-0 client).
-///   - `install_<role>(...)` for each role that contains an `install` method (returns the typed role client).
+///   - `deploy_contract(...)` when role `0` contains a `deploy` method (returns a typed deploy payload).
+///   - `install_<role>(...)` for each role that contains an `install` method (returns a typed install payload).
 ///
 /// # Example
 ///
-/// Push artifacts using a runtime-provided file reader (Tokio / MonoIO / custom):
+/// Build payloads using a runtime-provided file reader (Tokio / MonoIO / custom):
 ///
 /// ```ignore
-/// use client_sdk::AccountClient;
 /// use client_sdk_macros::generate_contract_client;
 ///
 /// #[generate_contract_client("path/to/contract/artifacts/fungible_token_modules.json")]
 /// pub mod fungible_token {}
 ///
-/// async fn push_all<T: client_sdk::Transport>(
-///     account: &AccountClient<T>,
-/// ) -> client_sdk::errors::Result<client_sdk::types::PushId> {
-///     fungible_token::push_contract(account, monoio::fs::read).await
+/// async fn push_all(
+///     entity_id: client_sdk::types::EntityId,
+/// ) -> client_sdk::errors::Result<client_sdk::payload::PushPayload> {
+///     fungible_token::push_contract(entity_id, tokio::fs::read).await
 /// }
 /// ```
 ///

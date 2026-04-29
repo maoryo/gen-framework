@@ -1,7 +1,7 @@
 extern crate alloc;
 
 use alloc::string::{String, ToString};
-use genie::{AmountInSubunits, CallerIdentity, error_type};
+use genie::{AmountInSubunits, CallerIdentity, EntityId, error_type};
 
 /// Possible errors for fungible tokens.
 #[error_type]
@@ -55,6 +55,13 @@ pub enum FungibleTokenError {
     },
     #[error("Caller must be a component (got: {caller:?})")]
     CallerMustBeComponent { caller: CallerIdentity },
+    #[error(
+        "UndefinedEntity error entity did not match callback target entity (error_entity_id: {error_entity_id:?}, callback_entity_id: {callback_entity_id:?})"
+    )]
+    UndefinedEntityDidNotMatchCallbackTarget {
+        error_entity_id: EntityId,
+        callback_entity_id: EntityId,
+    },
     #[error(
         "Remote transfer failed and refund also failed (delivery_error: {delivery_error}, refund_error: {refund_error})"
     )]

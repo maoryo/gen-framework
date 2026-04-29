@@ -15,8 +15,9 @@ use serde_json::Value;
 
 pub use rpc_types::{
     Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetActivationRequest, GetBlockRequest,
-    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest,
-    SimulateActivationRequest, U128String,
+    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest, GetVersionRequest,
+    GetVersionResponse, RPC_PROTOCOL_VERSION, RPC_PROTOCOL_VERSION_HEADER_NAME,
+    SimulateActivationRequest, U64String, U128String,
 };
 pub use rpc_types::{GetAbiByContractCodeIdRequest, GetAbiByContractIdRequest, GetContractRequest};
 
@@ -25,8 +26,8 @@ pub use vm_primitives::ComponentId;
 pub use vm_primitives::EntityId;
 pub use vm_primitives::H256 as StorageKey;
 pub use vm_primitives::TransactionId as TraceId;
-pub use vm_primitives::gvm::DefaultGvmOrigin;
 pub use vm_primitives::gvm::GvmComponentId;
+pub use vm_primitives::gvm::{ComponentOwner, DefaultGvmOrigin};
 
 pub const ACTIVATION_TYPE_GVM: &str = "GVM";
 
@@ -48,28 +49,22 @@ pub const ACTIVATION_TYPE_GVM: &str = "GVM";
     JsonSchema,
 )]
 #[serde(transparent)]
-pub struct LamportTimestamp(U128String);
+pub struct LamportTimestamp(U64String);
 
 impl LamportTimestamp {
     /// Returns the inner numeric value.
-    pub fn value(&self) -> u128 {
+    pub fn value(&self) -> u64 {
         self.0.value()
-    }
-}
-
-impl From<u128> for LamportTimestamp {
-    fn from(value: u128) -> Self {
-        Self(U128String::from(value))
     }
 }
 
 impl From<u64> for LamportTimestamp {
     fn from(value: u64) -> Self {
-        Self(U128String::from(value))
+        Self(U64String::from(value))
     }
 }
 
-impl From<LamportTimestamp> for u128 {
+impl From<LamportTimestamp> for u64 {
     fn from(value: LamportTimestamp) -> Self {
         value.value()
     }
@@ -219,7 +214,7 @@ pub struct ClosedBlock {
 pub struct OperationResult {
     /// The component that was the target of this operation.
     pub target_component: ComponentId,
-    /// Continuations (internal activation ids) created by this operation.
+    /// Continuations (internal activation IDs) created by this operation.
     pub continuations: Vec<ActivationId>,
     /// Events emitted by this operation.
     pub events: Vec<Event>,
@@ -250,7 +245,7 @@ pub enum ExecutionOutcome {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
 pub struct ActivationStart {
     /// Entity sequence number for ordering within the entity.
-    pub entity_sequence_number: U128String,
+    pub entity_sequence_number: U64String,
     /// The activation that started (internal or external), encoded as base64 bytes.
     pub activation: Base64Bytes,
 }
@@ -274,12 +269,12 @@ pub enum BlockOrderEventKind {
     ActivationEnd(ActivationEnd),
 }
 
-/// A block-level order event including its activation id, entity id, timestamp, and payload.
+/// A block-level order event including its activation ID, entity ID, timestamp, and payload.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
 pub struct BlockOrderEvent {
-    /// Activation id for which this event is recorded.
+    /// Activation ID for which this event is recorded.
     pub activation_id: ActivationId,
-    /// Entity id on which this activation was executed.
+    /// Entity ID on which this activation was executed.
     pub entity: EntityId,
     /// Lamport timestamp associated with this event.
     pub timestamp: LamportTimestamp,
@@ -319,41 +314,108 @@ pub struct AbiFunction {
 /// Trace metadata returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct TraceInfo {
-    /// Activation ids included in this trace.
+    /// Activation IDs included in this trace.
     pub activations: Vec<ActivationId>,
+}
+
+/// Transport response returned by `gen_getTrace`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct GetTraceResponse {
+    activations: Vec<ActivationId>,
+}
+
+impl GetTraceResponse {
+    /// Creates a new `GetTraceResponse`.
+    pub fn new(activations: Vec<ActivationId>) -> Self {
+        Self { activations }
+    }
+
+    /// Returns the activation ids included in this trace.
+    pub fn activations(&self) -> &[ActivationId] {
+        &self.activations
+    }
+
+    /// Consumes the response and returns the trace as a domain model.
+    pub fn into_trace_info(self) -> TraceInfo {
+        self.into()
+    }
+}
+
+impl From<TraceInfo> for GetTraceResponse {
+    fn from(value: TraceInfo) -> Self {
+        Self::new(value.activations)
+    }
+}
+
+impl From<GetTraceResponse> for TraceInfo {
+    fn from(value: GetTraceResponse) -> Self {
+        Self {
+            activations: value.activations,
+        }
+    }
+}
+
+/// Transport response returned by `gen_getBlock`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
+pub struct GetBlockResponse {
+    block_index: BlockIndex,
+    order_events: Vec<BlockOrderEvent>,
+}
+
+impl GetBlockResponse {
+    /// Creates a new `GetBlockResponse`.
+    pub fn new(block_index: BlockIndex, order_events: Vec<BlockOrderEvent>) -> Self {
+        Self {
+            block_index,
+            order_events,
+        }
+    }
+
+    /// Returns the block index.
+    pub fn block_index(&self) -> &BlockIndex {
+        &self.block_index
+    }
+
+    /// Returns the aggregated order events.
+    pub fn order_events(&self) -> &[BlockOrderEvent] {
+        &self.order_events
+    }
+
+    /// Consumes the response and returns the domain block model.
+    pub fn into_closed_block(self) -> ClosedBlock {
+        self.into()
+    }
+}
+
+impl From<ClosedBlock> for GetBlockResponse {
+    fn from(value: ClosedBlock) -> Self {
+        Self::new(value.block_index, value.order_events)
+    }
+}
+
+impl From<GetBlockResponse> for ClosedBlock {
+    fn from(value: GetBlockResponse) -> Self {
+        ClosedBlock::builder()
+            .block_index(value.block_index)
+            .order_events(value.order_events)
+            .build()
+    }
 }
 
 /// Entity metadata returned by the API.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct EntityInfo {
     /// Entity owner address.
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
     /// Component ids attached to this entity.
     pub components: Vec<GvmComponentId>,
 }
 
 /// Domain-specific event emitted during activation execution.
 ///
-/// `payload` is the base64-encoded Borsh bytes of the *concrete* payload type
-/// for the event's `event_type`:
-/// - `Gvm` / `GvmKernel`: `borsh(GvmEventPayload)`
-/// - `Gss`: `borsh(GssCodeData)`
-///
-/// # Example
-/// ```ignore
-/// let event: Event = ...; // from RPC
-/// match event.event_type.as_str() {
-///     "Gvm" | "GvmKernel" => {
-///         let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?;
-///         // handle payload
-///     }
-///     "Gss" => {
-///         let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?;
-///         // handle payload
-///     }
-///     other => anyhow::bail!("unsupported event_type {other}"),
-/// }
-/// ```
+/// The `payload` field contains base64-encoded Borsh bytes whose concrete type depends
+/// on `event_type`: "Gvm"/"GvmKernel" events carry a GvmEventPayload, and "Gss" events
+/// carry a GssCodeData.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 pub struct Event {
     /// Event schema version.
@@ -377,11 +439,11 @@ pub struct ActivationInfo {
     pub from: EntityId,
     /// Target entity.
     pub to: EntityId,
-    /// Gas used as strings to preserve precision (implementation dependent).
+    /// Gas consumed by this activation, broken down by resource type.
     pub gas_used: ConsumedGas,
-    /// Parent activation id, if any.
+    /// Parent activation ID, if any.
     pub parent_activation: Option<ActivationId>,
-    /// Continuation activation ids, if any.
+    /// Continuation activation IDs, if any.
     pub continuations: Vec<ActivationId>,
     /// Block index where the activation started.
     pub start_block: BlockIndex,
@@ -395,6 +457,36 @@ pub struct ActivationInfo {
     pub activation_type: String,
     /// Domain-specific events emitted during execution.
     pub events: Vec<Event>,
+}
+
+/// Transport response returned by `gen_getActivation`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct GetActivationResponse {
+    activation: ActivationInfo,
+}
+
+impl GetActivationResponse {
+    /// Creates a new `GetActivationResponse`.
+    pub fn new(activation: ActivationInfo) -> Self {
+        Self { activation }
+    }
+
+    /// Returns the activation details.
+    pub fn activation(&self) -> &ActivationInfo {
+        &self.activation
+    }
+}
+
+impl From<ActivationInfo> for GetActivationResponse {
+    fn from(value: ActivationInfo) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<GetActivationResponse> for ActivationInfo {
+    fn from(value: GetActivationResponse) -> Self {
+        value.activation
+    }
 }
 
 /// Per-activation result from activation simulation.

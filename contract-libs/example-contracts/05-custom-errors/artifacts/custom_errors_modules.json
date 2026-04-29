@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "custom-errors-example",
+  "contract_name": "custom_errors",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "custom_errors_0_root.o",
+      "abi_path": "custom_errors_0_root.abi.json"
+    },
+    {
+      "name": "resetter",
+      "component_type_index": 1,
+      "object_path": "custom_errors_1_resetter.o",
+      "abi_path": "custom_errors_1_resetter.abi.json"
+    }
+  ]
+}

@@ -1,0 +1,380 @@
+{
+  "contract_name": "suspend_allocation_bench",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_last_heavy_work_checksum",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_last_ping_pong_bounce_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_last_small_live_bytes_in_bytes",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "heavy_work",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "SuspendAllocationBenchComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "ping",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "bounce_count",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "run_ping_pong",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "worker_component_id",
+          "type": {
+            "named": "GvmComponentId"
+          }
+        },
+        {
+          "name": "bounce_count",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u32"
+          }
+        }
+      ],
+      "is_async": true
+    }
+  ],
+  "types": [
+    {
+      "name": "GvmComponentId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmComponentId",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "component_entity_id",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "header",
+                  "type": {
+                    "struct": {
+                      "fields": [
+                        {
+                          "name": "version",
+                          "type": {
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "index",
+                          "type": {
+                            "tuple": [
+                              {
+                                "primitive": "u32"
+                              }
+                            ]
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "contract",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "deployer",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "tuple": [
+                                          {
+                                            "tuple": [
+                                              {
+                                                "array": {
+                                                  "inner": {
+                                                    "primitive": "u8"
+                                                  },
+                                                  "length": 32
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        },
+                        {
+                          "name": "component_code_id",
+                          "type": {
+                            "struct": {
+                              "fields": [
+                                {
+                                  "name": "contract_code_id",
+                                  "type": {
+                                    "struct": {
+                                      "fields": [
+                                        {
+                                          "name": "pusher_entity",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "tuple": [
+                                                  {
+                                                    "tuple": [
+                                                      {
+                                                        "array": {
+                                                          "inner": {
+                                                            "primitive": "u8"
+                                                          },
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        },
+                                        {
+                                          "name": "push_index",
+                                          "type": {
+                                            "tuple": [
+                                              {
+                                                "primitive": "u32"
+                                              }
+                                            ]
+                                          },
+                                          "docs": []
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "docs": []
+                                },
+                                {
+                                  "name": "component_type_index",
+                                  "type": {
+                                    "tuple": [
+                                      {
+                                        "primitive": "u32"
+                                      }
+                                    ]
+                                  },
+                                  "docs": []
+                                }
+                              ]
+                            }
+                          },
+                          "docs": []
+                        }
+                      ]
+                    }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "SuspendAllocationBenchComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Worker",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "SuspendAllocationBenchRoot",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "last_ping_pong_bounce_count",
+        "type": {
+          "primitive": "u32"
+        },
+        "docs": []
+      },
+      {
+        "name": "last_heavy_work_checksum",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      },
+      {
+        "name": "last_small_live_bytes_in_bytes",
+        "type": {
+          "primitive": "u32"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

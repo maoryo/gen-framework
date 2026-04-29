@@ -4,29 +4,28 @@
 //! and create an activation payload for pushing code to the Account.
 
 use bytes::Bytes;
-use ecalls::types::{ACCOUNT_PUSH_FUNC, ComponentCall};
+use ecalls::types::ACCOUNT_PUSH_FUNC;
 use gen_contract_metadata::artifacts_manifest::ContractArtifactsManifest;
 use gen_riscv_artifact::RiscvCodeArtifact;
 use gen_rpc_client::types::Base64Bytes;
 use gen_rpc_wire::{
-    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION, ExternalActivation,
+    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION,
+    ExternalActivationHeader, default_external_activation_valid_until_block,
 };
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use tokio::fs::read;
 use vm_primitives::{
-    BlockIndex, EddsaPublicKey, EddsaSignature, EntityId,
     external_activation::ChainId,
     gvm::{
         ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
-        GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId, GvmPushIndex,
+        GvmComponentId, GvmComponentIndex, GvmContract, GvmPushIndex,
     },
 };
 
 use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_bytes};
-use crate::account::AccountClient;
 use crate::errors::{Result, SdkError};
-use crate::{Transport, errors::TracePollingError};
+use crate::gen_signer::GenSigner;
 
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
@@ -66,6 +65,12 @@ pub enum PushError {
         "manifest contains no modules - at least one module is required\nhelp: regenerate the manifest; it should include a non-empty `modules` array"
     )]
     EmptyManifest,
+
+    /// Push payload was constructed without any code artifacts.
+    #[error(
+        "push requires at least one code artifact\nhelp: provide a non-empty artifact bundle before building the push payload"
+    )]
+    EmptyArtifacts,
 
     /// Role indices are not contiguous starting at 0.
     #[error(
@@ -208,27 +213,27 @@ where
     ReadFile: Fn(PathBuf) -> ReadFut,
     ReadFut: Future<Output = std::io::Result<Vec<u8>>>,
 {
-    let manifest_path = manifest_path.as_ref();
+    let manifest_path_ref = manifest_path.as_ref();
 
     // Validate file path exists
-    if !manifest_path.exists() {
-        return Err(PushError::FileNotFound(manifest_path.to_path_buf()));
+    if !manifest_path_ref.exists() {
+        return Err(PushError::FileNotFound(manifest_path_ref.to_path_buf()));
     }
 
     // Validate file is actually a file (not a directory)
-    if !manifest_path.is_file() {
-        return Err(PushError::NotAFile(manifest_path.to_path_buf()));
+    if !manifest_path_ref.is_file() {
+        return Err(PushError::NotAFile(manifest_path_ref.to_path_buf()));
     }
 
-    let json_bytes = read_file(manifest_path.to_path_buf())
+    let json_bytes = read_file(manifest_path_ref.to_path_buf())
         .await
-        .map_err(|e| PushError::ReadManifestFailed(manifest_path.to_path_buf(), e))?;
+        .map_err(|e| PushError::ReadManifestFailed(manifest_path_ref.to_path_buf(), e))?;
     let json_content = String::from_utf8(json_bytes)
-        .map_err(|e| PushError::ManifestNotUtf8(manifest_path.to_path_buf(), e))?;
+        .map_err(|e| PushError::ManifestNotUtf8(manifest_path_ref.to_path_buf(), e))?;
 
     // Parse JSON as ContractArtifactsManifest (matches genie manifest format)
     let manifest: ContractArtifactsManifest = serde_json::from_str(&json_content)
-        .map_err(|e| PushError::ParseManifestFailed(manifest_path.to_path_buf(), e))?;
+        .map_err(|e| PushError::ParseManifestFailed(manifest_path_ref.to_path_buf(), e))?;
 
     let modules = manifest.modules();
     if modules.is_empty() {
@@ -236,9 +241,9 @@ where
     }
 
     // Get the directory of the manifest file to resolve relative ELF file paths
-    let manifest_dir = manifest_path
+    let manifest_dir = manifest_path_ref
         .parent()
-        .ok_or_else(|| PushError::CannotDetermineManifestDir(manifest_path.to_path_buf()))?;
+        .ok_or_else(|| PushError::CannotDetermineManifestDir(manifest_path_ref.to_path_buf()))?;
 
     // Sort by component_type_index and validate contiguity.
     let mut modules_sorted: Vec<_> = modules.iter().collect();
@@ -304,57 +309,6 @@ where
     Ok(code_artifacts)
 }
 
-/// Push all contract artifacts described by a genie artifacts manifest via the account.
-///
-/// This is runtime-agnostic: the caller provides the async file reader.
-///
-/// # Arguments
-///
-/// * `account` - Account client scoped to the pushing entity.
-/// * `manifest_path` - Path to the `ContractArtifactsManifest` JSON file.
-/// * `read_file` - Async file reader (Tokio, MonoIO, etc.) that returns the file bytes.
-///
-/// # Returns
-///
-/// Returns the resulting `GvmContractCodeId` if the account push succeeds.
-///
-/// # Errors
-///
-/// - Returns `SdkError::Transport` if loading artifacts from the manifest fails.
-/// - Returns `SdkError::TracePolling` if the activation trace does not produce exactly one
-///   terminal activation-result event.
-pub async fn push_from_manifest_with_reader<T, ReadFile, ReadFut>(
-    account: &AccountClient<T>,
-    manifest_path: &Path,
-    read_file: ReadFile,
-) -> PushResult<GvmContractCodeId>
-where
-    T: Transport,
-    ReadFile: Fn(PathBuf) -> ReadFut,
-    ReadFut: Future<Output = std::io::Result<Vec<u8>>>,
-{
-    let artifacts = code_artifacts_from_manifest_with_reader(manifest_path, read_file).await?;
-    let expected_artifacts = artifacts.len();
-
-    let push_receipt = account.push(artifacts).await?;
-    let code_ids: Vec<GvmComponentCodeId> = push_receipt.wait_for_outcome().await?.into_result();
-
-    if code_ids.len() != expected_artifacts {
-        return Err(PushError::WrongNumberOfCodeIds {
-            expected: expected_artifacts,
-            actual: code_ids.len(),
-        });
-    }
-
-    // Get the first code ID (root component type, push index 0) and return a contract code id.
-    let first = code_ids
-        .first()
-        .ok_or_else(|| SdkError::TracePolling(TracePollingError::NoRootActivationResult))?;
-    let push_index = first.push_index();
-    let pusher_entity = *account.component_id().component_entity_id();
-    Ok(GvmContractCodeId::new(pusher_entity, push_index))
-}
-
 /// Creates a push activation payload from a contract artifacts manifest.
 ///
 /// This function reads the manifest file, loads all ELF files referenced in the manifest,
@@ -364,7 +318,7 @@ where
 /// # Arguments
 ///
 /// * `manifest_path` - Path to the ContractArtifactsManifest JSON file
-/// * `entity_id` - Entity ID to push to (as a hex string with 0x prefix)
+/// * `signer` - Real signer used to target and authenticate the account push
 ///
 /// # Returns
 ///
@@ -376,51 +330,47 @@ where
 /// Returns `PushError` if any step fails (file I/O, parsing, validation, etc.)
 pub async fn push_payload_from_manifest(
     manifest_path: impl AsRef<Path>,
-    entity_id: &str,
+    signer: &GenSigner,
 ) -> PushResult<Base64Bytes> {
-    let manifest_path = manifest_path.as_ref();
-    let code_artifacts = code_artifacts_from_manifest_with_reader(manifest_path, read).await?;
+    let manifest_path_ref = manifest_path.as_ref();
+    let code_artifacts = code_artifacts_from_manifest_with_reader(manifest_path_ref, read).await?;
 
     let serialized_artifacts =
         borsh::to_vec(&code_artifacts).map_err(PushError::SerializeArtifactsFailed)?;
 
-    let entity_id: EntityId = entity_id
-        .parse()
-        .map_err(|e| PushError::InvalidEntityId(format!("{e}")))?;
+    let target_entity_id = signer.entity_id();
 
     let account_component_id = GvmComponentId::new(
-        entity_id,
+        target_entity_id,
         GvmComponentHeader::builder()
             .version(ContractVersion::LATEST)
             .index(GvmComponentIndex::ACCOUNT)
-            .contract(GvmContract::new(entity_id, GvmComponentIndex::ACCOUNT))
+            .contract(GvmContract::new(
+                target_entity_id,
+                GvmComponentIndex::ACCOUNT,
+            ))
             .component_code_id(GvmComponentCodeId::new(
-                entity_id,
+                target_entity_id,
                 GvmPushIndex::new(0),
                 ComponentTypeIndex::ROOT,
             ))
             .build(),
     );
-
-    // Build component call for Account push
-    let component_call = ComponentCall::new(
-        account_component_id,
-        ACCOUNT_PUSH_FUNC,
-        serialized_artifacts,
-    );
-
-    // Build canonical external activation wire payload.
-    // TODO(CORE-561): Use canonical signing flow and protocol-config header fields.
-    let payload = ExternalActivation::builder()
-        .component_call(component_call)
-        .to(entity_id)
-        .signer(EddsaPublicKey::from(entity_id))
-        .signature(EddsaSignature::new([0u8; 64]))
+    let header = ExternalActivationHeader::builder()
         .version(EXTERNAL_ACTIVATION_VERSION)
         .chain_id(PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID)
-        .valid_until_block(BlockIndex::new(u128::MAX))
+        .valid_until_block(default_external_activation_valid_until_block())
         .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
         .build();
+
+    let signable_payload = crate::gen_client::ActivationPayload::builder()
+        .component_id(account_component_id)
+        .function(ACCOUNT_PUSH_FUNC)
+        .args_bytes(serialized_artifacts)
+        .build();
+    let payload = signer
+        .sign_activation_payload(&signable_payload, header)
+        .map_err(SdkError::from)?;
 
     // Serialize payload to borsh bytes
     let activation_bytes = borsh::to_vec(&payload).map_err(PushError::SerializeActivationFailed)?;

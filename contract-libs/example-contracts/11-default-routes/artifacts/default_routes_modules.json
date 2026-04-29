@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "default-routes-example",
+  "contract_name": "default_routes",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "default_routes_0_root.o",
+      "abi_path": "default_routes_0_root.abi.json"
+    }
+  ]
+}

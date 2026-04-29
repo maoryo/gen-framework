@@ -1,0 +1,73 @@
+{
+  "contract_name": "root_counter",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_counter",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "increment",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "reset",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "RootCounter",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "contract_name": "missing_target_errors",
+  "encoding": "Borsh",
+  "module_name": "worker",
+  "component_type_index": 1,
+  "methods": [
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "owner_pong",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "pong",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": []
+}

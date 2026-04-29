@@ -171,6 +171,7 @@ fn build_self_ref_component_info(
             .component_type_index(idx)
             .has_routers(has_routers)
             .entry_functions(info.entry_functions.clone())
+            .install_functions(info.install_functions.clone())
             .local_type_names(local_type_names)
             .imported_type_paths(imported_type_paths)
             .build()
@@ -326,7 +327,7 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
     let component_traits = generate_component_traits(&contract_name.to_string(), &component_names);
 
     // Generate contract-level infrastructure
-    let contract_infra = generate_contract_infrastructure(contract_name, component_infos)?;
+    let contract_infra = generate_contract_infrastructure(contract_name, component_infos);
 
     // Generate contract reference types from Cargo.toml metadata (if present)
     let metadata = read_genie_metadata().unwrap_or_default();
@@ -382,6 +383,8 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
     Ok(quote! {
         #(#module_attrs)*
         #module_vis mod #module_ident {
+            #![allow(clippy::unused_async)]
+
             extern crate alloc;
 
             // User-defined items (types, helpers, non-component modules, etc.)
@@ -405,7 +408,9 @@ fn assemble_contract_output(parsed: ParsedContract) -> Result<TokenStream2, Erro
 
 #[cfg(test)]
 mod tests {
-    use super::collect_imported_type_paths;
+    use super::{collect_imported_type_paths, contract_macro_impl};
+    use proc_macro2::TokenStream as TokenStream2;
+    use quote::quote;
     use syn::parse_quote;
 
     #[test]
@@ -442,5 +447,35 @@ mod tests {
             imported_paths.get("Alpha"),
             Some(&"external_contract::types::Alpha".to_string())
         );
+    }
+
+    #[test]
+    fn contract_macro_adds_unused_async_allow_to_generated_module() {
+        let contract_module: syn::ItemMod = parse_quote! {
+            pub mod lint_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #contract_module });
+        let output = result.to_string();
+
+        assert!(
+            syn::parse2::<syn::File>(result.clone()).is_ok(),
+            "generated tokens should parse as valid Rust"
+        );
+        assert!(output.contains("pub mod lint_test"));
+        assert!(output.contains("# ! [allow (clippy :: unused_async)]"));
     }
 }

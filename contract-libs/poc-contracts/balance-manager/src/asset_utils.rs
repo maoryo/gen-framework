@@ -105,15 +105,16 @@ pub fn build_asset_config(
     base_token_holder: Option<ft_impl::Holder>,
     quote_token_holder: Option<ft_impl::Holder>,
 ) -> Result<AssetConfig> {
-    let (base_asset, quote_asset) = validate_assets_configured(base_asset, quote_asset)?;
-    let (base_token_holder, quote_token_holder) =
+    let (validated_base_asset, validated_quote_asset) =
+        validate_assets_configured(base_asset, quote_asset)?;
+    let (validated_base_token_holder, validated_quote_token_holder) =
         validate_holders_installed(base_token_holder, quote_token_holder)?;
 
     Ok(AssetConfig {
-        base_asset,
-        quote_asset,
-        base_token_holder,
-        quote_token_holder,
+        base_asset: validated_base_asset,
+        quote_asset: validated_quote_asset,
+        base_token_holder: validated_base_token_holder,
+        quote_token_holder: validated_quote_token_holder,
     })
 }
 

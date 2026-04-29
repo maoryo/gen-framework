@@ -1,0 +1,184 @@
+syntax = "proto3";
+
+package gen.rpc.v1;
+
+import "types.proto";
+
+// Public Gen RPC surface.
+//
+// JSON-RPC adapters keep the existing wire names (`gen_*`) and serialization rules.
+// gRPC uses the canonical protobuf schema defined here.
+service GenRpc {
+  // JSON-RPC: gen_submitActivation
+  rpc SubmitActivation(SubmitActivationRequest) returns (SubmitActivationResponse);
+  // JSON-RPC: gen_view
+  rpc View(ViewRequest) returns (ViewResponse);
+  // JSON-RPC: gen_getBalance
+  rpc GetBalance(GetBalanceRequest) returns (GetBalanceResponse);
+  // JSON-RPC: gen_getBalances
+  rpc GetBalances(GetBalancesRequest) returns (GetBalancesResponse);
+  // JSON-RPC: gen_getComponent
+  rpc GetComponent(GetComponentRequest) returns (GetComponentResponse);
+  // JSON-RPC: gen_getStorageAt
+  rpc GetStorageAt(GetStorageAtRequest) returns (GetStorageAtResponse);
+  // JSON-RPC: gen_getBlock
+  rpc GetBlock(GetBlockRequest) returns (GetBlockResponse);
+  // JSON-RPC: gen_getCurrentBlockIndex
+  rpc GetCurrentBlockIndex(GetCurrentBlockIndexRequest) returns (GetCurrentBlockIndexResponse);
+  // JSON-RPC: gen_getContract
+  rpc GetContract(GetContractRequest) returns (GetContractResponse);
+  // JSON-RPC: gen_getAbiByContractId
+  rpc GetAbiByContractId(GetAbiByContractIdRequest) returns (GetAbiByContractIdResponse);
+  // JSON-RPC: gen_getAbiByContractCodeId
+  rpc GetAbiByContractCodeId(GetAbiByContractCodeIdRequest) returns (GetAbiByContractCodeIdResponse);
+  // JSON-RPC: gen_getTrace
+  rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+  // JSON-RPC: gen_getEntity
+  rpc GetEntity(GetEntityRequest) returns (GetEntityResponse);
+  // JSON-RPC: gen_getActivation
+  rpc GetActivation(GetActivationRequest) returns (GetActivationResponse);
+  // JSON-RPC: gen_simulateActivation
+  rpc SimulateActivation(SimulateActivationRequest) returns (SimulateActivationResponse);
+  // JSON-RPC: gen_getVersion
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+}
+
+message SubmitActivationRequest {
+  // Raw Borsh activation bytes. The JSON-RPC adapter continues to expose this as base64.
+  bytes payload = 1;
+}
+
+message SubmitActivationResponse {
+  ActivationId activation_id = 1;
+}
+
+message ViewRequest {
+  // Raw Borsh read-only activation bytes. The JSON-RPC adapter continues to expose this as base64.
+  bytes payload = 1;
+}
+
+message ViewResponse {
+  ViewResult result = 1;
+}
+
+message GetBalanceRequest {
+  EntityId entity_id = 1;
+  GvmContract gvm_contract = 2;
+}
+
+message GetBalanceResponse {
+  Amount balance = 1;
+}
+
+message GetBalancesRequest {
+  EntityId entity_id = 1;
+}
+
+message ContractBalance {
+  GvmContract contract = 1;
+  Amount balance = 2;
+}
+
+message GetBalancesResponse {
+  repeated ContractBalance balances = 1;
+}
+
+message GetComponentRequest {
+  GvmComponentId component_id = 1;
+}
+
+message GetComponentResponse {
+  AbiJson abi = 1;
+  GvmComponentId component_id = 2;
+  ComponentOwner owner = 3;
+}
+
+message GetStorageAtRequest {
+  ComponentId component_id = 1;
+  StorageKey key = 2;
+}
+
+message GetStorageAtResponse {
+  optional bytes value = 1;
+}
+
+message GetBlockRequest {
+  BlockIndex block_index = 1;
+}
+
+message GetBlockResponse {
+  BlockIndex block_index = 1;
+  repeated BlockOrderEvent order_events = 2;
+}
+
+message GetCurrentBlockIndexRequest {}
+
+message GetCurrentBlockIndexResponse {
+  BlockIndex block_index = 1;
+}
+
+message GetContractRequest {
+  GvmContract contract = 1;
+}
+
+message GetContractResponse {
+  repeated AbiJson abis = 1;
+  ContractDetails details = 2;
+}
+
+message GetAbiByContractIdRequest {
+  GvmContract contract = 1;
+}
+
+message GetAbiByContractIdResponse {
+  repeated AbiJson abis = 1;
+}
+
+message GetAbiByContractCodeIdRequest {
+  GvmContractCodeId contract_code_id = 1;
+}
+
+message GetAbiByContractCodeIdResponse {
+  repeated AbiJson abis = 1;
+}
+
+message GetTraceRequest {
+  TraceId trace_id = 1;
+}
+
+message GetTraceResponse {
+  repeated ActivationId activations = 1;
+}
+
+message GetEntityRequest {
+  EntityId entity_id = 1;
+}
+
+message GetEntityResponse {
+  ComponentOwner owner = 1;
+  repeated GvmComponentId components = 2;
+}
+
+message GetActivationRequest {
+  ActivationId activation_id = 1;
+}
+
+message GetActivationResponse {
+  ActivationInfo activation = 1;
+}
+
+message SimulateActivationRequest {
+  bytes payload = 1;
+  BlockIndex block_index = 2;
+}
+
+message SimulateActivationResponse {
+  repeated SimulationActivationResult activation_results = 1;
+}
+
+message GetVersionRequest {}
+
+message GetVersionResponse {
+  string release_version = 1;
+  string rpc_protocol_version = 2;
+}

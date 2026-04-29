@@ -6,6 +6,7 @@
 //! - Component-level helper methods (client, context, callbacks)
 //! - Installation request entry point for root components
 
+use bon::Builder;
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{format_ident, quote};
 use std::collections::{HashMap, HashSet};
@@ -42,9 +43,12 @@ use super::helpers::{
 };
 use super::installers::generate_component_installer;
 use super::routers::{
-    generate_callback_field, generate_callback_field_init, generate_local_router_method,
-    generate_private_local_router_method, generate_private_remote_router_method,
-    generate_remote_router_method, generate_router_structure,
+    RouterMethodSets, generate_callback_field, generate_callback_field_init,
+    generate_configured_local_router_method, generate_configured_private_local_router_method,
+    generate_configured_private_remote_router_method, generate_configured_remote_router_method,
+    generate_local_router_method, generate_private_local_router_method,
+    generate_private_remote_router_method, generate_remote_router_method,
+    generate_router_structure,
 };
 
 use crate::contract_macro::validation::ROLE_ASSIGNMENT_MISSING_MSG;
@@ -80,13 +84,11 @@ fn parse_installation_request_return_type_path(
 }
 
 fn installation_return_type_span(component_info: &ComponentInfo) -> Option<Span> {
-    component_info
-        .installation_request_function
-        .as_ref()
-        .and_then(|func| match &func.output {
-            ReturnType::Type(_, ty) => Some(ty.span()),
-            ReturnType::Default => None,
-        })
+    let func = component_info.installation_request_function.as_ref()?;
+    match &func.output {
+        ReturnType::Type(_, ty) => Some(ty.span()),
+        ReturnType::Default => None,
+    }
 }
 
 fn use_tree_contains_ident(tree: &UseTree, ident: &str) -> bool {
@@ -235,7 +237,7 @@ pub(crate) fn generate_component_with_infrastructure(
     }
 
     // Generate component infrastructure
-    let routers = generate_component_routers(component_info)?;
+    let routers = generate_component_routers(component_info);
     let installer = if !component_info.is_root {
         generate_component_installer(
             &component_info.name,
@@ -503,8 +505,8 @@ fn generate_entry_point_wrapper(
             is_deploy,
         )?)
     };
-    let entry_point_name = if let Some(entry_point_str) = &entry_point_str {
-        format_ident!("{}", entry_point_str)
+    let entry_point_name = if let Some(ep_str) = &entry_point_str {
+        format_ident!("{}", ep_str)
     } else {
         format_ident!("{}", INSTALLATION_REQUEST)
     };
@@ -520,7 +522,7 @@ fn generate_entry_point_wrapper(
         // 3. Call the function with the component type enum
 
         // Create synthetic parameter for ComponentTypeIndex
-        let role_type: Type = syn::parse_quote! { genie::ComponentTypeIndex };
+        let role_type: Type = syn::parse_quote! { ::genie::ComponentTypeIndex };
         let role_pat: syn::Pat = syn::parse_quote! { component_type_index };
         let role_fn_arg = FnArg::Typed(PatType {
             attrs: vec![],
@@ -553,7 +555,7 @@ fn generate_entry_point_wrapper(
             let component_type: #component_type_ident = match core::convert::TryInto::try_into(component_type_index) {
                 Ok(component_type) => component_type,
                 Err(()) => {
-                    genie::ExecutionContext::debug_message(
+                    ::genie::ExecutionContext::debug_message(
                         &format!("> {}::{} invalid component_type_index", #module_name_str, #entry_point_name_str),
                     );
                     return 1;
@@ -629,16 +631,23 @@ fn generate_entry_point_wrapper(
     // Generate cleanup code
     let self_ptr_cleanup = if needs_storage_management {
         quote! {
-            genie::ExecutionContext::clear_self_ptr();
-            genie::ExecutionContext::clear_callbacks();
+            ::genie::ExecutionContext::clear_self_ptr();
+            ::genie::ExecutionContext::clear_callbacks();
         }
     } else {
         quote! {}
     };
 
     // Generate wrapper based on whether function is async
+    let wrapper_generation_flags = WrapperGenerationFlags::builder()
+        .uses_self(uses_self)
+        .needs_storage_management(needs_storage_management)
+        .needs_final_save(needs_final_save)
+        .is_install_or_deploy(is_install_or_deploy)
+        .build();
+
     if func_info.is_async {
-        generate_async_entry_point_wrapper(
+        Ok(generate_async_entry_point_wrapper(
             &cfg_attr,
             &entry_point_name,
             &entry_point_name_str,
@@ -651,14 +660,11 @@ fn generate_entry_point_wrapper(
             fn_name,
             &param_names,
             &function_call_prep,
-            uses_self,
-            needs_storage_management,
-            needs_final_save,
-            is_install_or_deploy,
+            wrapper_generation_flags,
             component_info,
-        )
+        ))
     } else {
-        generate_sync_entry_point_wrapper(
+        Ok(generate_sync_entry_point_wrapper(
             &cfg_attr,
             &entry_point_name,
             &entry_point_name_str,
@@ -671,12 +677,9 @@ fn generate_entry_point_wrapper(
             fn_name,
             &param_names,
             &function_call_prep,
-            uses_self,
-            needs_storage_management,
-            needs_final_save,
-            is_install_or_deploy,
+            wrapper_generation_flags,
             component_info,
-        )
+        ))
     }
 }
 
@@ -727,10 +730,18 @@ fn generate_self_ptr_setup(
     };
 
     quote! {
-        genie::ExecutionContext::set_self_ptr(&mut instance);
+        ::genie::ExecutionContext::set_self_ptr(&mut instance);
         #prologue
         #epilogue_setup
     }
+}
+
+#[derive(Builder, Clone, Copy)]
+struct WrapperGenerationFlags {
+    uses_self: bool,
+    needs_storage_management: bool,
+    needs_final_save: bool,
+    is_install_or_deploy: bool,
 }
 
 /// Generate async entry point wrapper.
@@ -748,13 +759,10 @@ fn generate_async_entry_point_wrapper(
     fn_name: &syn::Ident,
     param_names: &[proc_macro2::TokenStream],
     function_call_prep: &TokenStream2,
-    uses_self: bool,
-    needs_storage_management: bool,
-    needs_final_save: bool,
-    is_install_or_deploy: bool,
+    wrapper_generation_flags: WrapperGenerationFlags,
     component_info: &ComponentInfo,
-) -> Result<TokenStream2, syn::Error> {
-    let function_call = if uses_self {
+) -> TokenStream2 {
+    let function_call = if wrapper_generation_flags.uses_self {
         quote! {
             let fut = instance.#fn_name(#(#param_names),*);
         }
@@ -768,14 +776,14 @@ fn generate_async_entry_point_wrapper(
         }
     };
 
-    let final_storage_save_async = if needs_final_save {
+    let final_storage_save_async = if wrapper_generation_flags.needs_final_save {
         generate_storage_saving_via_ptr(struct_name, &component_info.struct_fields)
     } else {
         quote! {}
     };
 
-    let async_cleanup_and_save = if needs_storage_management {
-        if needs_final_save {
+    let async_cleanup_and_save = if wrapper_generation_flags.needs_storage_management {
+        if wrapper_generation_flags.needs_final_save {
             quote! {
                 #final_storage_save_async
                 #self_ptr_cleanup
@@ -787,7 +795,7 @@ fn generate_async_entry_point_wrapper(
         quote! {}
     };
 
-    let async_result_handling = if is_install_or_deploy {
+    let async_result_handling = if wrapper_generation_flags.is_install_or_deploy {
         generate_async_result_handling_with_self_save(
             entry_point_name,
             &component_info.name,
@@ -801,7 +809,7 @@ fn generate_async_entry_point_wrapper(
         )
     };
 
-    Ok(quote! {
+    quote! {
         #cfg_attr
         #[unsafe(link_section = ".text.init")]
         #[unsafe(no_mangle)]
@@ -810,14 +818,14 @@ fn generate_async_entry_point_wrapper(
             use alloc::format;
             use core::future::Future;
             use core::task::{Context, Poll};
-            use genie::futures_task::noop_waker_ref;
-            use genie::pin_utils::pin_mut;
+            use ::genie::futures_task::noop_waker_ref;
+            use ::genie::pin_utils::pin_mut;
 
             let const_execution_metadata = unsafe {
-                genie::c_arg_bytes_to_slice(const_execution_metadata_len, const_execution_metadata_bytes)
+                ::genie::c_arg_bytes_to_slice(const_execution_metadata_len, const_execution_metadata_bytes)
             };
-            genie::init_execution_ctx(const_execution_metadata);
-            genie::ExecutionContext::debug_message(
+            ::genie::init_execution_ctx(const_execution_metadata);
+            ::genie::ExecutionContext::debug_message(
                 &format!("> {}::{} set up execution context", #module_name_str, #entry_point_name_str),
             );
 
@@ -828,7 +836,7 @@ fn generate_async_entry_point_wrapper(
             #function_call
             #async_result_handling
         }
-    })
+    }
 }
 
 /// Generate sync entry point wrapper.
@@ -846,13 +854,10 @@ fn generate_sync_entry_point_wrapper(
     fn_name: &syn::Ident,
     param_names: &[proc_macro2::TokenStream],
     function_call_prep: &TokenStream2,
-    uses_self: bool,
-    needs_storage_management: bool,
-    needs_final_save: bool,
-    is_install_or_deploy: bool,
+    wrapper_generation_flags: WrapperGenerationFlags,
     component_info: &ComponentInfo,
-) -> Result<TokenStream2, syn::Error> {
-    let function_call = if uses_self {
+) -> TokenStream2 {
+    let function_call = if wrapper_generation_flags.uses_self {
         quote! {
             let res = instance.#fn_name(#(#param_names),*);
         }
@@ -866,20 +871,20 @@ fn generate_sync_entry_point_wrapper(
         }
     };
 
-    let result_processing = if is_install_or_deploy {
+    let result_processing = if wrapper_generation_flags.is_install_or_deploy {
         generate_result_processing_with_self_save(&component_info.struct_fields)
     } else {
         generate_result_processing()
     };
 
-    let final_storage_save_sync = if needs_final_save {
+    let final_storage_save_sync = if wrapper_generation_flags.needs_final_save {
         generate_storage_saving(&component_info.struct_fields)
     } else {
         quote! {}
     };
 
-    let sync_cleanup_and_save = if needs_storage_management {
-        if needs_final_save {
+    let sync_cleanup_and_save = if wrapper_generation_flags.needs_storage_management {
+        if wrapper_generation_flags.needs_final_save {
             quote! {
                 #self_ptr_cleanup
                 #final_storage_save_sync
@@ -891,7 +896,7 @@ fn generate_sync_entry_point_wrapper(
         quote! {}
     };
 
-    Ok(quote! {
+    quote! {
         #cfg_attr
         #[unsafe(link_section = ".text.init")]
         #[unsafe(no_mangle)]
@@ -900,10 +905,10 @@ fn generate_sync_entry_point_wrapper(
             use alloc::format;
 
             let const_execution_metadata = unsafe {
-                genie::c_arg_bytes_to_slice(const_execution_metadata_len, const_execution_metadata_bytes)
+                ::genie::c_arg_bytes_to_slice(const_execution_metadata_len, const_execution_metadata_bytes)
             };
-            genie::init_execution_ctx(const_execution_metadata);
-            genie::ExecutionContext::debug_message(
+            ::genie::init_execution_ctx(const_execution_metadata);
+            ::genie::ExecutionContext::debug_message(
                 &format!("> {}::{} set up execution context", #module_name_str, #entry_point_name_str),
             );
 
@@ -914,12 +919,12 @@ fn generate_sync_entry_point_wrapper(
             #function_call
             #sync_cleanup_and_save
 
-            genie::ExecutionContext::debug_message(
+            ::genie::ExecutionContext::debug_message(
                 &format!("> {}::{} tear down execution context", #module_name_str, #entry_point_name_str),
             );
             #result_processing
         }
-    })
+    }
 }
 
 // =============================================================================
@@ -1049,16 +1054,15 @@ fn build_abi_type_maps(
     let mut abi_imports = component_info.imports.clone();
 
     if !component_info.is_root
-        && let (Some(root_component), Some(type_name)) =
-            (root_component, root_installation_return_type)
+        && let (Some(root_comp), Some(type_name)) = (root_component, root_installation_return_type)
     {
-        if let Some(definition) = root_component.struct_definitions.get(type_name) {
+        if let Some(definition) = root_comp.struct_definitions.get(type_name) {
             abi_struct_definitions.insert(type_name.to_string(), definition.clone());
         }
-        if let Some(definition) = root_component.enum_definitions.get(type_name) {
+        if let Some(definition) = root_comp.enum_definitions.get(type_name) {
             abi_enum_definitions.insert(type_name.to_string(), definition.clone());
         }
-        if let Some(definition) = root_component.type_alias_definitions.get(type_name) {
+        if let Some(definition) = root_comp.type_alias_definitions.get(type_name) {
             abi_type_alias_definitions.insert(type_name.to_string(), definition.clone());
         }
 
@@ -1068,7 +1072,7 @@ fn build_abi_type_maps(
                 seen.insert(item.to_token_stream().to_string());
             }
 
-            for item_use in &root_component.imports {
+            for item_use in &root_comp.imports {
                 if use_item_mentions_ident(item_use, &return_ident) {
                     let key = item_use.to_token_stream().to_string();
                     if seen.insert(key) {
@@ -1092,23 +1096,21 @@ fn build_abi_type_maps(
 // =============================================================================
 
 /// Generate routers for a component.
-fn generate_component_routers(component_info: &ComponentInfo) -> Result<TokenStream2, syn::Error> {
+fn generate_component_routers(component_info: &ComponentInfo) -> TokenStream2 {
     let mut routers = Vec::new();
 
     if !component_info.entry_functions.is_empty() || !component_info.private_functions.is_empty() {
-        let entry_router = generate_entry_router_for_component(component_info)?;
+        let entry_router = generate_entry_router_for_component(component_info);
         routers.push(entry_router);
     }
 
-    Ok(quote! {
+    quote! {
         #(#routers)*
-    })
+    }
 }
 
 /// Generate entry router for a component.
-fn generate_entry_router_for_component(
-    component_info: &ComponentInfo,
-) -> Result<TokenStream2, syn::Error> {
+fn generate_entry_router_for_component(component_info: &ComponentInfo) -> TokenStream2 {
     let component_name = &component_info.name;
     let module_name = component_name.as_str();
 
@@ -1125,6 +1127,19 @@ fn generate_entry_router_for_component(
         .map(|func| generate_remote_router_method(func, module_name))
         .collect();
 
+    let mut configured_local_methods: Vec<TokenStream2> = component_info
+        .entry_functions
+        .iter()
+        .filter(|func| !func.is_async)
+        .map(|func| generate_configured_local_router_method(func, module_name))
+        .collect();
+
+    let mut configured_remote_methods: Vec<TokenStream2> = component_info
+        .entry_functions
+        .iter()
+        .map(|func| generate_configured_remote_router_method(func, module_name))
+        .collect();
+
     let private_local_methods: Vec<TokenStream2> = component_info
         .private_functions
         .iter()
@@ -1136,6 +1151,19 @@ fn generate_entry_router_for_component(
         .private_functions
         .iter()
         .map(|func| generate_private_remote_router_method(func, module_name))
+        .collect();
+
+    let configured_private_local_methods: Vec<TokenStream2> = component_info
+        .private_functions
+        .iter()
+        .filter(|func| !func.is_async)
+        .map(|func| generate_configured_private_local_router_method(func, module_name))
+        .collect();
+
+    let configured_private_remote_methods: Vec<TokenStream2> = component_info
+        .private_functions
+        .iter()
+        .map(|func| generate_configured_private_remote_router_method(func, module_name))
         .collect();
 
     let callbacks_fields: Vec<TokenStream2> = component_info
@@ -1152,15 +1180,21 @@ fn generate_entry_router_for_component(
 
     local_methods.extend(private_local_methods);
     remote_methods.extend(private_remote_methods);
+    configured_local_methods.extend(configured_private_local_methods);
+    configured_remote_methods.extend(configured_private_remote_methods);
 
-    Ok(generate_router_structure(
+    generate_router_structure(
         component_name,
         "Entry",
-        local_methods,
-        remote_methods,
-        callbacks_fields,
-        callbacks_field_inits,
-    ))
+        RouterMethodSets::builder()
+            .local_methods(local_methods)
+            .remote_methods(remote_methods)
+            .configured_local_methods(configured_local_methods)
+            .configured_remote_methods(configured_remote_methods)
+            .callbacks_fields(callbacks_fields)
+            .callbacks_field_inits(callbacks_field_inits)
+            .build(),
+    )
 }
 
 // =============================================================================
@@ -1199,7 +1233,7 @@ fn generate_component_client_method(
             /// # Returns
             /// The root component's entry router
             pub fn root_client() -> super::root::RootEntryRouter {
-                let root_id = genie::prelude::Component::current_operation_context().to.root_component_id();
+                let root_id = ::genie::prelude::Component::current_operation_context().to.root_component_id();
                 super::#client_name::new(root_id).root
             }
         }
@@ -1223,7 +1257,7 @@ fn generate_component_client_method(
             ///
             /// # Returns
             /// The component's entry router for the destination
-            pub fn client(dest: genie::GvmComponentId) -> super::#component_module_ident::#router_name {
+            pub fn client(dest: ::genie::GvmComponentId) -> super::#component_module_ident::#router_name {
                 super::#component_module_ident::#router_name::new(dest)
             }
         }
@@ -1246,7 +1280,7 @@ fn generate_component_client_method(
             ///
             /// # Returns
             /// A contract client configured for the destination component
-            pub fn contract_client(dest: genie::GvmComponentId) -> super::#client_name {
+            pub fn contract_client(dest: ::genie::GvmComponentId) -> super::#client_name {
                 super::#client_name::new(dest)
             }
 
@@ -1271,8 +1305,8 @@ fn generate_component_context_method(struct_name: &str) -> TokenStream2 {
             ///
             /// # Returns
             /// The current operation context containing origin, destination, and permissions
-            pub fn context() -> genie::CurrentOperationContext {
-                genie::prelude::Component::current_operation_context()
+            pub fn context() -> ::genie::CurrentOperationContext {
+                ::genie::prelude::Component::current_operation_context()
             }
 
             /// Get the root component ID for this contract.
@@ -1281,30 +1315,51 @@ fn generate_component_context_method(struct_name: &str) -> TokenStream2 {
             ///
             /// # Returns
             /// The component ID of the root component
-            pub fn root_component() -> genie::GvmComponentId {
-                genie::prelude::Component::current_operation_context().to.root_component_id()
+            pub fn root_component() -> ::genie::GvmComponentId {
+                ::genie::prelude::Component::current_operation_context().to.root_component_id()
             }
 
             /// Get the owner of this component.
             ///
             /// This is an associated function that can be called as `Self::owner()`.
             ///
-            /// The owner is the `CallerIdentity` (either a `Signer` or another `Component`)
+            /// The owner is the `ComponentOwner` (either a `Signer`, another `Component`,
+            /// or `Canonical`)
             /// that owns and controls this component instance. The owner can call methods
             /// marked with `#[owner]`.
             ///
             /// # Returns
-            /// `Some(CallerIdentity)` if this component has an owner, `None` if it has no owner
-            pub fn owner() -> Option<genie::CallerIdentity> {
-                genie::prelude::Component::get_owner()
+            /// `Some(ComponentOwner)` if this component has an owner, `None` if it has no owner
+            pub fn owner() -> Option<genie::ComponentOwner> {
+                ::genie::prelude::Component::get_owner()
             }
 
             /// Set this component type's default route to `route_to`.
             ///
             /// This is a convenience wrapper around
-            /// `genie::prelude::Component::set_default_route(None, route_to)`.
-            pub async fn set_default_route(route_to: genie::GvmComponentId) -> genie::Result<()> {
-                genie::prelude::Component::set_default_route(None, route_to).await
+            /// `::genie::prelude::Component::set_default_route(route_to)`.
+            pub async fn set_default_route(route_to: ::genie::GvmComponentId) -> ::genie::Result<()> {
+                ::genie::prelude::Component::set_default_route(route_to).await
+            }
+
+            /// Get this component type's default route for `gvm_contract`.
+            ///
+            /// This is a convenience wrapper around
+            /// `::genie::prelude::Component::get_default_route(gvm_contract)`.
+            pub async fn get_default_route(
+                gvm_contract: ::genie::GvmContract
+            ) -> ::genie::Result<Option<::genie::GvmComponentIndex>> {
+                ::genie::prelude::Component::get_default_route(gvm_contract).await
+            }
+
+            /// Remove this component type's default route for `gvm_contract`.
+            ///
+            /// This is a convenience wrapper around
+            /// `::genie::prelude::Component::remove_default_route(gvm_contract)`.
+            pub async fn remove_default_route(
+                gvm_contract: ::genie::GvmContract
+            ) -> ::genie::Result<()> {
+                ::genie::prelude::Component::remove_default_route(gvm_contract).await
             }
         }
     }
@@ -1365,21 +1420,21 @@ fn generate_instance_construction(
         generate_empty_struct_instance(struct_name_ident, mutable, is_unit_struct)
     } else if mutable {
         quote! {
-            let mut instance = match genie::prelude::Storage::load_self::<#struct_name_ident>() {
+            let mut instance = match ::genie::prelude::Storage::load_self::<#struct_name_ident>() {
                 Ok(v) => v,
                 Err(e) => {
                     let error_msg = alloc::format!("Failed to load component state: {:?}", e);
-                    genie::ExecutionContext::panic_during_initialization(&error_msg);
+                    ::genie::ExecutionContext::panic_during_initialization(&error_msg);
                 }
             };
         }
     } else {
         quote! {
-            let instance = match genie::prelude::Storage::load_self::<#struct_name_ident>() {
+            let instance = match ::genie::prelude::Storage::load_self::<#struct_name_ident>() {
                 Ok(v) => v,
                 Err(e) => {
                     let error_msg = alloc::format!("Failed to load component state: {:?}", e);
-                    genie::ExecutionContext::panic_during_initialization(&error_msg);
+                    ::genie::ExecutionContext::panic_during_initialization(&error_msg);
                 }
             };
         }
@@ -1392,9 +1447,9 @@ fn generate_storage_saving(fields: &[StructField]) -> TokenStream2 {
         return quote! {};
     }
     quote! {
-        if let Err(e) = genie::prelude::Storage::save_self(&instance) {
+        if let Err(e) = ::genie::prelude::Storage::save_self(&instance) {
             let error_msg = alloc::format!("Failed to save component state: {:?}", e);
-            genie::ExecutionContext::panic_during_initialization(&error_msg);
+            ::genie::ExecutionContext::panic_during_initialization(&error_msg);
         }
     }
 }
@@ -1408,7 +1463,7 @@ fn generate_storage_saving_via_ptr(
         return quote! {};
     }
     quote! {
-        genie::ExecutionContext::save_self_via_ptr::<#struct_name_ident>();
+        ::genie::ExecutionContext::save_self_via_ptr::<#struct_name_ident>();
     }
 }
 
@@ -1419,11 +1474,11 @@ fn generate_prologue_callback(
 ) -> TokenStream2 {
     if fields.is_empty() {
         return quote! {
-            genie::ExecutionContext::set_prologue(|| Ok(()));
+            ::genie::ExecutionContext::set_prologue(|| Ok(()));
         };
     }
     quote! {
-        genie::ExecutionContext::setup_prologue::<#struct_name_ident>();
+        ::genie::ExecutionContext::setup_prologue::<#struct_name_ident>();
     }
 }
 
@@ -1434,11 +1489,11 @@ fn generate_epilogue_callback(
 ) -> TokenStream2 {
     if fields.is_empty() {
         return quote! {
-            genie::ExecutionContext::set_epilogue(|| Ok(()));
+            ::genie::ExecutionContext::set_epilogue(|| Ok(()));
         };
     }
     quote! {
-        genie::ExecutionContext::setup_epilogue::<#struct_name_ident>();
+        ::genie::ExecutionContext::setup_epilogue::<#struct_name_ident>();
     }
 }
 

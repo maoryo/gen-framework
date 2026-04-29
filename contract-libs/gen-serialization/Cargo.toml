@@ -1,6 +1,6 @@
 [package]
 name = "gen-serialization"
-version = "0.1.0"
+version = { workspace = true }
 
 authors = { workspace = true }
 edition = { workspace = true }
@@ -18,11 +18,14 @@ borsh = { workspace = true }
 hex = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
+zerocopy = { workspace = true }
+zerocopy-derive = { workspace = true }
 
 [dev-dependencies]
+rstest = { workspace = true }
 serde_json = { workspace = true }
 
 [features]
 default = []
 serde = ["dep:hex", "dep:serde"]
-std = ["serde", "dep:schemars"]
+std = ["dep:schemars", "serde"]

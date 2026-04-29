@@ -27,7 +27,17 @@ gen_serialization::impl_hex_json_schema!(ActivationId, ACTIVATION_ID_BYTES_LENGT
 /// Serialized over JSON as a `0x`-prefixed hex string of 128 hex characters
 /// (64 bytes = 32-byte hash + 32-byte entity ID).
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize, Ord, PartialOrd,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    Ord,
+    PartialOrd,
 )]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ActivationId {

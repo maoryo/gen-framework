@@ -2,15 +2,10 @@
 // Regenerate with: yarn generate
 
 import type { JsonRpcTransport } from "./transport.js";
-import type { ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, EntityFaucetRequest, FundAccountRequest, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetActivationRequest, GetBlockRequest, GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest, GetTraceRequest, SimulateActivationRequest, SimulateActivationResponse, SubmitActivationRequest, TraceInfo, ViewRequest, ViewResult } from "@gen/rpc-types";
+import type { ActivationId, Amount, Base64Bytes, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetActivationRequest, GetActivationResponse, GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest, GetBlockResponse, GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest, GetTraceRequest, GetTraceResponse, GetVersionRequest, GetVersionResponse, SimulateActivationRequest, SimulateActivationResponse, SubmitActivationRequest, ViewRequest, ViewResult } from "@gen/rpc-types";
 
 export class GenRpcClient {
   constructor(private readonly transport: JsonRpcTransport) {}
-
-  /** Create an entity which eventually, will have an initialized balance to test your smart contracts, apps, and blockchain integrations. */
-  async entityFaucet(request: EntityFaucetRequest): Promise<ActivationId> {
-    return this.transport.request("gen_entityFaucet", [request]);
-  }
 
   /** Returns contract ABIs by contract code ID. */
   async getAbiByContractCodeId(request: GetAbiByContractCodeIdRequest): Promise<GetAbiByContractCodeIdResponse> {
@@ -22,13 +17,23 @@ export class GenRpcClient {
     return this.transport.request("gen_getAbiByContractId", [request]);
   }
 
-  /** Returns activation details by id. */
-  async getActivation(request: GetActivationRequest): Promise<ActivationInfo | null> {
+  /** Returns activation details by id. Returns JSON-RPC NOT_FOUND if the activation does not exist. */
+  async getActivation(request: GetActivationRequest): Promise<GetActivationResponse> {
     return this.transport.request("gen_getActivation", [request]);
   }
 
+  /** Returns the routed fungible balance for an entity. */
+  async getBalance(request: GetBalanceRequest): Promise<Amount> {
+    return this.transport.request("gen_getBalance", [request]);
+  }
+
+  /** Returns all configured fungible balances for an entity. */
+  async getBalances(request: GetBalancesRequest): Promise<GetBalancesResponse> {
+    return this.transport.request("gen_getBalances", [request]);
+  }
+
   /** Returns an aggregated closed block for a given block index. */
-  async getBlock(request: GetBlockRequest): Promise<ClosedBlock> {
+  async getBlock(request: GetBlockRequest): Promise<GetBlockResponse> {
     return this.transport.request("gen_getBlock", [request]);
   }
 
@@ -58,8 +63,13 @@ export class GenRpcClient {
   }
 
   /** Returns trace details by id. */
-  async getTrace(request: GetTraceRequest): Promise<TraceInfo> {
+  async getTrace(request: GetTraceRequest): Promise<GetTraceResponse> {
     return this.transport.request("gen_getTrace", [request]);
+  }
+
+  /** Returns the artifact release version and developer-owned RPC protocol version. */
+  async getVersion(request: GetVersionRequest): Promise<GetVersionResponse> {
+    return this.transport.request("gen_getVersion", [request]);
   }
 
   /** Simulates an activation without submitting it to the network.  The activation is executed locally and all continuations are followed BFS-style. State queries are resolved against the specified block height (if provided). */
@@ -80,14 +90,4 @@ export class GenRpcClient {
 
 export class GenRpcTestClient {
   constructor(private readonly transport: JsonRpcTransport) {}
-
-  /** [Test] Funds an account with a specific amount. */
-  async fundAccount(request: FundAccountRequest): Promise<boolean> {
-    return this.transport.request("gen_fundAccount", [request]);
-  }
-
-  /** [Test] Resets the blockchain state to genesis. */
-  async resetState(): Promise<boolean> {
-    return this.transport.request("gen_resetState", []);
-  }
 }

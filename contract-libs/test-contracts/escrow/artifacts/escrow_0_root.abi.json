@@ -11,7 +11,7 @@
         {
           "name": "holder_system",
           "type": {
-            "named": "fungible_token::GenToken"
+            "named": "GvmContract"
           }
         }
       ],
@@ -33,7 +33,7 @@
         {
           "name": "return",
           "type": {
-            "named": "fungible_token::GenToken"
+            "named": "GvmContract"
           }
         }
       ],
@@ -60,14 +60,51 @@
       }
     },
     {
-      "name": "fungible_token::GenToken",
+      "name": "GvmContract",
       "docs": [],
       "def": {
-        "contract_ref": {
-          "instance": {
-            "component_code_name": "fungible-token",
-            "contract_instance_name": "gen_token",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
           }
         }
       }

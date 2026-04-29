@@ -8,6 +8,7 @@
 //! All contract reference declarations live in this provider's `Cargo.toml`:
 //! - `[package.metadata.genie]` declares the implementation `code_id`
 //! - `[package.metadata.genie.instances]` declares named instances (alpha, beta)
+//! - mocked-runtime tests pin those references to explicit fixture signer keys
 //!
 //! The `#[contract]` macro generates `instance` and `implementation` modules:
 //! - `instance::Alpha`, `instance::Beta` - Validated instance references (contract addresses)
@@ -68,7 +69,7 @@ pub mod token_mock {
             #[install]
             pub async fn install(_installation_return_value: ()) -> Result<Self> {
                 Ok(Self {
-                    balance: AmountInSubunits(0),
+                    balance: AmountInSubunits::new(0),
                 })
             }
 

@@ -79,7 +79,6 @@ pub mod balance_manager {
         use clob_system_component::order_types::{
             EnhancedOrderType as ClobEnhancedOrderType, OrderId as ClobOrderId, OrderRequest,
         };
-        use fungible_token::FungibleTokenClient;
         use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::Component;
         use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, view};
@@ -115,49 +114,38 @@ pub mod balance_manager {
 
                 // Install base asset token holder as a sub-component
                 // Install on the Balance Manager's entity, with Balance Manager as owner
-                let base_token_holder_id = FungibleTokenClient::installer()
-                    .holder
-                    .install_with_options(
-                        config.fungible_token_contract,
-                        balance_manager_entity,
-                        caller.to,
-                    )
-                    .await?;
+                let base_token_holder = ft_impl::Holder::install_with_options(
+                    config.fungible_token_contract,
+                    balance_manager_entity,
+                    caller.to,
+                )
+                .await?;
 
                 // Install quote asset token holder as a sub-component
-                let quote_token_holder_id = FungibleTokenClient::installer()
-                    .holder
-                    .install_with_options(
-                        config.fungible_token_contract,
-                        balance_manager_entity,
-                        caller.to,
-                    )
-                    .await?;
-                let base_token_holder: ft_impl::Holder =
-                    base_token_holder_id.installed_component.try_into()?;
-                let quote_token_holder: ft_impl::Holder =
-                    quote_token_holder_id.installed_component.try_into()?;
+                let quote_token_holder = ft_impl::Holder::install_with_options(
+                    config.fungible_token_contract,
+                    balance_manager_entity,
+                    caller.to,
+                )
+                .await?;
 
                 // Install CLOB account as a sub-component
-                let clob_account_id = ClobSystemClient::installer()
+                let clob_account = ClobSystemClient::installer()
                     .account
                     .install_with_options(config.clob_contract, balance_manager_entity, caller.to)
                     .await?;
 
                 // Set the Balance Manager's token holder IDs in the CLOB account config
                 // This enables the CLOB account to transfer locked assets back when orders are cancelled
-                let clob_client = ClobSystemClient::new(clob_account_id.installed_component);
+                let clob_client = ClobSystemClient::new(clob_account);
                 clob_client
                     .account
                     .local
-                    .set_balance_manager_token_holders(
-                        *base_token_holder.component_id(),
-                        *quote_token_holder.component_id(),
-                    )?;
+                    .set_balance_manager_token_holders(*base_token_holder, *quote_token_holder)?;
 
                 // Return Self with initialized fields - framework saves automatically
                 Ok(Self {
-                    clob_account: Some(clob_account_id.installed_component),
+                    clob_account: Some(clob_account),
                     base_token_holder: Some(base_token_holder),
                     quote_token_holder: Some(quote_token_holder),
                     book_component_id: None,
@@ -199,11 +187,7 @@ pub mod balance_manager {
                 // Use transfer to handle cross-entity transfers
                 source
                     .remote
-                    .transfer(
-                        amount,
-                        token_holder,
-                        true, // with_confirmation - wait for completion
-                    )
+                    .transfer_with_confirmation(amount, token_holder)
                     .await?;
 
                 Ok(())
@@ -251,10 +235,14 @@ pub mod balance_manager {
                     .into());
                 }
 
-                token_holder
-                    .remote
-                    .transfer(amount, recipient, with_confirmation)
-                    .await?;
+                if with_confirmation {
+                    token_holder
+                        .remote
+                        .transfer_with_confirmation(amount, recipient)
+                        .await?;
+                } else {
+                    token_holder.remote.transfer(amount, recipient).await?;
+                }
 
                 Ok(())
             }
@@ -310,7 +298,7 @@ pub mod balance_manager {
                 use crate::balance_manager_errors::BalanceManagerError;
                 self.base_token_holder
                     .as_ref()
-                    .map(|h| *h.component_id())
+                    .map(|h| (*h).into())
                     .ok_or_else(|| {
                         BalanceManagerError::HolderNotInstalled {
                             holder_name: "Base token".into(),
@@ -329,7 +317,7 @@ pub mod balance_manager {
                 use crate::balance_manager_errors::BalanceManagerError;
                 self.quote_token_holder
                     .as_ref()
-                    .map(|h| *h.component_id())
+                    .map(|h| (*h).into())
                     .ok_or_else(|| {
                         BalanceManagerError::HolderNotInstalled {
                             holder_name: "Quote token".into(),
@@ -556,8 +544,9 @@ pub mod balance_manager {
                     let required_amount = AmountInSubunits::from(collateral_info.amount as u128);
 
                     if balance < required_amount {
+                        let available = u64::try_from(u128::from(balance)).unwrap_or(u64::MAX);
                         return Err(BalanceManagerError::InsufficientCollateral {
-                            available: balance.0 as u64,
+                            available,
                             required: collateral_info.amount,
                         }
                         .into());
@@ -607,8 +596,8 @@ pub mod balance_manager {
                     option: clob_option,
                     timestamp: 0,
                     // Include token holders for P2P transfers when orders match
-                    base_token_holder: self.base_token_holder.as_ref().map(|h| *h.component_id()),
-                    quote_token_holder: self.quote_token_holder.as_ref().map(|h| *h.component_id()),
+                    base_token_holder: self.base_token_holder.as_ref().map(|h| (*h).into()),
+                    quote_token_holder: self.quote_token_holder.as_ref().map(|h| (*h).into()),
                 };
 
                 // Send order to CLOB account, which forwards it to the book

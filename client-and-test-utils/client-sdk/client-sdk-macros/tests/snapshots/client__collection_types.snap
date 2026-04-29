@@ -9,116 +9,179 @@ pub mod collection_types {
         concat!(env!("CARGO_MANIFEST_DIR"), "/",
         "tests/fixtures/collection_types.abi.json")
     );
-    /// Event types and enum for this component.
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `collection_types`::`collection_types` module.
-    pub struct CollectionTypes<T: ::client_sdk::Transport> {
-        contract: ::client_sdk::Contract<T>,
+    pub mod errors {
+        use super::*;
     }
-    impl<T: ::client_sdk::Transport> CollectionTypes<T> {
-        /// Create a new typed contract client.
-        pub fn new(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self {
-                contract: ::client_sdk::Contract::new(component_id, client),
-            }
+    #[derive(Clone, Debug)]
+    ///Typed payload client for the `collection_types`::`collection_types` module.
+    pub struct CollectionTypes {
+        component_id: ::client_sdk::types::GvmComponentId,
+    }
+    impl CollectionTypes {
+        pub fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
         }
-        /// Create a new typed contract client.
-        ///
-        /// This is an alias for `new` for API compatibility.
-        pub fn new_with_client(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self::new(component_id, client)
+        pub fn new(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self::at(component_id)
         }
-        /// Access the underlying generic contract handle.
-        pub fn contract(&self) -> &::client_sdk::Contract<T> {
-            &self.contract
-        }
-        /// Returns the component id this client targets.
         pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
-            self.contract.component_id()
+            &self.component_id
         }
-        /// Returns this client's `GvmContract` identifier.
-        ///
-        /// This delegates to `self.contract.gvm_contract()`.
         pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
-            self.contract.gvm_contract()
-        }
-        /// Returns a reference to the underlying transport.
-        pub fn transport(&self) -> &T {
-            self.contract.transport()
+            self.component_id.to_gvm_contract()
         }
         ///View function `get_map`.
-        pub async fn get_map(
+        pub fn get_map(
             &self,
-        ) -> ::client_sdk::errors::Result<::client_sdk::types::IndexMap<String, u64>> {
-            self.contract
-                .view::<(), ::client_sdk::types::IndexMap<String, u64>>("get_map", ())
-                .await
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<
+                ::client_sdk::types::IndexMap<String, u64>,
+            >,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_map",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `get_set`.
-        pub async fn get_set(
+        pub fn get_set(
             &self,
-        ) -> ::client_sdk::errors::Result<::client_sdk::types::IndexSet<String>> {
-            self.contract
-                .view::<(), ::client_sdk::types::IndexSet<String>>("get_set", ())
-                .await
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<
+                ::client_sdk::types::IndexSet<String>,
+            >,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_set",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `get_vector`.
-        pub async fn get_vector(&self) -> ::client_sdk::errors::Result<Vec<u64>> {
-            self.contract.view::<(), Vec<u64>>("get_vector", ()).await
+        pub fn get_vector(
+            &self,
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<
+            ::client_sdk::payload::TypedViewPayload<Vec<u64>>,
+        > {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_vector",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///Call function `set_map`.
-        pub async fn set_map(
+        pub fn set_map(
             &self,
             map: ::client_sdk::types::IndexMap<String, u64>,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            ::client_sdk::payload::TypedActivationPayload<()>,
         > {
-            self.contract.call("set_map", (map,)).await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
+                    (::client_sdk::types::IndexMap<String, u64>,),
+                >(&(map,))?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    "set_map",
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///Call function `set_set`.
-        pub async fn set_set(
+        pub fn set_set(
             &self,
             set: ::client_sdk::types::IndexSet<String>,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            ::client_sdk::payload::TypedActivationPayload<()>,
         > {
-            self.contract.call("set_set", (set,)).await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
+                    (::client_sdk::types::IndexSet<String>,),
+                >(&(set,))?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    "set_set",
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///Call function `set_vector`.
-        pub async fn set_vector(
+        pub fn set_vector(
             &self,
             vec: Vec<u64>,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            ::client_sdk::payload::TypedActivationPayload<()>,
         > {
-            self.contract.call("set_vector", (vec,)).await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
+                    (Vec<u64>,),
+                >(&(vec,))?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    "set_vector",
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///View function `get_nested`.
-        pub async fn get_nested(
+        pub fn get_nested(
             &self,
+            sender_entity_id: ::client_sdk::types::EntityId,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::types::IndexMap<String, Vec<u64>>,
+            ::client_sdk::payload::TypedViewPayload<
+                ::client_sdk::types::IndexMap<String, Vec<u64>>,
+            >,
         > {
-            self.contract
-                .view::<
-                    (),
-                    ::client_sdk::types::IndexMap<String, Vec<u64>>,
-                >("get_nested", ())
-                .await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get_nested",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
     }
-    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T>
-    for CollectionTypes<T> {
-        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
-            Self { contract }
+    impl ::client_sdk::payload::FromComponentId for CollectionTypes {
+        fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
+        }
+        fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            &self.component_id
         }
     }
 }

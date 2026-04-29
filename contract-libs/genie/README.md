@@ -154,6 +154,17 @@ let count = client.root.local.get_count()?;
 client.controller.remote.increment().await?;
 let count = client.root.remote.get_count().await?;
 
+// Router-scoped call configuration
+// Use `.with_delegated_owner(holder_id)` when the routed-to component should
+// receive delegated Owner authority scoped to `holder_id` for just this call.
+// Here `holder_id` is the permission source and scope target, while the router's
+// destination component is the grantee that gets to act on that holder's behalf.
+client.controller
+    .remote
+    .with_delegated_owner(holder_id)
+    .increment()
+    .await?;
+
 // Install components using generated installer
 let installer = SimpleCounterContractClient::installer();
 let controller_id = installer.controller.install(
@@ -353,11 +364,11 @@ let client = ContractClient::new(target_component);
 // Local calls (same entity) - synchronous
 client.holder.local.transfer_same_entity(amount, recipient)?;
 
-// Remote calls (cross-entity) - asynchronous
-client.holder.remote.transfer(amount, recipient, true).await?;
+// Remote calls (cross-entity) - asynchronous with confirmation
+client.holder.remote.transfer_with_confirmation(amount, recipient).await?;
 
 // Fire-and-forget remote calls
-let future = client.holder.remote.transfer(amount, recipient, false);
+let future = client.holder.remote.transfer(amount, recipient);
 Async::spawn(future);
 ```
 
@@ -430,8 +441,8 @@ The `#[contract]` macro automatically generates:
    // Local calls (synchronous)
    client.holder.local.transfer_same_entity(100, recipient)?;
 
-   // Remote calls (asynchronous)
-   client.holder.remote.transfer(100, recipient, true).await?;
+   // Remote calls (asynchronous with confirmation)
+   client.holder.remote.transfer_with_confirmation(100, recipient).await?;
    ```
 
 2. **Component Installers**:

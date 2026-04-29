@@ -1,10 +1,12 @@
 use borsh::BorshSerialize;
 use ecalls::types::{ComponentCall, FunctionCall};
 use gen_activation_wire::{
-    GenWireExternalOperation, GenWireReadOnlyOperation, GvmWireExternalOperation,
-    GvmWireReadOnlyOperation, SerializedOperation, WireOperationsPayloadCodecError,
-    decode_external_operations_payload, decode_read_only_operations_payload,
-    encode_operations_payload,
+    GenWireExternalOperation, GenWireReadOnlyOperation, GvmExternal, GvmWireExternalOperation,
+    GvmWirePayloadError, GvmWireReadOnlyOperation, SerializedOperation,
+    WireOperationsPayloadCodecError, decode_external_operations_payload,
+    decode_gvm_external_operations_payload, decode_gvm_read_only_operations_payload,
+    decode_read_only_operations_payload, encode_gvm_external_operations_payload,
+    encode_gvm_read_only_operations_payload, encode_operations_payload,
 };
 use vm_primitives::{
     EntityId, UserOperationMetadata, VmId,
@@ -18,25 +20,25 @@ const OPERATION_COUNT_LEN_IN_BYTES: usize = 1;
 const OPERATION_LENGTH_LEN_IN_BYTES: usize = 4;
 
 #[test]
-fn gvm_wire_operations_from_component_call_preserve_target_payload_and_metadata() {
+fn gvm_wire_operations_from_component_call_omit_empty_metadata() {
     let target = sample_component_id(42);
-    let metadata = UserOperationMetadata::default();
+    let target_header = *target.header();
     let function_call = FunctionCall::new("entry", vec![9, 8, 7]);
-    let component_call =
-        ComponentCall::new(target, "entry", vec![9, 8, 7]).with_metadata(metadata.clone());
+    let component_call = ComponentCall::new(target, "entry", vec![9, 8, 7])
+        .with_options(UserOperationMetadata::default().into());
 
     let external_operation = GvmWireExternalOperation::from_component_call(component_call.clone());
-    assert_eq!(external_operation.target(), target);
+    assert_eq!(external_operation.target_header(), target_header);
     assert_eq!(external_operation.payload().function_call(), &function_call);
-    assert_eq!(external_operation.payload().metadata(), Some(&metadata));
+    assert_eq!(external_operation.payload().metadata(), None);
 
     let read_only_operation = GvmWireReadOnlyOperation::from_component_call(component_call);
-    assert_eq!(read_only_operation.target(), target);
+    assert_eq!(read_only_operation.target_header(), target_header);
     assert_eq!(
         read_only_operation.payload().function_call(),
         &function_call
     );
-    assert_eq!(read_only_operation.payload().metadata(), Some(&metadata));
+    assert_eq!(read_only_operation.payload().metadata(), None);
 }
 
 #[test]
@@ -76,7 +78,7 @@ fn encode_operations_payload_matches_canonical_wire_layout_for_external_operatio
 fn encode_operations_payload_matches_canonical_wire_layout_for_read_only_operations() {
     let metadata = UserOperationMetadata::default();
     let component_call = ComponentCall::new(sample_component_id(2), "view_entry", vec![7, 8])
-        .with_metadata(metadata);
+        .with_options(metadata.into());
     let wire_operation = GenWireReadOnlyOperation::GvmOperation(Box::new(
         GvmWireReadOnlyOperation::from_component_call(component_call),
     ));
@@ -224,7 +226,7 @@ fn external_operations_payload_round_trips_multiple_operations() {
             borsh::to_vec(&GenWireExternalOperation::GvmOperation(Box::new(
                 GvmWireExternalOperation::from_component_call(
                     ComponentCall::new(sample_component_id(8), "entry_two", vec![2, 4, 6])
-                        .with_metadata(UserOperationMetadata::default()),
+                        .with_options(UserOperationMetadata::default().into()),
                 ),
             )))
             .expect("wire operation should serialize"),
@@ -236,6 +238,54 @@ fn external_operations_payload_round_trips_multiple_operations() {
         .expect("external operations payload should decode");
 
     assert_eq!(decoded_operations, original_operations);
+}
+
+#[test]
+fn gvm_external_payload_helpers_round_trip_canonical_operations() {
+    let operation = GvmWireExternalOperation::new(
+        *sample_component_id(9).header(),
+        GvmExternal::new(FunctionCall::new("entry", vec![1, 2, 3])),
+    );
+
+    let payload = encode_gvm_external_operations_payload(core::slice::from_ref(&operation))
+        .expect("canonical external operations should encode");
+    let decoded = decode_gvm_external_operations_payload(&payload)
+        .expect("canonical external operations should decode");
+
+    assert_eq!(decoded, vec![operation]);
+}
+
+#[test]
+fn gvm_read_only_payload_helpers_round_trip_canonical_operations() {
+    let operation = GvmWireReadOnlyOperation::new(
+        *sample_component_id(10).header(),
+        GvmExternal::new(FunctionCall::new("view", vec![4, 5, 6])),
+    );
+
+    let payload = encode_gvm_read_only_operations_payload(core::slice::from_ref(&operation))
+        .expect("canonical read-only operations should encode");
+    let decoded = decode_gvm_read_only_operations_payload(&payload)
+        .expect("canonical read-only operations should decode");
+
+    assert_eq!(decoded, vec![operation]);
+}
+
+#[test]
+fn gvm_external_payload_helpers_reject_non_gvm_vm_ids() {
+    let payload = encode_operations_payload(&[SerializedOperation::new(VmId::Gci, vec![1, 2, 3])])
+        .expect("payload should encode");
+
+    let error = decode_gvm_external_operations_payload(&payload)
+        .expect_err("non-GVM payload should be rejected");
+
+    assert!(matches!(
+        error,
+        GvmWirePayloadError::UnsupportedVmId {
+            scope,
+            operation_index,
+            vm_id,
+        } if scope == "external" && operation_index == 0 && vm_id == VmId::Gci
+    ));
 }
 
 fn sample_component_id(discriminant: u8) -> GvmComponentId {

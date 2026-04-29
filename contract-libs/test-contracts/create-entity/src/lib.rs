@@ -11,7 +11,7 @@ pub mod create_entity {
         use alloc::format;
         use genie::prelude::{Component, Debug};
         use genie::{
-            CallerIdentity, EntityId, GvmComponentId, GvmOrigin, Result, deploy,
+            ComponentOwner, EntityId, GvmComponentId, GvmOrigin, Result, deploy,
             installation_request, owner,
         };
 
@@ -58,7 +58,7 @@ pub mod create_entity {
                 let my_contract = *me.header().contract();
 
                 // Install the worker component on the specified entity
-                let installation_result = CreateEntityClient::installer()
+                let worker_component_id = CreateEntityClient::installer()
                     .worker
                     .install_with_options(
                         my_contract, // Use our contract
@@ -66,8 +66,6 @@ pub mod create_entity {
                         me,          // Owner is this component
                     )
                     .await?;
-
-                let worker_component_id = installation_result.installed_component;
 
                 Debug::log(format!(
                     "Installed worker component: {worker_component_id:?}"
@@ -109,7 +107,7 @@ pub mod create_entity {
             /// Returns the owner of this system component.
             /// Used for testing the get_owner() API.
             #[owner]
-            pub async fn get_my_owner() -> Result<Option<CallerIdentity>> {
+            pub async fn get_my_owner() -> Result<Option<ComponentOwner>> {
                 let owner = Component::get_owner();
                 Debug::log(format!("System get_my_owner: {owner:?}"));
                 Ok(owner)
@@ -120,7 +118,7 @@ pub mod create_entity {
             #[owner]
             pub async fn get_worker_owner(
                 worker_component_id: GvmComponentId,
-            ) -> Result<Option<CallerIdentity>> {
+            ) -> Result<Option<ComponentOwner>> {
                 Debug::log(format!(
                     "Calling get_owner on worker: {worker_component_id:?}"
                 ));
@@ -134,7 +132,7 @@ pub mod create_entity {
     pub mod worker {
         use alloc::format;
         use genie::prelude::{Component, Debug};
-        use genie::{CallerIdentity, Result, install, owner};
+        use genie::{ComponentOwner, Result, install, owner};
 
         pub struct CreateEntityWorker;
 
@@ -156,7 +154,7 @@ pub mod create_entity {
             /// Returns the owner of this worker component.
             /// Used for testing the get_owner() API.
             #[owner]
-            pub async fn get_my_owner() -> Result<Option<CallerIdentity>> {
+            pub async fn get_my_owner() -> Result<Option<ComponentOwner>> {
                 let owner = Component::get_owner();
                 Debug::log(format!("Worker get_my_owner: {owner:?}"));
                 Ok(owner)

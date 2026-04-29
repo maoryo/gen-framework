@@ -1,0 +1,25 @@
+[package]
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+name = "suspend-allocation-bench"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
+
+[dependencies]
+borsh = { workspace = true }
+gen-errors = { workspace = true }
+gen-types = { workspace = true }
+gen-types-macros = { workspace = true }
+genie = { workspace = true }
+portable-atomic = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true

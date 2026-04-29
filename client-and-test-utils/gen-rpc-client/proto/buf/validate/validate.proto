@@ -1,0 +1,43 @@
+// Copyright 2023-2026 Buf Technologies, Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// This file is copied from the upstream Buf protovalidate schema and trimmed to
+// the minimal subset needed for the fixed-length `bytes` rules used by these
+// RPC proto definitions.
+//
+// Keep the imported schema definition intact: if we need changes here, they
+// should stay aligned with upstream instead of introducing local deviations.
+// Upstream source: https://github.com/bufbuild/protovalidate
+
+syntax = "proto2";
+
+package buf.validate;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.FieldOptions {
+  optional FieldRules field = 1159;
+}
+
+message FieldRules {
+  oneof type {
+    BytesRules bytes = 15;
+  }
+}
+
+message BytesRules {
+  optional uint64 min_len = 2;
+  optional uint64 max_len = 3;
+  optional uint64 len = 13;
+}

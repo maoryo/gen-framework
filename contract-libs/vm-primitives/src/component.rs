@@ -517,10 +517,10 @@ mod tests {
         let serialized = component_id.to_serialized_bytes();
 
         let short = &serialized[..COMPONENT_ID_BYTES_LEN - 1];
-        let err = ComponentId::try_from_serialized_bytes(short)
+        let err_short = ComponentId::try_from_serialized_bytes(short)
             .expect_err("short slice should error with InvalidLength");
         assert_eq!(
-            err,
+            err_short,
             ComponentIdBytesError::InvalidLength {
                 actual: COMPONENT_ID_BYTES_LEN - 1
             }
@@ -528,10 +528,10 @@ mod tests {
 
         let mut long = serialized.to_vec();
         long.push(0xAA);
-        let err = ComponentId::try_from_serialized_bytes(&long)
+        let err_long = ComponentId::try_from_serialized_bytes(&long)
             .expect_err("long slice should error with InvalidLength");
         assert_eq!(
-            err,
+            err_long,
             ComponentIdBytesError::InvalidLength {
                 actual: COMPONENT_ID_BYTES_LEN + 1
             }

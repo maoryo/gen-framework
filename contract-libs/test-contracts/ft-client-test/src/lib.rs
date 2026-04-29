@@ -20,14 +20,12 @@ pub mod ft_client_test {
         impl FtClientTestRoot {
             #[deploy]
             pub async fn deploy(fungible_token_contract: GvmContract) -> Result<Self> {
-                let install_result = FungibleTokenClient::installer()
+                let holder = FungibleTokenClient::installer()
                     .holder
                     .install(fungible_token_contract)
                     .await?;
 
-                Ok(Self {
-                    holder: install_result.installed_component,
-                })
+                Ok(Self { holder })
             }
 
             #[view]
@@ -44,7 +42,7 @@ pub mod ft_client_test {
                 FungibleTokenClient::new(self.holder)
                     .holder
                     .remote
-                    .transfer(amount, destination_id.try_into()?, false)
+                    .transfer(amount, destination_id.try_into()?)
                     .await?;
 
                 Ok(())

@@ -21,6 +21,8 @@
 //! - **CLOB Integration**: Integration with CLOB system for trading operations
 //! - **Deposit/Withdraw**: User-friendly deposit and withdrawal operations
 //! - **Security**: Comprehensive validation and permission checks
+// Metadata-only contract-ref changes do not always invalidate Cargo artifacts on their own.
+// Keep this crate source touched when fixture contract identities change so dependent .o files are rebuilt.
 
 extern crate alloc;
 

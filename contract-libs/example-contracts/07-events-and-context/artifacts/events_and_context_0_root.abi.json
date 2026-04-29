@@ -1,0 +1,135 @@
+{
+  "contract_name": "events_and_context",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "max_increment",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_counter",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "increment",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false,
+      "min_gas": "1000",
+      "max_gas": "50000000"
+    },
+    {
+      "name": "reset",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [
+    {
+      "name": "CounterChanged",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "old_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "new_value",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "changed_by",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "CounterReset",
+      "docs": [],
+      "def": {
+        "tuple": []
+      }
+    }
+  ],
+  "storage": {
+    "struct_name": "EventsCounter",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      },
+      {
+        "name": "max_increment",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

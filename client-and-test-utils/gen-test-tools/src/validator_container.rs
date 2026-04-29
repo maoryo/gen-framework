@@ -8,6 +8,7 @@
 
 use bon::Builder;
 use gen_rpc_client::{ClientConfig, HttpClient, new_http_client};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,16 +23,15 @@ use crate::cli_executor::CliOutput;
 use crate::utils::wait_for_rpc_ready;
 use crate::{DEFAULT_READY_TIMEOUT, DEFAULT_RPC_PORT};
 
-/// Represents a read-only bind mount volume for the container.
-///
-/// This is used to expose host directories (like contract artifacts) into the container
-/// as read-only volumes.
+/// Represents a bind mount volume for the container.
 #[derive(Debug, Clone)]
 pub struct ContainerVolume {
     /// Absolute path on the host filesystem.
     host_path: PathBuf,
     /// Path inside the container where the volume will be mounted.
     container_path: String,
+    /// Access mode for the bind mount.
+    access_mode: AccessMode,
 }
 
 impl ContainerVolume {
@@ -45,6 +45,16 @@ impl ContainerVolume {
         Self {
             host_path,
             container_path,
+            access_mode: AccessMode::ReadOnly,
+        }
+    }
+
+    /// Creates a new read-write bind mount volume.
+    pub fn new_read_write(host_path: PathBuf, container_path: String) -> Self {
+        Self {
+            host_path,
+            container_path,
+            access_mode: AccessMode::ReadWrite,
         }
     }
 
@@ -56,6 +66,11 @@ impl ContainerVolume {
     /// Returns the container path.
     pub fn container_path(&self) -> &str {
         &self.container_path
+    }
+
+    /// Returns the mount access mode.
+    pub fn access_mode(&self) -> AccessMode {
+        self.access_mode
     }
 }
 
@@ -167,9 +182,9 @@ impl ValidatorContainer {
         // may vary. Instead, we rely on wait_for_rpc_ready() which polls the RPC endpoint.
         let mut image = GenericImage::new(config.image_name(), config.image_tag())
             .with_exposed_port(ContainerPort::Tcp(DEFAULT_RPC_PORT))
-            .with_cmd(["gen", "run-local-validator"]);
+            .with_cmd(["gen", "run-local-validator", "--embedded-config"]);
 
-        // Add read-only bind mounts for volumes
+        // Add bind mounts for configured volumes
         for volume in config.volumes() {
             let host_path = volume
                 .host_path()
@@ -182,30 +197,37 @@ impl ValidatorContainer {
                 })?
                 .to_owned();
 
+            let access_mode = volume.access_mode();
+            let access_label = match access_mode {
+                AccessMode::ReadOnly => "read-only",
+                AccessMode::ReadWrite => "read-write",
+            };
+
             eprintln!(
-                "  Mounting volume: {} -> {} (read-only)",
+                "  Mounting volume: {} -> {} ({})",
                 host_path,
-                volume.container_path()
+                volume.container_path(),
+                access_label
             );
 
-            let mount = Mount::bind_mount(host_path, volume.container_path())
-                .with_access_mode(AccessMode::ReadOnly);
+            let mount =
+                Mount::bind_mount(host_path, volume.container_path()).with_access_mode(access_mode);
             image = image.with_mount(mount);
         }
 
-        let container = image
+        let running_container = image
             .start()
             .await
             .map_err(|e| ValidatorContainerError::StartFailed(e.to_string()))?;
 
         // Get the host where the container can be reached (respects TESTCONTAINERS_HOST_OVERRIDE)
-        let host = container
+        let host = running_container
             .get_host()
             .await
             .map_err(|e| ValidatorContainerError::PortMappingFailed(e.to_string()))?;
 
         // Get the random host port mapped to the container's internal RPC port
-        let host_port = container
+        let host_port = running_container
             .get_host_port_ipv4(DEFAULT_RPC_PORT.tcp())
             .await
             .map_err(|e| ValidatorContainerError::PortMappingFailed(e.to_string()))?;
@@ -218,8 +240,8 @@ impl ValidatorContainer {
         let wait_start = Instant::now();
 
         // Get container ID for identification
-        let container_id = container.id().to_string();
-        let container = Arc::new(Mutex::new(container));
+        let container_id = running_container.id().to_string();
+        let container = Arc::new(Mutex::new(running_container));
 
         let ready_at = match wait_for_rpc_ready(&rpc_url, config.ready_timeout()).await {
             Some(ready_at) => ready_at,
@@ -268,8 +290,12 @@ impl ValidatorContainer {
     ///
     /// Returns an error if client creation fails.
     pub fn create_rpc_client(&self) -> Result<HttpClient, ValidatorContainerError> {
-        new_http_client(&self.rpc_url, ClientConfig::builder().build())
-            .map_err(|e| ValidatorContainerError::RpcConnectionFailed(e.to_string()))
+        new_http_client(
+            ClientConfig::builder()
+                .server_url(self.rpc_url.clone())
+                .build(),
+        )
+        .map_err(|e| ValidatorContainerError::RpcConnectionFailed(e.to_string()))
     }
 
     /// Returns the container ID.
@@ -284,7 +310,45 @@ impl ValidatorContainer {
         // Build the command: gen <args...>
         let mut cmd_parts: Vec<String> = vec!["gen".to_string()];
         cmd_parts.extend(args.iter().map(|s| s.to_string()));
+        self.exec_parts(cmd_parts).await
+    }
 
+    /// Executes a CLI command inside the container with extra environment variables.
+    pub async fn exec_cli_with_env(
+        &self,
+        subcommand: &str,
+        args: &[&str],
+        envs: &HashMap<String, String>,
+    ) -> Result<CliOutput, ValidatorContainerError> {
+        if envs.is_empty() {
+            let mut cmd_parts: Vec<String> = vec!["gen".to_string(), subcommand.to_string()];
+            cmd_parts.extend(args.iter().map(|s| s.to_string()));
+            return self.exec_parts(cmd_parts).await;
+        }
+
+        let mut shell_command = String::new();
+        for (key, value) in envs {
+            shell_command.push_str("export ");
+            shell_command.push_str(key);
+            shell_command.push('=');
+            shell_command.push_str(&shell_quote(value));
+            shell_command.push_str("; ");
+        }
+        shell_command.push_str("gen ");
+        shell_command.push_str(subcommand);
+        for arg in args {
+            shell_command.push(' ');
+            shell_command.push_str(&shell_quote(arg));
+        }
+
+        self.exec_parts(vec!["sh".to_string(), "-lc".to_string(), shell_command])
+            .await
+    }
+
+    async fn exec_parts(
+        &self,
+        cmd_parts: Vec<String>,
+    ) -> Result<CliOutput, ValidatorContainerError> {
         let container = Arc::clone(&self.container);
 
         // Use spawn_blocking with a dedicated single-threaded runtime because ExecResult
@@ -368,6 +432,10 @@ impl ValidatorContainer {
             );
         }
     }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\"'\"'"))
 }
 
 impl Drop for ValidatorContainer {

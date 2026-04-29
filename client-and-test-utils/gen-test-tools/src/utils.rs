@@ -1,6 +1,6 @@
 //! Shared utilities for validator management.
 
-use gen_rpc_client::{BlockIndex, ClientConfig, ValidatorRpcApiClient as _, new_http_client};
+use gen_rpc_client::{BlockIndex, ClientConfig, GenRpcApiClient as _, new_http_client};
 use rpc_types::GetBlockRequest;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
@@ -34,7 +34,11 @@ pub(crate) async fn wait_for_rpc_ready(
         }
 
         // Try to create a client and call a simple RPC method
-        if let Ok(client) = new_http_client(rpc_url, ClientConfig::builder().build()) {
+        if let Ok(client) = new_http_client(
+            ClientConfig::builder()
+                .server_url(rpc_url.to_owned())
+                .build(),
+        ) {
             // Try to get block 0 - if the validator is ready, this should work
             let attempt_timeout = remaining.min(Duration::from_secs(5));
             if let Ok(Ok(_)) = timeout(

@@ -136,8 +136,13 @@ pub mod fungible_token {
             }
 
             #[owner]
-            pub async fn transfer(&mut self, amount: AmountInSubunits, send_to: GvmComponentId, with_confirmation: bool) -> Result<()> {
-                // Async cross-entity transfer
+            pub fn transfer(&mut self, amount: AmountInSubunits, send_to: GvmComponentId) -> Result<()> {
+                // fire-and-forget cross-entity transfer using spawn
+            }
+
+            #[owner]
+            pub async fn transfer_with_confirmation(&mut self, amount: AmountInSubunits, send_to: GvmComponentId) -> Result<()> {
+                // async cross-entity transfer with confirmation
             }
 
             #[view]
@@ -174,7 +179,8 @@ let client = ContractClient::new(component_id);
 
 // Access component methods through generated routers
 client.holder.local.transfer_same_entity(amount, recipient_component);     // Local call (sync)
-client.holder.remote.transfer(amount, recipient_component).await; // Remote call (async)
+client.holder.local.transfer(amount, recipient_component); // Fire-and-forget remote call (sync, no await)
+client.holder.remote.transfer_with_confirmation(amount, recipient_component).await; // Remote call with confirmation (async)
 
 // Private methods have restricted visibility
 client.holder.local.receive(amount); // pub(crate) - only accessible within same contract

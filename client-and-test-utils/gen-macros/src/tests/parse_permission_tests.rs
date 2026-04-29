@@ -71,17 +71,17 @@ fn assert_lit_equal(actual: &Lit, expected: &Lit) {
 fn test_parse_permission_str_basic_permissions() {
     // Test that parse_permission_str correctly generates tokens for basic permissions
 
-    let result = parse_permission_str("Admin").expect("Admin should parse");
-    let expected = quote! { genie::Permissions::Admin };
-    assert_tokens_equal(result, expected);
+    let admin_result = parse_permission_str("Admin").expect("Admin should parse");
+    let admin_expected = quote! { genie::Permissions::Admin };
+    assert_tokens_equal(admin_result, admin_expected);
 
-    let result = parse_permission_str("User").expect("User should parse");
-    let expected = quote! { genie::Permissions::User };
-    assert_tokens_equal(result, expected);
+    let user_result = parse_permission_str("User").expect("User should parse");
+    let user_expected = quote! { genie::Permissions::User };
+    assert_tokens_equal(user_result, user_expected);
 
-    let result = parse_permission_str("None").expect("None should parse");
-    let expected = quote! { genie::Permissions::None };
-    assert_tokens_equal(result, expected);
+    let none_result = parse_permission_str("None").expect("None should parse");
+    let none_expected = quote! { genie::Permissions::None };
+    assert_tokens_equal(none_result, none_expected);
 }
 
 #[test]
@@ -89,30 +89,31 @@ fn test_parse_permission_str_custom_permissions() {
     // Test that parse_permission_str correctly generates tokens for custom permissions
 
     // Test uppercase Custom
-    let result = parse_permission_str("Custom(123)").expect("Custom(123) should parse");
-    let expected = quote! {
+    let custom123_result = parse_permission_str("Custom(123)").expect("Custom(123) should parse");
+    let custom123_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(123u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(custom123_result, custom123_expected);
 
-    let result = parse_permission_str("Custom(0)").expect("Custom(0) should parse");
-    let expected = quote! {
+    let custom0_result = parse_permission_str("Custom(0)").expect("Custom(0) should parse");
+    let custom0_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(0u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(custom0_result, custom0_expected);
 
     // Test lowercase custom
-    let result = parse_permission_str("custom(123)").expect("custom(123) should parse");
-    let expected = quote! {
+    let custom_lower123_result =
+        parse_permission_str("custom(123)").expect("custom(123) should parse");
+    let custom_lower123_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(123u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(custom_lower123_result, custom_lower123_expected);
 
-    let result = parse_permission_str("custom(0)").expect("custom(0) should parse");
-    let expected = quote! {
+    let custom_lower0_result = parse_permission_str("custom(0)").expect("custom(0) should parse");
+    let custom_lower0_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(0u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(custom_lower0_result, custom_lower0_expected);
 }
 
 #[test]
@@ -175,27 +176,29 @@ fn test_parse_permission_str_all_basic_variants() {
 fn test_parse_permission_str_custom_edge_cases() {
     // Test edge cases for custom permissions
 
-    let result = parse_permission_str("Custom(4294967295)").expect("Custom(u32::MAX) should parse");
-    let expected = quote! {
+    let max_result =
+        parse_permission_str("Custom(4294967295)").expect("Custom(u32::MAX) should parse");
+    let max_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(4294967295u32))
     };
 
     // Compare the generated tokens with the expected structure
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(max_result, max_expected);
 
     // Test with u32::MAX (lowercase)
-    let result = parse_permission_str("custom(4294967295)").expect("custom(u32::MAX) should parse");
-    let expected = quote! {
+    let max_lower_result =
+        parse_permission_str("custom(4294967295)").expect("custom(u32::MAX) should parse");
+    let max_lower_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(4294967295u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(max_lower_result, max_lower_expected);
 
     // Whitespace tolerated
-    let result = parse_permission_str("custom( 123 )").expect("custom( 123 ) should parse");
-    let expected = quote! {
+    let ws_result = parse_permission_str("custom( 123 )").expect("custom( 123 ) should parse");
+    let ws_expected = quote! {
         genie::Permissions::Custom(genie::CustomPermissionId::new(123u32))
     };
-    assert_tokens_equal(result, expected);
+    assert_tokens_equal(ws_result, ws_expected);
 
     // Test that values larger than u32::MAX fail
     assert!(parse_permission_str("Custom(4294967296)").is_err());

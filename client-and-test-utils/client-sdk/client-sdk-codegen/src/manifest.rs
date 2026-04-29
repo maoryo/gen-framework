@@ -12,8 +12,8 @@ use std::{
 
 use crate::generator::{
     ModuleConfig, ProtocolModuleMeta, generate_contract_event_enum,
-    generate_protocol_submodule_from_abi_path, require_empty_inline_module, resolve_manifest_path,
-    sanitize_ident, too_many_args_attr,
+    generate_protocol_payload_submodule_from_abi_path, require_empty_inline_module,
+    resolve_manifest_path, sanitize_ident, too_many_args_attr,
 };
 use crate::type_conversion::value_type_to_tokens_with_local_prefix;
 use crate::type_conversion::{ContractRefRegistry, SelfRefRegistry};
@@ -65,7 +65,7 @@ pub(crate) fn expand_generate_contract_client(
     let module_ident = module.ident;
     let span = manifest_path.span();
 
-    let manifest_path_on_disk = resolve_manifest_path(&manifest_path, base_dir)?;
+    let manifest_path_on_disk = resolve_manifest_path(&manifest_path, base_dir);
     let manifest = read_and_parse_manifest(&manifest_path_on_disk, span)?;
     validate_manifest(&manifest, span)?;
 
@@ -75,23 +75,17 @@ pub(crate) fn expand_generate_contract_client(
         role_count,
         protocol_contract_ref_registry,
         protocol_self_ref_registry,
-    ) = generate_component_client_submodules(&manifest_path, &manifest, span, base_dir)?;
+    ) = generate_component_payload_submodules(&manifest_path, &manifest, span, base_dir)?;
 
-    // Generate contract ref modules at the contract level (outside role modules)
     let protocol_contract_ref_modules = protocol_contract_ref_registry.generate_modules();
-
-    // Generate self-ref module at the contract level
     let self_ref_module = protocol_self_ref_registry.generate_module();
-
-    let push_api = generate_push_api(&manifest_path);
-    let lifecycle_api = generate_lifecycle_api(
+    let push_api = generate_push_payload_api(&manifest_path);
+    let lifecycle_api = generate_lifecycle_payload_api(
         &module_metadata,
         span,
         &protocol_contract_ref_registry,
         &protocol_self_ref_registry,
     )?;
-
-    // Generate contract-level unified Event enum
     let contract_event_enum = generate_contract_event_enum(&module_metadata);
 
     let expanded = quote! {
@@ -99,22 +93,13 @@ pub(crate) fn expand_generate_contract_client(
         #vis mod #module_ident {
             #existing_items
 
-            /// Number of roles/modules in this protocol.
             pub const ROLE_COUNT: usize = #role_count;
 
-            // Contract reference type modules at protocol level
             #(#protocol_contract_ref_modules)*
-
-            // Self-reference type module at protocol level
             #self_ref_module
-
             #(#client_modules)*
-
-            // Contract-level unified Event enum for decoding events from any component
             #contract_event_enum
-
             #push_api
-
             #lifecycle_api
         }
     };
@@ -160,7 +145,7 @@ help:   gen genie build-all gen-framework"
 /// Today this includes:
 /// - expected `schema_version`
 /// - at least one module
-/// - contiguous `role_index` starting at 0
+/// - unique, contiguous `component_type_index` values starting at 0
 fn validate_manifest(manifest: &ContractArtifactsManifest, span: Span) -> Result<()> {
     if manifest.schema_version() != ARTIFACTS_MANIFEST_SCHEMA_VERSION {
         return Err(syn::Error::new(
@@ -180,20 +165,27 @@ fn validate_manifest(manifest: &ContractArtifactsManifest, span: Span) -> Result
         ));
     }
 
-    // Validate role indices are contiguous starting at 0.
+    // Validate component type indices are unique and contiguous starting at 0.
     let mut role_indices: Vec<u32> = manifest
         .modules()
         .iter()
         .map(|m| m.component_type_index())
         .collect();
+    let module_count = role_indices.len();
     role_indices.sort();
     role_indices.dedup();
+    if role_indices.len() != module_count {
+        return Err(syn::Error::new(
+            span,
+            "artifacts manifest contains duplicate component_type_index values",
+        ));
+    }
     let expected: Vec<u32> = (0..(role_indices.len() as u32)).collect();
     if role_indices != expected {
         return Err(syn::Error::new(
             span,
             format!(
-                "artifacts manifest role_index values must be contiguous starting at 0; got {role_indices:?}"
+                "artifacts manifest component_type_index values must be contiguous starting at 0; got {role_indices:?}"
             ),
         ));
     }
@@ -207,14 +199,7 @@ fn manifest_rel_dir(manifest_path: &LitStr) -> PathBuf {
     manifest_rel.parent().map(PathBuf::from).unwrap_or_default()
 }
 
-/// Generate per-role client submodules and collect ABI metadata for lifecycle wrapper generation.
-///
-/// ABIs are read once and reused (no double read/parse) for both:
-/// - generating the role submodule via `#[generate_component_client]`
-/// - generating protocol-level helpers (`deploy_contract`, `install_*`)
-///
-/// Also collects contract reference types from all ABIs for protocol-level module generation.
-fn generate_component_client_submodules(
+fn generate_component_payload_submodules(
     manifest_path: &LitStr,
     manifest: &ContractArtifactsManifest,
     span: Span,
@@ -222,7 +207,6 @@ fn generate_component_client_submodules(
 ) -> Result<ComponentClientSubmodules> {
     use gen_contract_metadata::abi::abi_v1::AbiValueType;
 
-    // Manifest paths are relative to the manifest file's directory (relative to crate root).
     let manifest_rel_dir = manifest_rel_dir(manifest_path);
 
     let mut taken = HashSet::new();
@@ -252,14 +236,13 @@ fn generate_component_client_submodules(
             .into_owned();
         let abi_lit = LitStr::new(&abi_rel_to_crate, span);
 
-        let (expanded_submodule, meta) = generate_protocol_submodule_from_abi_path(
+        let (expanded_submodule, meta) = generate_protocol_payload_submodule_from_abi_path(
             &abi_lit,
             module_artifacts.component_type_index(),
             &submodule_ident,
             base_dir,
         )?;
 
-        // Collect contract ref types from this ABI for protocol-level generation
         for type_def in &meta.abi.types {
             if let AbiValueType::ContractRef(ref_def) = &type_def.def {
                 if ref_def.is_self_ref() {
@@ -270,7 +253,6 @@ fn generate_component_client_submodules(
             }
         }
 
-        // Collect self-ref types from method parameters
         for method in &meta.abi.methods {
             for param in &method.params {
                 protocol_self_ref_registry.collect_from_method_type(&param.r#type);
@@ -451,7 +433,7 @@ fn format_abi_args_with_ref_conversion(
 }
 
 /// Generate protocol lifecycle API: optional deploy + per-role install helpers.
-fn generate_lifecycle_api(
+fn generate_lifecycle_payload_api(
     module_metadata: &[ProtocolModuleMeta],
     span: Span,
     contract_ref_registry: &ContractRefRegistry,
@@ -459,7 +441,7 @@ fn generate_lifecycle_api(
 ) -> Result<TokenStream2> {
     let mut out = TokenStream2::new();
 
-    if let Some(deploy_contract_fn) = generate_deploy_contract_api(
+    if let Some(deploy_contract_fn) = generate_deploy_contract_payload_api(
         module_metadata,
         span,
         contract_ref_registry,
@@ -468,7 +450,7 @@ fn generate_lifecycle_api(
         out.extend(deploy_contract_fn);
     }
 
-    let install_helpers = generate_install_helpers(
+    let install_helpers = generate_install_payload_helpers(
         module_metadata,
         span,
         contract_ref_registry,
@@ -478,16 +460,12 @@ fn generate_lifecycle_api(
     Ok(out)
 }
 
-/// Generate the protocol-level `deploy_contract` helper when component type 0 includes a `deploy` method.
-///
-/// If the ABI does not include `deploy`, this returns `Ok(None)` and the helper is omitted.
-fn generate_deploy_contract_api(
+fn generate_deploy_contract_payload_api(
     module_metadata: &[ProtocolModuleMeta],
     span: Span,
     contract_ref_registry: &ContractRefRegistry,
     self_ref_registry: &SelfRefRegistry,
 ) -> Result<Option<TokenStream2>> {
-    // Find root module (role_index 0).
     let Some(root) = module_metadata.iter().find(|m| m.role_index == 0) else {
         return Err(syn::Error::new(
             span,
@@ -495,7 +473,6 @@ fn generate_deploy_contract_api(
         ));
     };
 
-    // Root deploy wrapper is optional: some protocols are not deployable via account.
     let methods = index_methods(&root.abi);
     let Some(root_deploy) = methods.get(DEPLOY_METHOD).copied() else {
         return Ok(None);
@@ -503,7 +480,6 @@ fn generate_deploy_contract_api(
 
     let root_mod = &root.submodule_ident;
     let root_client = &root.client_struct_ident;
-
     let local = local_type_names(&root.abi);
     let deploy_args = generate_arguments_with_contract_refs(
         &root_deploy.params,
@@ -515,60 +491,26 @@ fn generate_deploy_contract_api(
         self_ref_registry,
     )?;
     let (signature, call_args) = format_abi_args_with_ref_conversion(&deploy_args);
-    let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, push_id
+    let allow_attr = too_many_args_attr(signature.len().saturating_add(2));
 
     Ok(Some(quote! {
-        /// Deploy the protocol contract via the account and return a traced root client.
-        ///
-        /// # Arguments
-        ///
-        /// - `entity_id`: The deployer's entity ID.
-        /// - `client`: The client-sdk client.
-        /// - `push_id`: The push id of the uploaded code bundle.
-        ///
-        /// # Returns
-        ///
-        /// A [`TracedComponent`] containing the typed root client and the full activation trace.
-        /// Use `.into_component()` to get just the client, or `.trace()` to access events.
-        ///
-        /// # Example
-        ///
-        /// ```ignore
-        /// // After pushing the protocol code bundle:
-        /// let deployed = my_protocol::deploy_contract(deployer_entity_id, &client, push_id /*, ...args */).await?;
-        ///
-        /// // Access deployment events if needed
-        /// for info in deployed.trace() {
-        ///     // process events...
-        /// }
-        ///
-        /// // Get the root client for subsequent calls
-        /// let root = deployed.into_component();
-        /// let root_contract = root.gvm_contract();
-        /// ```
         #allow_attr
-        pub async fn deploy_contract<T: ::client_sdk::Transport>(
+        pub fn deploy_contract(
             entity_id: ::client_sdk::types::EntityId,
-            client: &::client_sdk::Client<T>,
             push_id: ::client_sdk::types::GvmContractCodeId,
             #(#signature),*
-        ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TracedComponent<#root_mod::#root_client<T>>
-        > {
-            let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
-            let receipt = #root_mod::#root_client::<T>::deploy(
+        ) -> ::client_sdk::errors::Result<::client_sdk::payload::DeployPayload<#root_mod::#root_client>>
+        {
+            #root_mod::#root_client::deploy(
                 entity_id,
-                client,
                 push_id,
                 #(#call_args),*
-            ).await?;
-
-            ::client_sdk::account::traced_root_from_deploy_receipt(&account, receipt).await
+            )
         }
     }))
 }
 
-fn generate_install_helpers(
+fn generate_install_payload_helpers(
     module_metadata: &[ProtocolModuleMeta],
     span: Span,
     contract_ref_registry: &ContractRefRegistry,
@@ -582,7 +524,6 @@ fn generate_install_helpers(
             continue;
         };
 
-        // First param is the root-provided installation_request return value. Strip it.
         let install_params = install_method
             .params
             .split_first()
@@ -600,75 +541,24 @@ fn generate_install_helpers(
             self_ref_registry,
         )?;
         let (signature, call_args) = format_abi_args_with_ref_conversion(&install_args);
-        let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, root
+        let allow_attr = too_many_args_attr(signature.len().saturating_add(2));
 
         let role_mod = &meta.submodule_ident;
         let role_client = &meta.client_struct_ident;
         let install_fn_ident = format_ident!("install_{role_mod}");
 
         install_helpers.push(quote! {
-            #[doc = concat!(
-                "Install role module `",
-                stringify!(#role_mod),
-                "` via the account and return a traced component."
-            )]
-            ///
-            /// # Arguments
-            ///
-            /// - `entity_id`: The owner's entity ID.
-            /// - `client`: The client-sdk client.
-            /// - `root`: The deployed contract `GvmContract` (derived from `deploy_contract`'s return value).
-            ///
-            /// # Returns
-            ///
-            /// A [`TracedComponent`] containing the typed client and the full activation trace.
-            /// Use `.into_component()` to get just the client, or `.trace()` to access events.
-            ///
-            /// # Example
-            ///
-            /// ```ignore
-            /// // After deploying the contract:
-            /// let deployed = my_protocol::deploy_contract(...).await?;
-            /// let issuer_result = my_protocol::install_issuer(
-            ///     owner_entity_id,
-            ///     &client,
-            ///     deployed.gvm_contract(),
-            ///     /* ...args */
-            /// ).await?;
-            ///
-            /// // Access installation events if needed
-            /// for info in issuer_result.trace() {
-            ///     // process events...
-            /// }
-            ///
-            /// // Get the client for subsequent calls
-            /// let issuer = issuer_result.into_component();
-            /// ```
             #allow_attr
-            pub async fn #install_fn_ident<T: ::client_sdk::Transport>(
+            pub fn #install_fn_ident(
                 entity_id: ::client_sdk::types::EntityId,
-                client: &::client_sdk::Client<T>,
                 root: ::client_sdk::types::GvmContract,
                 #(#signature),*
-            ) -> ::client_sdk::errors::Result<
-                ::client_sdk::activation_result::TracedComponent<#role_mod::#role_client<T>>
-            > {
-                let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
-                let receipt = #role_mod::#role_client::<T>::install(
+            ) -> ::client_sdk::errors::Result<::client_sdk::payload::InstallPayload<#role_mod::#role_client>> {
+                #role_mod::#role_client::install(
                     entity_id,
-                    client,
                     root,
                     #(#call_args),*
-                ).await?;
-                let (component_id, trace) = ::client_sdk::account::component_id_from_install_receipt(
-                    &account,
-                    root,
-                    receipt,
-                ).await?;
-                Ok(::client_sdk::activation_result::TracedComponent::new(
-                    client.at(component_id),
-                    trace,
-                ))
+                )
             }
         });
     }
@@ -676,43 +566,26 @@ fn generate_install_helpers(
     Ok(install_helpers)
 }
 
-fn generate_push_api(manifest_path: &LitStr) -> TokenStream2 {
+fn generate_push_payload_api(manifest_path: &LitStr) -> TokenStream2 {
     let manifest_path_rel = LitStr::new(&manifest_path.value(), Span::call_site());
 
     quote! {
-        /// Artifacts manifest path (relative to this crate root).
         pub const MANIFEST_PATH: &str = #manifest_path_rel;
 
-        /// Artifacts manifest path resolved relative to this crate root.
-        ///
-        /// This is equivalent to `PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(MANIFEST_PATH)`,
-        /// but available as a pure `&'static str` for convenience.
-        pub const MANIFEST_PATH_ABS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/", #manifest_path_rel);
+        pub const MANIFEST_PATH_ABS: &str =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/", #manifest_path_rel);
 
-        /// Push all protocol module artifacts via the account.
-        ///
-        /// This is a thin convenience wrapper around [`client_sdk::push_from_manifest_with_reader`]
-        /// using this protocol's `MANIFEST_PATH_ABS`.
-        ///
-        /// # Arguments
-        ///
-        /// - `entity_id`: The pusher's entity ID.
-        /// - `client`: The client-sdk client.
-        /// - `read_file`: An async function to read file contents.
-        pub async fn push_contract<T, ReadFile, ReadFut>(
+        pub async fn push_contract<ReadFile, ReadFut>(
             entity_id: ::client_sdk::types::EntityId,
-            client: &::client_sdk::Client<T>,
             read_file: ReadFile,
-        ) -> ::client_sdk::push::PushResult<::client_sdk::types::GvmContractCodeId>
+        ) -> ::client_sdk::push::PushResult<::client_sdk::payload::PushPayload>
         where
-            T: ::client_sdk::Transport,
             ReadFile: Fn(::std::path::PathBuf) -> ReadFut,
             ReadFut: ::std::future::Future<Output = ::std::io::Result<::std::vec::Vec<u8>>>,
         {
-            let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
-            ::client_sdk::push_from_manifest_with_reader(
-                &account,
+            ::client_sdk::payload::push_payload_from_manifest_with_reader(
                 ::std::path::Path::new(MANIFEST_PATH_ABS),
+                entity_id,
                 read_file,
             )
             .await

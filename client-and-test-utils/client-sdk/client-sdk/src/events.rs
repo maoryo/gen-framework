@@ -1876,11 +1876,3 @@ impl FilteredResults {
             .fold(0usize, |acc, v| acc.saturating_add(v.len()))
     }
 }
-
-/// Type alias for backwards compatibility
-#[deprecated(note = "Use `EventParser` directly")]
-pub type MultiEventParser = EventParser;
-
-/// Type alias for backwards compatibility
-#[deprecated(note = "Use `ParsedEvent` directly")]
-pub type MultiParsedEvent = ParsedEvent;

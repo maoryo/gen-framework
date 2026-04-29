@@ -25,7 +25,7 @@ pub mod two_components {
         impl TwoComponentsRoot {
             #[view]
             pub fn hello_world() -> Result<String> {
-                TwoComponentsRoot::hello_world_inner()
+                Ok(TwoComponentsRoot::hello_world_inner())
             }
 
             /// Deploys the two components contract.
@@ -45,16 +45,16 @@ pub mod two_components {
                 Ok(())
             }
 
-            fn hello_world_inner() -> Result<String> {
+            fn hello_world_inner() -> String {
                 let message = "hello world";
-                Ok(message.to_string())
+                message.to_string()
             }
 
             // Example of a private function with gas configuration as a separate attribute
             #[private]
             #[gas(min_gas = 500, max_gas = 100000000)]
             pub fn return_hello_world() -> Result<String> {
-                TwoComponentsRoot::hello_world_inner()
+                Ok(TwoComponentsRoot::hello_world_inner())
             }
         }
     }

@@ -270,6 +270,10 @@ FungibleTokenClient {
 router.local   // Sync calls (same entity only)
 router.remote  // Async calls (any entity)
 router.callbacks // Typed callbacks for private methods
+
+// Builder methods on local/remote routers return configured router wrappers:
+router.local.with_options(...)
+router.remote.with_delegated_owner(...)
 ```
 
 ### Self::callbacks()
@@ -387,6 +391,46 @@ let result = Self::contract_client(component_id)
     .transfer(amount)
     .await?;
 ```
+
+### Router-Scoped Call Configuration
+
+Generated `.local` and `.remote` routers also expose a builder layer for attaching per-call configuration without changing the method signatures themselves.
+
+```rust
+let result = Self::contract_client(component_id)
+    .holder
+    .remote
+    .with_delegated_owner(holder_ref)
+    .transfer(amount)
+    .await?;
+```
+
+Available builder methods:
+
+- `.with_options(CallOptions)` for attaching a pre-built `CallOptions` value or composing several router-scoped settings before the call is made, including the raw `UserOperationMetadata::into()` escape hatch.
+- `.with_delegated_access(UserDelegatedAccessModifierContainer)` for attaching an explicit delegated-access container directly.
+- `.with_delegated_owner(scope)` for the common shorthand that grants Owner authority scoped to one target component.
+
+These methods return configured router wrappers such as `HolderEntryLocalRouterConfigured` and `HolderEntryRemoteRouterConfigured`.
+
+### Delegated Access Scope Targets
+
+This section is relevant specifically to `.with_delegated_owner(scope)`. The
+`.with_delegated_access(...)` builder takes an explicit
+`UserDelegatedAccessModifierContainer`, so it does not use
+`DelegatedAccessScopeTarget`.
+
+For `.with_delegated_owner(scope)`, the macro-generated type system supports
+strongly-typed scope values instead of forcing every caller to pass a raw
+component ID.
+
+You can pass:
+
+- raw `GvmComponentId`
+- generated self-ref types
+- generated component-level contract ref types
+
+That works because the macro generates `DelegatedAccessScopeTarget` impls for those wrapper types.
 
 ## Callbacks
 

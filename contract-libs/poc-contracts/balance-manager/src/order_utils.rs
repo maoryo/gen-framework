@@ -75,10 +75,9 @@ pub fn determine_order_quantity(
     quantity: Quantity,
     order_id_to_cancel: Option<OrderId>,
 ) -> Result<Quantity> {
-    if let EnhancedOrderType::Cancel = order_type {
-        let order_id_to_cancel =
-            order_id_to_cancel.ok_or(BalanceManagerError::MissingOrderIdToCancel)?;
-        Ok(Quantity::new(order_id_to_cancel.id()))
+    if matches!(order_type, EnhancedOrderType::Cancel) {
+        let order_id = order_id_to_cancel.ok_or(BalanceManagerError::MissingOrderIdToCancel)?;
+        Ok(Quantity::new(order_id.id()))
     } else {
         Ok(quantity)
     }

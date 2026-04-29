@@ -34,7 +34,7 @@
           "name": "return",
           "type": {
             "option": {
-              "named": "CallerIdentity"
+              "named": "ComponentOwner"
             }
           }
         }
@@ -57,7 +57,7 @@
           "name": "return",
           "type": {
             "option": {
-              "named": "CallerIdentity"
+              "named": "ComponentOwner"
             }
           }
         }
@@ -144,11 +144,11 @@
   ],
   "types": [
     {
-      "name": "CallerIdentity",
+      "name": "ComponentOwner",
       "docs": [],
       "def": {
         "imported": {
-          "path": "genie::CallerIdentity",
+          "path": "genie::ComponentOwner",
           "layout": {
             "enum": {
               "variants": [
@@ -363,6 +363,10 @@
                       }
                     ]
                   },
+                  "docs": []
+                },
+                {
+                  "name": "Canonical",
                   "docs": []
                 }
               ]

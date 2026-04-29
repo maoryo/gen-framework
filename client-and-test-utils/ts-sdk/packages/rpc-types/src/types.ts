@@ -2,39 +2,29 @@
 // Regenerate with: yarn generate
 
 /**
- * Versioned ABI enum that can represent different ABI versions The version is determined from the binary header, not from the JSON itself
+ * Versioned ABI enum that can represent different ABI versions. The version is determined from the binary header, not from the JSON itself.
  * */
 export type Abi = {
   V1: AbiContract;
 };
 /**
- * Newtype for role index
+ * Component type index (unsigned 32-bit integer).
  * */
 export type AbiComponentTypeIndex = number & { readonly __brand: "AbiComponentTypeIndex" };
 /**
- * Newtype for contract names
+ * Human-readable contract name.
  * */
 export type ContractName = string & { readonly __brand: "ContractName" };
 /**
- * Encoding scheme used by the contract
+ * Encoding scheme used by the contract.
  * */
 export type AbiEncoding = "Borsh";
 /**
  * Structured representation for any value type used by ABI elements or type definitions.
  *
- * ## Rust mapping notes (structs and tuples)
+ * Named-field structs are represented as Struct variants with AbiStructDef fields. Unnamed-field (tuple) structs are represented as Tuple variants, one entry per field.
  *
- * - **Named-field structs** (e.g. `struct S { a: u32 }`) are represented as [`AbiValueType::Struct`] with [`AbiStructDef`] fields. - **Unnamed-field structs / tuple structs** (e.g. `struct S(u32, bool)`) are represented as [`AbiValueType::Tuple`] with one entry per field, in declaration order.
- *
- * ### Single unnamed field (newtype) is **not** ABI-transparent
- *
- * A tuple struct with exactly one field (e.g. `struct Amount(u64)`) is represented as a **1-element tuple** in the ABI. It is **not** treated as equivalent to the inner type (`u64`) at the ABI level.
- *
- * This is intentional: the ABI describes the **shape** of the value, and a 1-element tuple is a distinct ABI type from the inner element type.
- *
- * ### Encoding note: serialization *may* be wire-transparent (e.g. Borsh)
- *
- * Some encodings/serializers (including Borsh) serialize a 1-field tuple struct identically to its inner field (i.e., no wrapper bytes on the wire). That wire-format transparency does **not** change the ABI type: consumers should still treat the type as a 1-element tuple in the ABI.
+ * A single-field tuple struct (newtype) is **not** ABI-transparent: it appears as a 1-element tuple, distinct from its inner type. Borsh may serialize it identically to the inner field on the wire, but the ABI type remains a 1-element tuple.
  * */
 export type AbiValueType =
   | {
@@ -108,11 +98,11 @@ export type PrimitiveType =
   | "i64"
   | "i128";
 /**
- * Newtype for type names
+ * Type name string.
  * */
 export type TypeName = string & { readonly __brand: "TypeName" };
 /**
- * Fully-qualified path for imported system types (e.g. "sys::Address")
+ * Fully-qualified path for imported system types (e.g., "sys::Address").
  * */
 export type SystemPath = string & { readonly __brand: "SystemPath" };
 /**
@@ -230,33 +220,25 @@ export type AbiContractRefDef =
       };
     };
 /**
- * Component code name for contract references (e.g., "token-mock")
+ * Component code name for contract references (e.g., "token-mock").
  * */
 export type ComponentCodeName = string & { readonly __brand: "ComponentCodeName" };
 /**
- * Contract instance name within a contract (e.g., "alpha", "beta")
+ * Contract instance name (e.g., "alpha", "beta").
  * */
 export type ContractInstanceName = string & { readonly __brand: "ContractInstanceName" };
 /**
- * Component name within a contract (e.g., "root", "holder", "issuer")
+ * Component name within a contract (e.g., "root", "holder", "issuer").
  * */
 export type ComponentName = string & { readonly __brand: "ComponentName" };
 /**
- * Name of a struct field
+ * Struct field name.
  * */
 export type FieldName = string & { readonly __brand: "FieldName" };
 /**
  * Enum variant payload layout.
  *
- * Represents the data carried by an enum variant beyond its discriminant.
- *
- * # Example
- *
- * Given this Rust enum:
- *
- * ```ignore enum Message { Quit,                           // Unit variant  -> fields: None Move { x: i32, y: i32 },        // Named variant -> fields: Some(Named([...])) Write(String),                  // Tuple variant -> fields: Some(Tuple([...])) ChangeColor(u8, u8, u8),        // Tuple variant -> fields: Some(Tuple([...])) } ```
- *
- * The ABI represents each variant's payload as: - `Quit`: `fields: None` - `Move`: `fields: Some(Named([AbiStructField { name: "x", .. }, AbiStructField { name: "y", .. }]))` - `Write`: `fields: Some(Tuple([AbiValueType::Primitive(String)]))` - `ChangeColor`: `fields: Some(Tuple([AbiValueType::Primitive(U8), ...]))`
+ * Represents the data carried by an enum variant beyond its discriminant. Unit variants have no fields. Named variants use named fields. Tuple variants list positional field types.
  * */
 export type AbiVariantFields =
   | {
@@ -266,30 +248,36 @@ export type AbiVariantFields =
       named: AbiStructField[];
     };
 /**
- * Name of an enum variant
+ * Enum variant name.
  * */
 export type VariantName = string & { readonly __brand: "VariantName" };
-/** */
+/**
+ * Visibility level for a contract method: public, view, owner, private, or runtime_only.
+ * */
 export type AccessModifier = "public" | "view" | "owner" | "private" | "runtime_only";
 /**
- * Newtype for gas limit Serializes as a string to support u128 in JSON
+ * Gas limit. Serialized as a string to preserve u128 precision in JSON.
  * */
 export type GasLimit = string & { readonly __brand: "GasLimit" };
 /**
- * Newtype for method names
+ * Method name string.
  * */
 export type MethodName = string & { readonly __brand: "MethodName" };
 /**
- * Newtype for parameter names
+ * Parameter name string.
  * */
 export type ParamName = string & { readonly __brand: "ParamName" };
 /**
- * Newtype for module names
+ * Module name (e.g., "root", "issuer", "holder").
  * */
 export type ModuleName = string & { readonly __brand: "ModuleName" };
-/** */
+/**
+ * 256-bit hash value. Encoded as a 0x-prefixed, 64-character hex string.
+ * */
 export type H256 = string & { readonly __brand: "H256" };
-/** */
+/**
+ * Arbitrary binary data encoded as a base64 string.
+ * */
 export type Base64Bytes = string & { readonly __brand: "Base64Bytes" };
 /** */
 export type ActivationId = string & { readonly __brand: "ActivationId" };
@@ -309,15 +297,23 @@ export type ExecutionOutcome =
       };
     };
 /**
+ * A u64 value serialized as a decimal string to preserve precision.
+ * */
+export type U64String = string & { readonly __brand: "U64String" };
+/**
+ * Unique 256-bit identifier for an entity in the Gen VM.
+ *
+ * Encoded as a 0x-prefixed, 64-character hex string on the JSON-RPC wire.
+ * */
+export type EntityId = H256;
+/**
  * A u128 value serialized as a decimal string to preserve precision.
  * */
 export type U128String = string & { readonly __brand: "U128String" };
 /**
- * Unique identifier for entities inside the Gen VM.
- *
- * The type is a thin wrapper around [`H256`] that adds helpers contract authors rely on (`from_str_id`, hashing helpers, and deref to `H256`) while remaining `no_std`.
+ * An amount value serialized as a decimal string to preserve precision.
  * */
-export type EntityId = H256;
+export type Amount = string & { readonly __brand: "Amount" };
 /**
  * Block order event kind, with a payload depending on whether the activation started or ended.
  * */
@@ -329,15 +325,10 @@ export type BlockOrderEventKind =
       ActivationEnd: ActivationEnd;
     };
 /**
- * Index of a role within a GVM system.
- * */
-export type ComponentTypeIndex = number & { readonly __brand: "ComponentTypeIndex" };
-/** */
-export type GvmContractCodeId = string & { readonly __brand: "GvmContractCodeId" };
-/**
  * The owner of a component in GVM context.
  * */
-export type GvmOriginFor_EntityIdSigner =
+export type ComponentOwner =
+  | "Canonical"
   | {
       Signer: EntityIdSigner;
     }
@@ -345,9 +336,15 @@ export type GvmOriginFor_EntityIdSigner =
       Component: GvmComponentId;
     };
 /**
- * A Signer implementation that wraps an EntityId
+ * A signer identified by its entity ID.
  * */
 export type EntityIdSigner = EntityId;
+/**
+ * Index of a role within a GVM system.
+ * */
+export type ComponentTypeIndex = number & { readonly __brand: "ComponentTypeIndex" };
+/** */
+export type GvmContractCodeId = string & { readonly __brand: "GvmContractCodeId" };
 /** */
 export type GvmContract = string & { readonly __brand: "GvmContract" };
 /**
@@ -364,7 +361,7 @@ export type ContractVersion = number & { readonly __brand: "ContractVersion" };
 export type TransactionId = string & { readonly __brand: "TransactionId" };
 
 /**
- * ABI representation of a complete contract module
+ * ABI representation of a complete contract module.
  * */
 export interface AbiContract {
   /**
@@ -393,16 +390,16 @@ export interface AbiContract {
    */
   module_name: ModuleName;
   /**
-   * Self-storage schema for this component. Describes the layout of the component struct stored under the self-storage key. `None` for unit structs (components with no fields).
+   * Self-storage schema for this component. Describes the layout of the component struct stored under the self-storage key. Null for components with no fields.
    */
   storage?: AbiSelfStorageSchema | null;
   /**
-   * List of user-defined/imported types referenced by entry points
+   * List of user-defined or imported types referenced by entry points.
    */
   types?: AbiTypeDefinition[];
 }
 /**
- * Definition of all user-defined or imported types referenced by ABI methods
+ * A user-defined or imported type definition referenced by ABI methods.
  * */
 export interface AbiTypeDefinition {
   /**
@@ -419,7 +416,7 @@ export interface AbiTypeDefinition {
   name: TypeName;
 }
 /**
- * Imported type definition metadata
+ * Imported type definition metadata.
  * */
 export interface AbiImportedDef {
   /**
@@ -440,7 +437,7 @@ export interface AbiImportedDef {
 /**
  * Named struct definition.
  *
- * Note: Rust **tuple structs** (unnamed-field structs) are represented via [`AbiValueType::Tuple`] rather than [`AbiStructDef`], because there are no stable field names to carry in the ABI.
+ * Tuple structs (unnamed-field structs) are represented as Tuple value types rather than AbiStructDef, because there are no stable field names to carry in the ABI.
  * */
 export interface AbiStructDef {
   /**
@@ -468,11 +465,9 @@ export interface AbiStructField {
 /**
  * Named enum definition with strongly typed variants.
  *
- * The wire format discriminant is derived from the variant's position in the [`variants`](Self::variants) vector (0, 1, 2, ...). This matches Borsh's default wire format, which writes the variant's position as a `u8` byte.
+ * The wire-format discriminant is derived from the variant's position in the variants array (0, 1, 2, ...). This matches Borsh's default wire format, which writes the variant's position as a u8 byte.
  *
- * **Note:** Explicit Rust discriminant values (e.g., `Foo = 100`) do not affect the ABI. Only the declaration order matters.
- *
- * Maximum 256 variants (Borsh uses `u8` for the index).
+ * Explicit discriminant values do not affect the ABI; only the declaration order matters. Maximum 256 variants (Borsh uses u8 for the index).
  * */
 export interface AbiEnumDef {
   /**
@@ -483,7 +478,7 @@ export interface AbiEnumDef {
 /**
  * Physical representation of a single enum variant.
  *
- * The wire format discriminant is derived from the variant's position in the parent [`AbiEnumDef::variants`] vector (0, 1, 2, ...). This matches Borsh's default serialization which writes the variant index as a `u8` byte.
+ * The wire-format discriminant is derived from the variant's position in the parent variants array (0, 1, 2, ...). This matches Borsh's default serialization, which writes the variant index as a u8 byte.
  * */
 export interface AbiVariant {
   /**
@@ -500,7 +495,7 @@ export interface AbiVariant {
   name: VariantName;
 }
 /**
- * ABI representation of a single method
+ * ABI representation of a single method.
  * */
 export interface AbiMethod {
   /**
@@ -512,11 +507,11 @@ export interface AbiMethod {
    */
   is_async: boolean;
   /**
-   * Maximum gas limit for this method (omitted from JSON if None)
+   * Maximum gas limit for this method, or null if unset.
    */
   max_gas?: GasLimit | null;
   /**
-   * Minimum gas limit for this method (omitted from JSON if None)
+   * Minimum gas limit for this method, or null if unset.
    */
   min_gas?: GasLimit | null;
   /**
@@ -533,7 +528,7 @@ export interface AbiMethod {
   returns: AbiParam[];
 }
 /**
- * ABI representation of a parameter
+ * ABI representation of a parameter.
  * */
 export interface AbiParam {
   /**
@@ -592,7 +587,7 @@ export interface OperationResult {
    */
   changes: StorageChange[];
   /**
-   * Continuations (internal activation ids) created by this operation.
+   * Continuations (internal activation IDs) created by this operation.
    */
   continuations: ActivationId[];
   /**
@@ -620,9 +615,7 @@ export interface StorageChange {
 /**
  * Domain-specific event emitted during activation execution.
  *
- * `payload` is the base64-encoded Borsh bytes of the *concrete* payload type for the event's `event_type`: - `Gvm` / `GvmKernel`: `borsh(GvmEventPayload)` - `Gss`: `borsh(GssCodeData)`
- *
- * # Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { "Gvm" | "GvmKernel" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } "Gss" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!("unsupported event_type {other}"), } ```
+ * The `payload` field contains base64-encoded Borsh bytes whose concrete type depends on `event_type`: "Gvm"/"GvmKernel" events carry a GvmEventPayload, and "Gss" events carry a GssCodeData.
  * */
 export interface Event {
   /**
@@ -665,13 +658,13 @@ export interface ActivationInfo {
    */
   activation_type: string;
   /**
-   * Continuation activation ids, if any.
+   * Continuation activation IDs, if any.
    */
   continuations: ActivationId[];
   /**
    * Block index where the activation ended.
    */
-  end_block: U128String;
+  end_block: U64String;
   /**
    * Domain-specific events emitted during execution.
    */
@@ -681,17 +674,17 @@ export interface ActivationInfo {
    */
   from: EntityId;
   /**
-   * Gas used as strings to preserve precision (implementation dependent).
+   * Gas consumed by this activation, broken down by resource type.
    */
   gas_used: ConsumedGas;
   /**
-   * Parent activation id, if any.
+   * Parent activation ID, if any.
    */
   parent_activation?: ActivationId | null;
   /**
    * Block index where the activation started.
    */
-  start_block: U128String;
+  start_block: U64String;
   /**
    * Execution status (e.g., `"success"`).
    */
@@ -720,18 +713,18 @@ export interface ActivationStart {
   /**
    * Entity sequence number for ordering within the entity.
    */
-  entity_sequence_number: U128String;
+  entity_sequence_number: U64String;
 }
 /**
- * A block-level order event including its activation id, entity id, timestamp, and payload.
+ * A block-level order event including its activation ID, entity ID, timestamp, and payload.
  * */
 export interface BlockOrderEvent {
   /**
-   * Activation id for which this event is recorded.
+   * Activation ID for which this event is recorded.
    */
   activation_id: ActivationId;
   /**
-   * Entity id on which this activation was executed.
+   * Entity ID on which this activation was executed.
    */
   entity: EntityId;
   /**
@@ -741,46 +734,14 @@ export interface BlockOrderEvent {
   /**
    * Lamport timestamp associated with this event.
    */
-  timestamp: U128String;
-}
-/**
- * Aggregated closed block returned by the RPC unit.
- *
- * This is produced by fanning out `GetBlock` to all shards and collecting the per-shard results. Each shard may return `null` if it does not have the requested block index.
- *
- * The primary purpose of this response is to expose the **block order events** required by block verification / proof generation.
- * */
-export interface ClosedBlock {
-  /**
-   * The block index (a monotonically increasing block number).
-   */
-  block_index: U128String;
-  /**
-   * Block-level order events, aggregated across all shards.
-   *
-   * Notes: - This may be empty if the block was not found on any shard. - The server attempts to keep the output order deterministic by shard.
-   */
-  order_events: BlockOrderEvent[];
-}
-/**
- * Contract details returned by GetContract.
- *
- * Contains metadata about a deployed contract. Designed to be forward-compatible for future fields like balance, name, or metadata.
- * */
-export interface ContractDetails {
-  /**
-   * The contract code identifier.
-   */
-  contract_code_id: GvmContractCodeId;
-  /**
-   * The owner of the contract.
-   */
-  owner: GvmOriginFor_EntityIdSigner;
+  timestamp: U64String;
 }
 /**
  * Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.
  *
- * **Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.
+ * Serde/JSON uses the structured `component_entity_id` + `header` representation of this type.
+ *
+ * For human-readable CLI input/output, [`fmt::Display`] and [`FromStr`] use two or four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string.
  *
  * # Equality and Hashing Semantics
  *
@@ -813,21 +774,19 @@ export interface GvmComponentCodeId {
   contract_code_id: GvmContractCodeId;
 }
 /**
- * Request for the EntityFaucet RPC.
+ * Contract details returned by GetContract.
  *
- * Contains the entity to create via the faucet.
+ * Contains metadata about a deployed contract. Designed to be forward-compatible for future fields like balance, name, or metadata.
  * */
-export interface EntityFaucetRequest {
-  entity_id: EntityId;
-}
-/**
- * Request for the FundAccount RPC.
- *
- * Contains the entity to fund and the amount.
- * */
-export interface FundAccountRequest {
-  amount: U128String;
-  entity_id: EntityId;
+export interface ContractDetails {
+  /**
+   * The contract code identifier.
+   */
+  contract_code_id: GvmContractCodeId;
+  /**
+   * The owner of the contract.
+   */
+  owner: ComponentOwner;
 }
 /**
  * Request for the GetAbiByContractCodeId RPC.
@@ -876,12 +835,54 @@ export interface GetActivationRequest {
   activation_id: ActivationId;
 }
 /**
+ * Transport response returned by `gen_getActivation`.
+ * */
+export interface GetActivationResponse {
+  activation: ActivationInfo;
+}
+/**
+ * Request for the GetBalance RPC.
+ *
+ * Contains the entity identifier being queried and an optional contract override.
+ * */
+export interface GetBalanceRequest {
+  entity_id: EntityId;
+  gvm_contract?: GvmContract | null;
+}
+/**
+ * Request for the GetBalances RPC.
+ *
+ * Contains the entity identifier whose balances are being queried.
+ * */
+export interface GetBalancesRequest {
+  entity_id: EntityId;
+}
+/**
+ * Response payload returned by the GetBalances RPC.
+ *
+ * Contains the balances keyed by contract.
+ *
+ * A `BTreeMap` is used so responses have a stable key order across runs and serialization formats.
+ * */
+export interface GetBalancesResponse {
+  balances: {
+    [k: string]: Amount;
+  };
+}
+/**
  * Request for the GetBlock RPC.
  *
  * Contains the block index to query.
  * */
 export interface GetBlockRequest {
-  block_index: U128String;
+  block_index: U64String;
+}
+/**
+ * Transport response returned by `gen_getBlock`.
+ * */
+export interface GetBlockResponse {
+  block_index: U64String;
+  order_events: BlockOrderEvent[];
 }
 /**
  * Request for the GetComponent RPC.
@@ -908,7 +909,7 @@ export interface GetComponentResponse {
   /**
    * Owner of the component.
    */
-  owner: GvmOriginFor_EntityIdSigner;
+  owner: ComponentOwner;
 }
 /**
  * Request for the GetContract RPC.
@@ -941,7 +942,7 @@ export interface GetCurrentBlockIndexRequest {}
  * Response payload returned by the GetCurrentBlockIndex RPC.
  * */
 export interface GetCurrentBlockIndexResponse {
-  block_index: U128String;
+  block_index: U64String;
 }
 /**
  * Request for the GetEntity RPC.
@@ -964,7 +965,7 @@ export interface GetEntityResponse {
   /**
    * Owner of the entity.
    */
-  owner: GvmOriginFor_EntityIdSigner;
+  owner: ComponentOwner;
 }
 /**
  * Request for the GetStorageAt RPC.
@@ -984,12 +985,29 @@ export interface GetTraceRequest {
   trace_id: TransactionId;
 }
 /**
+ * Transport response returned by `gen_getTrace`.
+ * */
+export interface GetTraceResponse {
+  activations: ActivationId[];
+}
+/**
+ * Request for the GetVersion RPC.
+ * */
+export interface GetVersionRequest {}
+/**
+ * Response payload returned by the GetVersion RPC.
+ * */
+export interface GetVersionResponse {
+  release_version: string;
+  rpc_protocol_version: string;
+}
+/**
  * Request for the SimulateActivation RPC.
  *
  * Contains the activation payload to dry-run (encoded as base64) and an optional block height for point-in-time state reads. When `block_index` is omitted, the server uses the latest finalized block.
  * */
 export interface SimulateActivationRequest {
-  block_index?: U128String | null;
+  block_index?: U64String | null;
   payload: Base64Bytes;
 }
 /**
@@ -1033,15 +1051,6 @@ export interface SimulationActivationResult {
  * */
 export interface SubmitActivationRequest {
   payload: Base64Bytes;
-}
-/**
- * Trace metadata returned by the API.
- * */
-export interface TraceInfo {
-  /**
-   * Activation ids included in this trace.
-   */
-  activations: ActivationId[];
 }
 /**
  * Request for the View RPC.

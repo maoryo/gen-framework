@@ -24,26 +24,14 @@ pub use crate::delegated_access_test::DelegatedAccessTestClient;
 #[contract]
 pub mod delegated_access_test {
     pub mod root {
-        pub use genie::GvmComponentId;
-        use genie::prelude::Storage;
         use genie::{Result, deploy, installation_request};
 
         /// Root component - minimal implementation
         pub struct DelegatedAccessTestRoot;
 
         impl DelegatedAccessTestRoot {
-            /// Deploys the contract with a holder system
-            ///
-            /// # Arguments
-            ///
-            /// * `holder_system` - The fungible token contract to use for holders
-            ///
-            /// # Errors
-            ///
-            /// Returns error if storage operations fail
             #[deploy]
-            pub async fn deploy(holder_system: GvmComponentId) -> Result<Self> {
-                Storage::save(holder_system)?;
+            pub async fn deploy() -> Result<Self> {
                 Ok(Self)
             }
 
@@ -52,9 +40,8 @@ pub mod delegated_access_test {
             pub async fn installation_request(
                 &mut self,
                 _component_type: DelegatedAccessTestComponents,
-            ) -> Result<GvmComponentId> {
-                let holder_system = Storage::load::<GvmComponentId>()?;
-                Ok(holder_system)
+            ) -> Result<()> {
+                Ok(())
             }
         }
     }
@@ -62,13 +49,13 @@ pub mod delegated_access_test {
     /// Worker component that can own a holder and call other workers
     pub mod worker {
         use borsh::{BorshDeserialize, BorshSerialize};
-        use fungible_token::FungibleTokenClient;
         use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
         use genie::prelude::Storage;
         use genie::{
-            AbacAttribute, AbacAttributes, AmountInSubunits, DefaultGvmOrigin, GrantScope, Result,
-            UserDelegatedAccessModifier, UserDelegatedAccessModifierContainer,
-            UserOperationMetadata, install, owner, private, view,
+            AbacAttribute, AbacAttributes, AmountInSubunits, CallOptions, DefaultGvmOrigin,
+            GrantScope, GvmComponentId, Result, UserDelegatedAccessModifier,
+            UserDelegatedAccessModifierContainer, UserOperationMetadata, install, owner, private,
+            view,
         };
 
         /// Worker configuration stored in component storage
@@ -82,24 +69,43 @@ pub mod delegated_access_test {
         pub struct DelegatedAccessTestWorker;
 
         impl DelegatedAccessTestWorker {
-            /// Installs the worker component with its own holder
+            /// Builds a delegated-access container granting Owner authority over `holder`.
+            fn delegated_owner_access(
+                target_worker: GvmComponentId,
+                holder: GvmComponentId,
+            ) -> UserDelegatedAccessModifierContainer {
+                let grant = UserDelegatedAccessModifier::new(
+                    DefaultGvmOrigin::Component(target_worker),
+                    GrantScope::Specific(holder),
+                    AbacAttributes::from_single(AbacAttribute::Owner),
+                );
+
+                UserDelegatedAccessModifierContainer::from_single(grant)
+            }
+
+            /// Builds delegated-owner metadata using the original low-level metadata primitives.
             ///
-            /// # Arguments
+            /// This is intentionally kept in the test contract as the "raw" reference flow so we
+            /// can test both the advanced escape hatch and the router-scoped builder DevEx path.
+            fn delegated_owner_metadata(
+                target_worker: GvmComponentId,
+                holder: GvmComponentId,
+            ) -> UserOperationMetadata {
+                UserOperationMetadata::default()
+                    .with_delegated_access(Self::delegated_owner_access(target_worker, holder))
+            }
+
+            /// Installs the worker component with its own holder.
             ///
-            /// * `holder_system` - The holder system ID returned by root installation request
-            ///
+            /// This test intentionally uses the fixed `gen_token` instance installer because the
+            /// contract is validating delegated-access behavior, not fungible-token selection.
             /// # Errors
             ///
             /// Returns error if installation or storage operations fail
             #[install]
-            pub async fn install(holder_system: GvmComponentId) -> Result<Self> {
-                let my_holder: ft_gen_token::Holder = FungibleTokenClient::installer()
-                    .holder
-                    .with_default_route()
-                    .install(*holder_system.header().contract())
-                    .await?
-                    .installed_component
-                    .try_into()?;
+            pub async fn install() -> Result<Self> {
+                let my_holder = ft_gen_token::Holder::install().await?;
+                Self::set_default_route(*my_holder).await?;
 
                 Storage::save(WorkerConfig { my_holder })?;
 
@@ -120,99 +126,138 @@ pub mod delegated_access_test {
                 Ok(config.my_holder.local.balance()?)
             }
 
-            /// Calls another worker (async) to burn tokens from THIS worker's holder.
+            /// Baseline async call without delegated access.
             ///
-            /// This tests delegated access with async calls:
-            /// - This worker owns the holder
-            /// - The target worker will try to burn from this worker's holder
-            /// - If `with_delegated_access` is true, grants Owner access to the target worker
-            ///
-            /// # Arguments
-            ///
-            /// * `target_worker` - The worker component to call
-            /// * `amount` - The amount to burn
-            /// * `with_delegated_access` - Whether to include delegated access grant
-            ///
-            /// # Errors
-            ///
-            /// Returns error if the async call or burn fails
+            /// This is the control case for the test contract and is expected to fail because the
+            /// target worker does not own `my_holder_id`.
             #[owner]
-            pub async fn call_other_worker_to_burn_async(
+            pub async fn call_other_worker_to_burn_async_without_delegation(
                 target_worker: GvmComponentId,
                 amount: AmountInSubunits,
-                with_delegated_access: bool,
             ) -> Result<()> {
                 let config = Storage::load::<WorkerConfig>()?;
                 let my_holder_id = *config.my_holder.component_id();
-                let client = Self::client(target_worker);
-
-                if with_delegated_access {
-                    let target_origin = DefaultGvmOrigin::Component(target_worker);
-                    let owner_attrs = AbacAttributes::from_single(AbacAttribute::Owner);
-                    let grant = UserDelegatedAccessModifier::new(
-                        target_origin,
-                        GrantScope::Specific(my_holder_id),
-                        owner_attrs,
-                    );
-                    let delegated_access = UserDelegatedAccessModifierContainer::from_single(grant);
-                    let metadata =
-                        UserOperationMetadata::default().with_delegated_access(delegated_access);
-
-                    client
-                        .remote
-                        .burn_from_holder(my_holder_id, amount)
-                        .with_metadata(metadata)
-                        .await?;
-                } else {
-                    client.remote.burn_from_holder(my_holder_id, amount).await?;
-                }
+                Self::client(target_worker)
+                    .remote
+                    .burn_from_holder(my_holder_id, amount)
+                    .await?;
                 Ok(())
             }
 
-            /// Calls another worker (sync) to burn tokens from THIS worker's holder.
+            /// Low-level delegated-access example for async calls.
             ///
-            /// This tests delegated access with sync calls:
-            /// - This worker owns the holder
-            /// - The target worker will try to burn from this worker's holder
-            /// - This worker grants Owner access to the target worker for the holder
-            ///
-            /// # Arguments
-            ///
-            /// * `target_worker` - The worker component to call
-            /// * `amount` - The amount to burn
-            /// * `with_delegated_access` - Whether to include delegated access grant
-            ///
-            /// # Errors
-            ///
-            /// Returns error if the sync call or burn fails
+            /// This keeps the original raw metadata flow in the test contract as a reference for
+            /// advanced callers and for validating that the escape hatch remains supported.
             #[owner]
-            pub fn call_other_worker_to_burn_sync(
+            pub async fn call_other_worker_to_burn_async_low_level_delegated_access(
                 target_worker: GvmComponentId,
                 amount: AmountInSubunits,
-                with_delegated_access: bool,
             ) -> Result<()> {
                 let config = Storage::load::<WorkerConfig>()?;
                 let my_holder_id = *config.my_holder.component_id();
-                let client = Self::client(target_worker);
+                Self::client(target_worker)
+                    .remote
+                    .with_options(
+                        Self::delegated_owner_metadata(target_worker, my_holder_id).into(),
+                    )
+                    .burn_from_holder(my_holder_id, amount)
+                    .await?;
+                Ok(())
+            }
 
-                if with_delegated_access {
-                    let target_origin = DefaultGvmOrigin::Component(target_worker);
-                    let owner_attrs = AbacAttributes::from_single(AbacAttribute::Owner);
-                    let grant = UserDelegatedAccessModifier::new(
-                        target_origin,
-                        GrantScope::Specific(my_holder_id),
-                        owner_attrs,
-                    );
-                    let delegated_access = UserDelegatedAccessModifierContainer::from_single(grant);
-                    let metadata =
-                        UserOperationMetadata::default().with_delegated_access(delegated_access);
+            /// Preferred delegated-access example for async calls.
+            ///
+            /// This is the intended contract-author flow: configure the router, then call the
+            /// target method normally.
+            #[owner]
+            pub async fn call_other_worker_to_burn_async_preferred_flow(
+                target_worker: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
+                Self::client(target_worker)
+                    .remote
+                    .with_delegated_owner(my_holder_id)
+                    .burn_from_holder(my_holder_id, amount)
+                    .await?;
+                Ok(())
+            }
 
-                    client
-                        .local
-                        .burn_from_holder_with_metadata(my_holder_id, amount, metadata)?;
-                } else {
-                    client.local.burn_from_holder(my_holder_id, amount)?;
-                }
+            /// Baseline sync call without delegated access.
+            ///
+            /// This is the control case for the test contract and is expected to fail because the
+            /// target worker does not own `my_holder_id`.
+            #[owner]
+            pub fn call_other_worker_to_burn_sync_without_delegation(
+                target_worker: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
+                Self::client(target_worker)
+                    .local
+                    .burn_from_holder(my_holder_id, amount)?;
+                Ok(())
+            }
+
+            /// Explicit delegated-access container example for sync calls.
+            ///
+            /// This exercises the `.with_delegated_access(...)` builder directly so tests cover
+            /// both the container-based API and the higher-level delegated-owner shorthand.
+            #[owner]
+            pub fn call_other_worker_to_burn_sync_low_level_delegated_access(
+                target_worker: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
+                Self::client(target_worker)
+                    .local
+                    .with_delegated_access(Self::delegated_owner_access(
+                        target_worker,
+                        my_holder_id,
+                    ))
+                    .burn_from_holder(my_holder_id, amount)?;
+                Ok(())
+            }
+
+            /// Preferred delegated-access example for sync calls.
+            ///
+            /// This is the intended contract-author flow: configure the router with the
+            /// dedicated delegated-owner helper, then call the target method normally.
+            #[owner]
+            pub fn call_other_worker_to_burn_sync_preferred_flow(
+                target_worker: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
+                Self::client(target_worker)
+                    .local
+                    .with_delegated_owner(my_holder_id)
+                    .burn_from_holder(my_holder_id, amount)?;
+                Ok(())
+            }
+
+            /// General `CallOptions` example for sync calls.
+            ///
+            /// This covers the generic `.with_options(...)` entrypoint separately from the
+            /// preferred `.with_delegated_owner(...)` shorthand.
+            #[owner]
+            pub fn call_other_worker_to_burn_sync_with_options(
+                target_worker: GvmComponentId,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let config = Storage::load::<WorkerConfig>()?;
+                let my_holder_id = *config.my_holder.component_id();
+                Self::client(target_worker)
+                    .local
+                    .with_options(CallOptions::new().with_delegated_owner(
+                        DefaultGvmOrigin::Component(target_worker),
+                        my_holder_id,
+                    ))
+                    .burn_from_holder(my_holder_id, amount)?;
                 Ok(())
             }
 

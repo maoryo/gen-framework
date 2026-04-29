@@ -8,8 +8,8 @@ use std::{collections::HashSet, env, fs, path::PathBuf};
 use strum::VariantArray;
 
 use gen_contract_metadata::abi::abi_v1::{
-    AbiContract, AbiEncoding, AbiImportedDef, AbiMethod, AbiMethodValueType, AbiParam,
-    AbiStructDef, AbiStructField, AbiTypeDefinition, AbiValueType, ComponentTypeIndex,
+    AbiContract, AbiContractRefDef, AbiEncoding, AbiImportedDef, AbiMethod, AbiMethodValueType,
+    AbiParam, AbiStructDef, AbiStructField, AbiTypeDefinition, AbiValueType, ComponentTypeIndex,
     PrimitiveType,
 };
 use gen_contract_metadata::access_modifiers::AccessModifier;
@@ -157,7 +157,7 @@ fn allows_lifecycle_install_with_no_params_in_abi() {
 
     let contract_ref_registry = ContractRefRegistry::default();
     let self_ref_registry = SelfRefRegistry::default();
-    let result = generator::generate_functions(
+    let result = generator::generate_payload_functions(
         &abi,
         Span::call_site(),
         &contract_ref_registry,
@@ -293,25 +293,39 @@ fn manifest_fixture_snapshot_counter() {
 }
 
 #[test]
+fn manifest_fixture_rejects_duplicate_component_type_indices() {
+    let err = render_protocol_from_manifest_fixture(
+        "protocol_duplicate_component_type_index_modules",
+        "counter",
+    )
+    .expect_err("duplicate component_type_index values should fail");
+    assert!(
+        err.to_string()
+            .contains("duplicate component_type_index values"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
 #[expect(clippy::disallowed_methods)] // Blocking operation is only used when running tests
 fn all_fixtures_have_snapshot_tests() {
     let fixtures_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let abi_fixtures: HashSet<String> = fs::read_dir(&fixtures_dir)
         .expect("failed to read fixtures directory")
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
+        .filter_map(|dir_entry| {
+            let entry = dir_entry.ok()?;
             let path = entry.path();
             if !path.is_file() {
                 return None;
             }
             let file_name = entry.file_name();
-            let file_name = file_name.to_string_lossy();
-            file_name
+            let file_name_str = file_name.to_string_lossy();
+            file_name_str
                 .strip_suffix(".abi.json")
                 .map(|stem| stem.to_string())
         })
         .collect();
-    let abi_fixtures: HashSet<String> = abi_fixtures
+    let filtered_abi_fixtures: HashSet<String> = abi_fixtures
         .into_iter()
         .filter(|name| !SNAPSHOT_EXCLUSIONS.contains(&name.as_str()))
         .collect();
@@ -321,13 +335,19 @@ fn all_fixtures_have_snapshot_tests() {
         .map(|case| case.fixture_name.to_string())
         .collect();
 
-    let missing: Vec<String> = abi_fixtures.difference(&tested_fixtures).cloned().collect();
+    let missing: Vec<String> = filtered_abi_fixtures
+        .difference(&tested_fixtures)
+        .cloned()
+        .collect();
     assert!(
         missing.is_empty(),
         "Add test_fixture_snapshots coverage for fixtures: {missing:?}"
     );
 
-    let extraneous: Vec<String> = tested_fixtures.difference(&abi_fixtures).cloned().collect();
+    let extraneous: Vec<String> = tested_fixtures
+        .difference(&filtered_abi_fixtures)
+        .cloned()
+        .collect();
     assert!(
         extraneous.is_empty(),
         "Remove stale test_fixture_snapshots cases referencing missing fixtures: {extraneous:?}"
@@ -353,31 +373,34 @@ fn preserves_module_visibility() {
     let base = macros_crate_dir();
     // Test pub
     let abi_path = LitStr::new("tests/fixtures/counter.abi.json", Span::call_site());
-    let module = module_config(quote!(
+    let module_pub = module_config(quote!(
         pub mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path.clone(), module, &base)
-        .expect("failed to expand generate client");
-    let pretty = generator::render_tokens(&tokens);
-    assert_client_snapshot("client__counter__pub", &pretty);
+    let tokens_pub =
+        generator::expand_generate_component_client(abi_path.clone(), module_pub, &base)
+            .expect("failed to expand generate client");
+    let pretty_pub = generator::render_tokens(&tokens_pub);
+    assert_client_snapshot("client__counter__pub", &pretty_pub);
 
     // Test pub(crate)
-    let module = module_config(quote!(
+    let module_pub_crate = module_config(quote!(
         pub(crate) mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path.clone(), module, &base)
-        .expect("failed to expand generate client");
-    let pretty = generator::render_tokens(&tokens);
-    assert_client_snapshot("client__counter__pub_crate", &pretty);
+    let tokens_pub_crate =
+        generator::expand_generate_component_client(abi_path.clone(), module_pub_crate, &base)
+            .expect("failed to expand generate client");
+    let pretty_pub_crate = generator::render_tokens(&tokens_pub_crate);
+    assert_client_snapshot("client__counter__pub_crate", &pretty_pub_crate);
 
     // Test private (no pub)
-    let module = module_config(quote!(
+    let module_private = module_config(quote!(
         mod counter {}
     ));
-    let tokens = generator::expand_generate_component_client(abi_path, module, &base)
-        .expect("failed to expand generate client");
-    let pretty = generator::render_tokens(&tokens);
-    assert_client_snapshot("client__counter__private", &pretty);
+    let tokens_private =
+        generator::expand_generate_component_client(abi_path, module_private, &base)
+            .expect("failed to expand generate client");
+    let pretty_private = generator::render_tokens(&tokens_private);
+    assert_client_snapshot("client__counter__private", &pretty_private);
 }
 
 #[test]
@@ -398,7 +421,7 @@ fn errors_on_whitespace_only_name() {
     let self_ref_registry = SelfRefRegistry::default();
     let mut method = sample_method();
     method.name = "   ".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -416,7 +439,7 @@ fn errors_on_leading_whitespace_in_method_name() {
     let self_ref_registry = SelfRefRegistry::default();
     let mut method = sample_method();
     method.name = " get".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -437,7 +460,7 @@ fn errors_on_trailing_whitespace_in_method_name() {
     let self_ref_registry = SelfRefRegistry::default();
     let mut method = sample_method();
     method.name = "get ".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -459,7 +482,7 @@ fn errors_on_control_characters_in_method_name() {
     let mut method = sample_method();
     // Embedded tab is a control character; trim does not remove it because it is not leading/trailing.
     method.name = "ge\tt".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -480,7 +503,7 @@ fn errors_on_nul_byte_in_method_name() {
     let self_ref_registry = SelfRefRegistry::default();
     let mut method = sample_method();
     method.name = "get\0x".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -491,6 +514,43 @@ fn errors_on_nul_byte_in_method_name() {
     assert!(
         err.to_string().contains("NUL") || err.to_string().contains("null"),
         "unexpected error message: {err}"
+    );
+}
+
+#[test]
+fn generate_function_uses_registry_aware_return_types() {
+    let mut used = HashSet::new();
+    let mut contract_ref_registry = ContractRefRegistry::default();
+    contract_ref_registry.register(
+        "Alpha",
+        &AbiContractRefDef::implementation("token-mock", Some("0x01::2".to_string())),
+    );
+    let self_ref_registry = SelfRefRegistry::default();
+    let method = AbiMethod::builder()
+        .name("alpha".into())
+        .access_modifier(AccessModifier::Public)
+        .params(vec![])
+        .returns(vec![AbiParam::new(
+            "result",
+            AbiMethodValueType::named("Alpha"),
+        )])
+        .is_async(false)
+        .build()
+        .expect("valid method");
+
+    let tokens = generator::generate_payload_function(
+        &method,
+        &mut used,
+        Span::call_site(),
+        &contract_ref_registry,
+        &self_ref_registry,
+    )
+    .expect("function should render");
+    let pretty = generator::render_tokens(&tokens);
+
+    assert!(
+        pretty.contains("TypedActivationPayload<token_mock::Alpha>"),
+        "expected registry-aware return type, got:\n{pretty}"
     );
 }
 
@@ -517,7 +577,7 @@ fn sample_method() -> AbiMethod {
 #[test]
 fn is_view_method() {
     // View method
-    let method = AbiMethod::builder()
+    let method_view = AbiMethod::builder()
         .name("get".into())
         .access_modifier(AccessModifier::View)
         .params(vec![])
@@ -525,10 +585,10 @@ fn is_view_method() {
         .is_async(false)
         .build()
         .expect("valid method");
-    assert!(generator::is_view_method(&method));
+    assert!(generator::is_view_method(&method_view));
 
     // Public method (not view)
-    let method = AbiMethod::builder()
+    let method_public = AbiMethod::builder()
         .name("set".into())
         .access_modifier(AccessModifier::Public)
         .params(vec![])
@@ -536,10 +596,10 @@ fn is_view_method() {
         .is_async(false)
         .build()
         .expect("valid method");
-    assert!(!generator::is_view_method(&method));
+    assert!(!generator::is_view_method(&method_public));
 
     // Owner method (not view)
-    let method = AbiMethod::builder()
+    let method_owner = AbiMethod::builder()
         .name("admin".into())
         .access_modifier(AccessModifier::Owner)
         .params(vec![])
@@ -547,7 +607,7 @@ fn is_view_method() {
         .is_async(false)
         .build()
         .expect("valid method");
-    assert!(!generator::is_view_method(&method));
+    assert!(!generator::is_view_method(&method_owner));
 }
 
 #[test]
@@ -555,7 +615,7 @@ fn derive_struct_name() {
     let module_ident = format_ident!("my_module");
 
     // module_name present: prefer module_name (contract hierarchy comes from the module nesting)
-    let abi = AbiContract::builder()
+    let abi_root = AbiContract::builder()
         .contract_name("fungible_token".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("root".into())
@@ -563,10 +623,13 @@ fn derive_struct_name() {
         .methods(vec![])
         .types(vec![])
         .build();
-    assert_eq!(generator::derive_struct_name(&abi, &module_ident), "Root");
+    assert_eq!(
+        generator::derive_struct_name(&abi_root, &module_ident),
+        "Root"
+    );
 
     // module_name present: prefer module_name (issuer)
-    let abi = AbiContract::builder()
+    let abi_issuer = AbiContract::builder()
         .contract_name("fungible_token".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("issuer".into())
@@ -574,10 +637,13 @@ fn derive_struct_name() {
         .methods(vec![])
         .types(vec![])
         .build();
-    assert_eq!(generator::derive_struct_name(&abi, &module_ident), "Issuer");
+    assert_eq!(
+        generator::derive_struct_name(&abi_issuer, &module_ident),
+        "Issuer"
+    );
 
     // module_name present: prefer module_name (holder)
-    let abi = AbiContract::builder()
+    let abi_holder = AbiContract::builder()
         .contract_name("fungible_token".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("holder".into())
@@ -585,10 +651,13 @@ fn derive_struct_name() {
         .methods(vec![])
         .types(vec![])
         .build();
-    assert_eq!(generator::derive_struct_name(&abi, &module_ident), "Holder");
+    assert_eq!(
+        generator::derive_struct_name(&abi_holder, &module_ident),
+        "Holder"
+    );
 
     // Only contract_name non-empty: use contract_name
-    let abi = AbiContract::builder()
+    let abi_counter = AbiContract::builder()
         .contract_name("Counter".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("".into())
@@ -597,12 +666,12 @@ fn derive_struct_name() {
         .types(vec![])
         .build();
     assert_eq!(
-        generator::derive_struct_name(&abi, &module_ident),
+        generator::derive_struct_name(&abi_counter, &module_ident),
         "Counter"
     );
 
     // Only module_name non-empty: use module_name
-    let abi = AbiContract::builder()
+    let abi_issuer_only = AbiContract::builder()
         .contract_name("".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("issuer".into())
@@ -610,10 +679,13 @@ fn derive_struct_name() {
         .methods(vec![])
         .types(vec![])
         .build();
-    assert_eq!(generator::derive_struct_name(&abi, &module_ident), "Issuer");
+    assert_eq!(
+        generator::derive_struct_name(&abi_issuer_only, &module_ident),
+        "Issuer"
+    );
 
     // Whitespace-only contract_name with non-empty module_name: use module_name
-    let abi = AbiContract::builder()
+    let abi_holder_ws = AbiContract::builder()
         .contract_name("   ".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("holder".into())
@@ -621,10 +693,13 @@ fn derive_struct_name() {
         .methods(vec![])
         .types(vec![])
         .build();
-    assert_eq!(generator::derive_struct_name(&abi, &module_ident), "Holder");
+    assert_eq!(
+        generator::derive_struct_name(&abi_holder_ws, &module_ident),
+        "Holder"
+    );
 
     // Both empty: fallback to module_ident
-    let abi = AbiContract::builder()
+    let abi_both_empty = AbiContract::builder()
         .contract_name("".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("".into())
@@ -633,12 +708,12 @@ fn derive_struct_name() {
         .types(vec![])
         .build();
     assert_eq!(
-        generator::derive_struct_name(&abi, &module_ident),
+        generator::derive_struct_name(&abi_both_empty, &module_ident),
         "MyModule"
     );
 
     // Both whitespace-only: fallback to module_ident
-    let abi = AbiContract::builder()
+    let abi_both_ws = AbiContract::builder()
         .contract_name("   ".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("   ".into())
@@ -647,12 +722,12 @@ fn derive_struct_name() {
         .types(vec![])
         .build();
     assert_eq!(
-        generator::derive_struct_name(&abi, &module_ident),
+        generator::derive_struct_name(&abi_both_ws, &module_ident),
         "MyModule"
     );
 
     // Result should be UpperCamelCase (module_name preferred when present)
-    let abi = AbiContract::builder()
+    let abi_some_module = AbiContract::builder()
         .contract_name("my_contract".into())
         .encoding(AbiEncoding::Borsh)
         .module_name("some_module".into())
@@ -661,7 +736,7 @@ fn derive_struct_name() {
         .types(vec![])
         .build();
     assert_eq!(
-        generator::derive_struct_name(&abi, &module_ident),
+        generator::derive_struct_name(&abi_some_module, &module_ident),
         "SomeModule"
     );
 }
@@ -670,23 +745,23 @@ fn derive_struct_name() {
 fn make_tuple() {
     // Zero items
     let empty: Vec<proc_macro2::TokenStream> = vec![];
-    let result = generator::make_tuple(&empty);
-    assert_eq!(result.to_string(), "()");
+    let result_empty = generator::make_tuple(&empty);
+    assert_eq!(result_empty.to_string(), "()");
 
     // One item
     let one = vec![quote!(u64)];
-    let result = generator::make_tuple(&one);
-    assert_eq!(result.to_string(), "(u64 ,)");
+    let result_one = generator::make_tuple(&one);
+    assert_eq!(result_one.to_string(), "(u64 ,)");
 
     // Two items
     let two = vec![quote!(u64), quote!(bool)];
-    let result = generator::make_tuple(&two);
-    assert_eq!(result.to_string(), "(u64 , bool)");
+    let result_two = generator::make_tuple(&two);
+    assert_eq!(result_two.to_string(), "(u64 , bool)");
 
     // Three items
     let three = vec![quote!(u64), quote!(bool), quote!(String)];
-    let result = generator::make_tuple(&three);
-    assert_eq!(result.to_string(), "(u64 , bool , String)");
+    let result_three = generator::make_tuple(&three);
+    assert_eq!(result_three.to_string(), "(u64 , bool , String)");
 }
 
 #[test]
@@ -695,22 +770,22 @@ fn generate_return_type() {
     let method_name = "test_method";
 
     // Zero return values
-    let returns: Vec<AbiParam> = vec![];
-    let result = generator::generate_return_type(&returns, span, method_name)
+    let returns_empty: Vec<AbiParam> = vec![];
+    let result_empty = generator::generate_return_type(&returns_empty, span, method_name)
         .expect("should generate return type");
-    assert_eq!(result.to_string(), "()");
+    assert_eq!(result_empty.to_string(), "()");
 
     // One return value
-    let returns = vec![AbiParam::new(
+    let returns_one = vec![AbiParam::new(
         "return_0",
         AbiMethodValueType::primitive(PrimitiveType::U64),
     )];
-    let result = generator::generate_return_type(&returns, span, method_name)
+    let result_one = generator::generate_return_type(&returns_one, span, method_name)
         .expect("should generate return type");
-    assert_eq!(result.to_string(), "u64");
+    assert_eq!(result_one.to_string(), "u64");
 
     // Multiple return values
-    let returns = vec![
+    let returns_two = vec![
         AbiParam::new(
             "return_0",
             AbiMethodValueType::primitive(PrimitiveType::U64),
@@ -720,12 +795,12 @@ fn generate_return_type() {
             AbiMethodValueType::primitive(PrimitiveType::Bool),
         ),
     ];
-    let result = generator::generate_return_type(&returns, span, method_name)
+    let result_two = generator::generate_return_type(&returns_two, span, method_name)
         .expect("should generate return type");
-    assert_eq!(result.to_string(), "(u64 , bool)");
+    assert_eq!(result_two.to_string(), "(u64 , bool)");
 
     // Three return values
-    let returns = vec![
+    let returns_three = vec![
         AbiParam::new(
             "return_0",
             AbiMethodValueType::primitive(PrimitiveType::U64),
@@ -739,9 +814,9 @@ fn generate_return_type() {
             AbiMethodValueType::primitive(PrimitiveType::String),
         ),
     ];
-    let result = generator::generate_return_type(&returns, span, method_name)
+    let result_three = generator::generate_return_type(&returns_three, span, method_name)
         .expect("should generate return type");
-    assert_eq!(result.to_string(), "(u64 , bool , String)");
+    assert_eq!(result_three.to_string(), "(u64 , bool , String)");
 }
 
 #[test]
@@ -750,19 +825,19 @@ fn generate_arguments() {
     let method_name = "test_method";
 
     // Empty params
-    let params: Vec<AbiParam> = vec![];
-    let args = generator::generate_arguments(&params, span, method_name)
+    let params_empty: Vec<AbiParam> = vec![];
+    let args_empty = generator::generate_arguments(&params_empty, span, method_name)
         .expect("should generate arguments");
-    assert_eq!(args.len(), 0);
+    assert_eq!(args_empty.len(), 0);
 
     // Single param
-    let params = vec![AbiParam::new(
+    let params_single = vec![AbiParam::new(
         "value",
         AbiMethodValueType::primitive(PrimitiveType::U64),
     )];
-    let args = generator::generate_arguments(&params, span, method_name)
+    let args_single = generator::generate_arguments(&params_single, span, method_name)
         .expect("should generate arguments");
-    match args.as_slice() {
+    match args_single.as_slice() {
         [arg] => {
             assert_eq!(arg.ident.to_string(), "value");
             assert_eq!(arg.ty.to_string(), "u64");
@@ -774,39 +849,39 @@ fn generate_arguments() {
     }
 
     // Multiple params
-    let params = vec![
+    let params_multi = vec![
         AbiParam::new("to", AbiMethodValueType::primitive(PrimitiveType::String)),
         AbiParam::new("amount", AbiMethodValueType::primitive(PrimitiveType::U64)),
         AbiParam::new("memo", AbiMethodValueType::primitive(PrimitiveType::String)),
     ];
-    let args = generator::generate_arguments(&params, span, method_name)
+    let args_multi = generator::generate_arguments(&params_multi, span, method_name)
         .expect("should generate arguments");
-    assert_eq!(args.len(), 3);
-    assert_eq!(args[0].ident.to_string(), "to");
-    assert_eq!(args[1].ident.to_string(), "amount");
-    assert_eq!(args[2].ident.to_string(), "memo");
+    assert_eq!(args_multi.len(), 3);
+    assert_eq!(args_multi[0].ident.to_string(), "to");
+    assert_eq!(args_multi[1].ident.to_string(), "amount");
+    assert_eq!(args_multi[2].ident.to_string(), "memo");
 
     // Params with name collisions
-    let params = vec![
+    let params_collision = vec![
         AbiParam::new("value", AbiMethodValueType::primitive(PrimitiveType::U64)),
         AbiParam::new("value", AbiMethodValueType::primitive(PrimitiveType::U64)),
     ];
-    let args = generator::generate_arguments(&params, span, method_name)
+    let args_collision = generator::generate_arguments(&params_collision, span, method_name)
         .expect("should generate arguments");
-    assert_eq!(args.len(), 2);
-    assert_eq!(args[0].ident.to_string(), "value");
-    assert_eq!(args[1].ident.to_string(), "value_1");
+    assert_eq!(args_collision.len(), 2);
+    assert_eq!(args_collision[0].ident.to_string(), "value");
+    assert_eq!(args_collision[1].ident.to_string(), "value_1");
 
     // Params without names (should use arg_0, arg_1, etc.)
-    let params = vec![
+    let params_unnamed = vec![
         AbiParam::new("", AbiMethodValueType::primitive(PrimitiveType::U64)),
         AbiParam::new("", AbiMethodValueType::primitive(PrimitiveType::Bool)),
     ];
-    let args = generator::generate_arguments(&params, span, method_name)
+    let args_unnamed = generator::generate_arguments(&params_unnamed, span, method_name)
         .expect("should generate arguments");
-    assert_eq!(args.len(), 2);
-    assert_eq!(args[0].ident.to_string(), "arg_0");
-    assert_eq!(args[1].ident.to_string(), "arg_1");
+    assert_eq!(args_unnamed.len(), 2);
+    assert_eq!(args_unnamed[0].ident.to_string(), "arg_0");
+    assert_eq!(args_unnamed[1].ident.to_string(), "arg_1");
 }
 
 #[test]
@@ -865,13 +940,13 @@ fn sanitize_ident() {
 }
 
 #[test]
-fn generate_function_errors_on_missing_name() {
+fn generate_payload_function_errors_on_missing_name() {
     let mut used = HashSet::new();
     let contract_ref_registry = ContractRefRegistry::default();
     let self_ref_registry = SelfRefRegistry::default();
     let mut method = sample_method();
     method.name = "".into();
-    let err = generator::generate_function(
+    let err = generator::generate_payload_function(
         &method,
         &mut used,
         Span::call_site(),
@@ -935,18 +1010,22 @@ fn value_type_to_tokens_with_local_prefix_named() {
     let local_type_names = HashSet::from(["Decimals".to_string(), "IssuerConfig".to_string()]);
 
     // Local types get qualified.
-    let ty = AbiMethodValueType::Named("Decimals".into());
-    let tokens =
-        value_type_to_tokens_with_local_prefix(&ty, &local_type_names, &module_prefix, span)
+    let ty_local = AbiMethodValueType::Named("Decimals".into());
+    let tokens_local =
+        value_type_to_tokens_with_local_prefix(&ty_local, &local_type_names, &module_prefix, span)
             .expect("should convert named type with local prefix");
-    assert_type_tokens(tokens, "root :: Decimals");
+    assert_type_tokens(tokens_local, "root :: Decimals");
 
     // Non-local types remain unqualified.
-    let ty = AbiMethodValueType::Named("NotLocal".into());
-    let tokens =
-        value_type_to_tokens_with_local_prefix(&ty, &local_type_names, &module_prefix, span)
-            .expect("should convert named type with local prefix");
-    assert_type_tokens(tokens, "NotLocal");
+    let ty_non_local = AbiMethodValueType::Named("NotLocal".into());
+    let tokens_non_local = value_type_to_tokens_with_local_prefix(
+        &ty_non_local,
+        &local_type_names,
+        &module_prefix,
+        span,
+    )
+    .expect("should convert named type with local prefix");
+    assert_type_tokens(tokens_non_local, "NotLocal");
 }
 
 #[test]
@@ -1003,31 +1082,31 @@ fn value_type_to_tokens_tuple() {
     let span = Span::call_site();
 
     // Empty tuple
-    let ty = AbiMethodValueType::Tuple(vec![]);
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert empty tuple");
-    assert_type_tokens(tokens, "()");
+    let ty_empty = AbiMethodValueType::Tuple(vec![]);
+    let tokens_empty = value_type_to_tokens(&ty_empty, span).expect("should convert empty tuple");
+    assert_type_tokens(tokens_empty, "()");
 
     // Single element tuple (1-tuple needs trailing comma)
-    let ty = AbiMethodValueType::Tuple(vec![AbiMethodValueType::primitive(PrimitiveType::U64)]);
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert 1-tuple");
-    assert_type_tokens(tokens, "(u64 ,)");
+    let ty_one = AbiMethodValueType::Tuple(vec![AbiMethodValueType::primitive(PrimitiveType::U64)]);
+    let tokens_one = value_type_to_tokens(&ty_one, span).expect("should convert 1-tuple");
+    assert_type_tokens(tokens_one, "(u64 ,)");
 
     // Two element tuple
-    let ty = AbiMethodValueType::Tuple(vec![
+    let ty_two = AbiMethodValueType::Tuple(vec![
         AbiMethodValueType::primitive(PrimitiveType::U64),
         AbiMethodValueType::primitive(PrimitiveType::Bool),
     ]);
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert 2-tuple");
-    assert_type_tokens(tokens, "(u64 , bool)");
+    let tokens_two = value_type_to_tokens(&ty_two, span).expect("should convert 2-tuple");
+    assert_type_tokens(tokens_two, "(u64 , bool)");
 
     // Three element tuple
-    let ty = AbiMethodValueType::Tuple(vec![
+    let ty_three = AbiMethodValueType::Tuple(vec![
         AbiMethodValueType::primitive(PrimitiveType::U64),
         AbiMethodValueType::primitive(PrimitiveType::Bool),
         AbiMethodValueType::primitive(PrimitiveType::String),
     ]);
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert 3-tuple");
-    assert_type_tokens(tokens, "(u64 , bool , String)");
+    let tokens_three = value_type_to_tokens(&ty_three, span).expect("should convert 3-tuple");
+    assert_type_tokens(tokens_three, "(u64 , bool , String)");
 }
 
 #[test]
@@ -1035,18 +1114,20 @@ fn value_type_to_tokens_nested() {
     let span = Span::call_site();
 
     // Vec<Option<u64>>
-    let ty = AbiMethodValueType::Vector(Box::new(AbiMethodValueType::Option(Box::new(
+    let ty_vec_opt = AbiMethodValueType::Vector(Box::new(AbiMethodValueType::Option(Box::new(
         AbiMethodValueType::primitive(PrimitiveType::U64),
     ))));
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert nested type");
-    assert_type_tokens(tokens, "Vec < Option < u64 > >");
+    let tokens_vec_opt =
+        value_type_to_tokens(&ty_vec_opt, span).expect("should convert nested type");
+    assert_type_tokens(tokens_vec_opt, "Vec < Option < u64 > >");
 
     // Option<Vec<String>>
-    let ty = AbiMethodValueType::Option(Box::new(AbiMethodValueType::Vector(Box::new(
+    let ty_opt_vec = AbiMethodValueType::Option(Box::new(AbiMethodValueType::Vector(Box::new(
         AbiMethodValueType::primitive(PrimitiveType::String),
     ))));
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert nested type");
-    assert_type_tokens(tokens, "Option < Vec < String > >");
+    let tokens_opt_vec =
+        value_type_to_tokens(&ty_opt_vec, span).expect("should convert nested type");
+    assert_type_tokens(tokens_opt_vec, "Option < Vec < String > >");
 }
 
 #[test]
@@ -1080,34 +1161,37 @@ fn value_type_to_tokens_nested_collections() {
     let span = Span::call_site();
 
     // Map<String, Vec<u64>>
-    let ty = AbiMethodValueType::map(
+    let ty_nested_map = AbiMethodValueType::map(
         AbiMethodValueType::primitive(PrimitiveType::String),
         AbiMethodValueType::vector(AbiMethodValueType::primitive(PrimitiveType::U64)),
     );
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert nested map");
+    let tokens_nested_map =
+        value_type_to_tokens(&ty_nested_map, span).expect("should convert nested map");
     assert_type_tokens(
-        tokens,
+        tokens_nested_map,
         ":: client_sdk :: types :: IndexMap < String , Vec < u64 > >",
     );
 
     // Set<Option<String>>
-    let ty = AbiMethodValueType::set(AbiMethodValueType::option(AbiMethodValueType::primitive(
-        PrimitiveType::String,
-    )));
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert nested set");
+    let ty_nested_set = AbiMethodValueType::set(AbiMethodValueType::option(
+        AbiMethodValueType::primitive(PrimitiveType::String),
+    ));
+    let tokens_nested_set =
+        value_type_to_tokens(&ty_nested_set, span).expect("should convert nested set");
     assert_type_tokens(
-        tokens,
+        tokens_nested_set,
         ":: client_sdk :: types :: IndexSet < Option < String > >",
     );
 
     // Vec<Map<String, u64>>
-    let ty = AbiMethodValueType::vector(AbiMethodValueType::map(
+    let ty_vec_maps = AbiMethodValueType::vector(AbiMethodValueType::map(
         AbiMethodValueType::primitive(PrimitiveType::String),
         AbiMethodValueType::primitive(PrimitiveType::U64),
     ));
-    let tokens = value_type_to_tokens(&ty, span).expect("should convert vec of maps");
+    let tokens_vec_maps =
+        value_type_to_tokens(&ty_vec_maps, span).expect("should convert vec of maps");
     assert_type_tokens(
-        tokens,
+        tokens_vec_maps,
         "Vec < :: client_sdk :: types :: IndexMap < String , u64 > >",
     );
 }

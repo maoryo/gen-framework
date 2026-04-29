@@ -77,8 +77,7 @@ mod tests {
             },
         ];
 
-        let client_result = generate_contract_client("test", &component_infos);
-        let client_code = client_result.expect("Failed to generate contract client");
+        let client_code = generate_contract_client("test", &component_infos);
         let output_str = client_code.to_string();
 
         assert_that!(
@@ -135,11 +134,7 @@ mod tests {
             },
         ];
 
-        let infrastructure_result = generate_contract_infrastructure("test", &component_infos);
-        assert_that!(infrastructure_result, ok(anything()));
-
-        let infrastructure_code =
-            infrastructure_result.expect("Failed to generate contract infrastructure");
+        let infrastructure_code = generate_contract_infrastructure("test", &component_infos);
         let output_str = infrastructure_code.to_string();
 
         assert_that!(

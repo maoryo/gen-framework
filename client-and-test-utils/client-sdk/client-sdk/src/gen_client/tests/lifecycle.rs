@@ -1,4 +1,6 @@
 use super::*;
+use crate::errors::TracePollingError;
+use rstest::rstest;
 
 const STATUS_PENDING: &str = "pending";
 const STATUS_RUNNING: &str = "running";
@@ -20,24 +22,27 @@ async fn wait_polls_until_terminal_after_pending_and_running() {
     let ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_PENDING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_PENDING, Vec::new()).into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_RUNNING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_RUNNING, Vec::new()).into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(terminal_activation_info_with_ok_bytes(ok_bytes))))
+        .push_response(Ok(terminal_activation_info_with_ok_bytes(ok_bytes).into()))
         .await;
 
-    let outcome: TraceOutcome<u32> = mock
+    let outcome = mock
         .client
         .wait(test_activation_id(1))
         .await
-        .expect("should decode");
+        .expect("should wait");
 
-    assert_eq!(*outcome.result(), TEST_VIEW_VALUE);
+    assert_eq!(
+        outcome.result::<u32>().expect("result should decode"),
+        TEST_VIEW_VALUE
+    );
     assert_eq!(outcome.terminal_info().status, STATUS_SUCCESS);
     assert_eq!(outcome.trace().len(), 1);
 
@@ -51,10 +56,16 @@ async fn wait_polls_until_terminal_after_pending_and_running() {
 }
 
 #[tokio::test]
-async fn submit_activation_and_wait_submits_then_decodes_result() {
+async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
     let mock =
         start_mock_with_poll_config(ActivationInfoPollConfig::new(ZERO_POLL_INTERVAL, 3)).await;
-    let payload = test_activation_payload(test_component_id(), test_entity_id(13));
+    let payload = test_activation_payload(test_component_id());
+    let signer = test_signer(13);
+    let signable_activation = mock
+        .client
+        .build_signable_activation(signer.public_key(), &payload)
+        .expect("build signable activation");
+    let activation = signer.sign(&signable_activation).expect("sign activation");
     let activation_id = test_activation_id(30);
     let ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
     mock.service
@@ -63,27 +74,36 @@ async fn submit_activation_and_wait_submits_then_decodes_result() {
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_PENDING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_PENDING, Vec::new()).into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_RUNNING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_RUNNING, Vec::new()).into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(terminal_activation_info_with_ok_bytes(ok_bytes))))
+        .push_response(Ok(terminal_activation_info_with_ok_bytes(ok_bytes).into()))
         .await;
 
-    let outcome: TraceOutcome<u32> = mock
+    let outcome = mock
         .client
-        .submit_activation_and_wait(&payload)
+        .submit_activation_and_wait(&activation)
         .await
-        .expect("should decode result");
-    assert_eq!(*outcome.result(), TEST_VIEW_VALUE);
+        .expect("should wait for result");
+    assert_eq!(
+        outcome.result::<u32>().expect("result should decode"),
+        TEST_VIEW_VALUE
+    );
 
     let submit_request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(submit_request);
-    assert_external_activation_matches(&decoded, &payload, mock.client.config());
+    assert_gen_external_activation_matches(
+        &decoded,
+        &payload,
+        &signer,
+        mock.client.config(),
+        &ActivationOptions::default(),
+    );
 
     let activation_requests = mock.service.get_activation.take_all_requests().await;
     assert_eq!(activation_requests.len(), 3);
@@ -94,16 +114,84 @@ async fn submit_activation_and_wait_submits_then_decodes_result() {
     );
 }
 
+#[rstest]
+#[case::all_defaults(ActivationOptions::default())]
+#[case::custom_tag(
+    ActivationOptions::builder()
+        .tag(vm_primitives::external_activation::ActivationTag::new(77))
+        .build()
+)]
+#[case::custom_valid_until_block(
+    ActivationOptions::builder()
+        .valid_until_block(vm_primitives::BlockIndex::new(9999))
+        .build()
+)]
+#[case::custom_both(
+    ActivationOptions::builder()
+        .tag(vm_primitives::external_activation::ActivationTag::new(3))
+        .valid_until_block(vm_primitives::BlockIndex::new(500))
+        .build()
+)]
+#[tokio::test]
+async fn sign_and_submit_and_wait_activation_with_options_forwards_options_and_returns_result(
+    #[case] options: ActivationOptions,
+) {
+    let mock =
+        start_mock_with_poll_config(ActivationInfoPollConfig::new(ZERO_POLL_INTERVAL, 3)).await;
+    let payload = test_activation_payload(test_component_id());
+    let signer = test_signer(14);
+    let activation_id = test_activation_id(31);
+    let ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
+    mock.service
+        .submit_activation
+        .push_response(Ok(activation_id))
+        .await;
+    mock.service
+        .get_activation
+        .push_response(Ok(terminal_activation_info_with_ok_bytes(ok_bytes).into()))
+        .await;
+
+    let outcome = mock
+        .client
+        .sign_and_submit_and_wait_activation_with_options(&signer, &payload, &options)
+        .await
+        .expect("should submit and wait");
+    assert_eq!(
+        outcome.result::<u32>().expect("result should decode"),
+        TEST_VIEW_VALUE
+    );
+
+    let submit_request = mock.service.submit_activation.take_request().await;
+    let decoded = decode_submit_request(submit_request);
+    assert_gen_external_activation_matches(
+        &decoded,
+        &payload,
+        &signer,
+        mock.client.config(),
+        &options,
+    );
+}
+
 #[tokio::test]
 async fn wait_errors_when_activation_info_never_appears() {
     let mock =
         start_mock_with_poll_config(ActivationInfoPollConfig::new(ZERO_POLL_INTERVAL, 2)).await;
-    mock.service.get_activation.push_response(Ok(None)).await;
-    mock.service.get_activation.push_response(Ok(None)).await;
+    mock.service
+        .get_activation
+        .push_response(Err(gen_rpc_client::activation_not_found_error_object(
+            "activation not found",
+        )))
+        .await;
+    mock.service
+        .get_activation
+        .push_response(Err(gen_rpc_client::activation_not_found_error_object(
+            "activation not found",
+        )))
+        .await;
 
     let err = mock
         .client
-        .wait::<u32>(test_activation_id(1))
+        .wait(test_activation_id(1))
         .await
         .expect_err("should time out");
 
@@ -122,16 +210,16 @@ async fn wait_errors_when_activation_never_becomes_terminal() {
         start_mock_with_poll_config(ActivationInfoPollConfig::new(ZERO_POLL_INTERVAL, 2)).await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_PENDING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_PENDING, Vec::new()).into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_RUNNING, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_RUNNING, Vec::new()).into()))
         .await;
 
     let err = mock
         .client
-        .wait::<u32>(test_activation_id(1))
+        .wait(test_activation_id(1))
         .await
         .expect_err("should fail when activation never becomes terminal");
 
@@ -155,16 +243,16 @@ async fn wait_errors_when_activation_trace_contains_cycle() {
         activation_info_with_continuations(STATUS_SUCCESS, vec![root_activation_id], Vec::new());
     mock.service
         .get_activation
-        .push_response(Ok(Some(root_info)))
+        .push_response(Ok(root_info.into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(child_info)))
+        .push_response(Ok(child_info.into()))
         .await;
 
     let err = mock
         .client
-        .wait::<u32>(root_activation_id)
+        .wait(root_activation_id)
         .await
         .expect_err("should detect cycle");
 
@@ -179,12 +267,12 @@ async fn wait_errors_when_no_terminal_result_event_exists() {
     let mock = start_mock().await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(activation_info(STATUS_SUCCESS, Vec::new()))))
+        .push_response(Ok(activation_info(STATUS_SUCCESS, Vec::new()).into()))
         .await;
 
     let err = mock
         .client
-        .wait::<u32>(test_activation_id(1))
+        .wait(test_activation_id(1))
         .await
         .expect_err("should fail without result event");
 
@@ -209,24 +297,24 @@ async fn wait_errors_when_multiple_terminal_result_events_exist() {
     let right_ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
     mock.service
         .get_activation
-        .push_response(Ok(Some(root_info)))
+        .push_response(Ok(root_info.into()))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(terminal_activation_info_with_ok_bytes(
-            left_ok_bytes,
-        ))))
+        .push_response(Ok(
+            terminal_activation_info_with_ok_bytes(left_ok_bytes).into()
+        ))
         .await;
     mock.service
         .get_activation
-        .push_response(Ok(Some(terminal_activation_info_with_ok_bytes(
-            right_ok_bytes,
-        ))))
+        .push_response(Ok(
+            terminal_activation_info_with_ok_bytes(right_ok_bytes).into()
+        ))
         .await;
 
     let err = mock
         .client
-        .wait::<u32>(root_activation_id)
+        .wait(root_activation_id)
         .await
         .expect_err("should fail with multiple terminal results");
 
@@ -234,4 +322,53 @@ async fn wait_errors_when_multiple_terminal_result_events_exist() {
         err,
         SdkError::TracePolling(TracePollingError::TooManyActivationResults { expected: 1, .. })
     ));
+}
+
+#[tokio::test]
+async fn wait_prefers_unique_terminal_result_on_root_target() {
+    let mock = start_mock().await;
+    let root_activation_id = test_activation_id(1);
+    let external_activation_id = test_activation_id(2);
+    let resumed_root_activation_id = test_activation_id(3);
+    let root_target = EntityId::from_bytes([7; 32]);
+    let external_target = EntityId::from_bytes([9; 32]);
+
+    let mut root_info = activation_info_with_continuations(
+        STATUS_SUCCESS,
+        vec![external_activation_id, resumed_root_activation_id],
+        Vec::new(),
+    );
+    root_info.to = root_target;
+
+    let external_ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
+    let mut external_info = terminal_activation_info_with_ok_bytes(external_ok_bytes);
+    external_info.to = external_target;
+
+    let resumed_ok_bytes = borsh::to_vec(&(TEST_VIEW_VALUE + 1)).expect("borsh result");
+    let mut resumed_root_info = terminal_activation_info_with_ok_bytes(resumed_ok_bytes);
+    resumed_root_info.to = root_target;
+
+    mock.service
+        .get_activation
+        .push_response(Ok(root_info.into()))
+        .await;
+    mock.service
+        .get_activation
+        .push_response(Ok(external_info.into()))
+        .await;
+    mock.service
+        .get_activation
+        .push_response(Ok(resumed_root_info.into()))
+        .await;
+
+    let outcome = mock
+        .client
+        .wait(root_activation_id)
+        .await
+        .expect("should prefer the resumed root-side result");
+
+    assert_eq!(
+        outcome.result::<u32>().expect("result should decode"),
+        TEST_VIEW_VALUE + 1
+    );
 }

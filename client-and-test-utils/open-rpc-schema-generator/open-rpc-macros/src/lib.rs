@@ -79,7 +79,7 @@ use quote::{format_ident, quote};
 /// ```rust,ignore
 /// #[open_rpc(namespace = "gen", tag = "Validator")]
 /// #[rpc(server, client)]
-/// pub trait ValidatorRpcApi {
+/// pub trait GenRpcApi {
 ///     /// Sends a signed activation to the network.
 ///     #[method(name = "submitActivation")]
 ///     async fn submit_activation(&self, payload: Base64Bytes) -> RpcResult<String>;
@@ -104,7 +104,7 @@ pub fn open_rpc(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(e) => return TokenStream::from(e.to_compile_error()),
     };
     let open_rpc_attr = match OpenRpcAttr::from_list(&attr_args) {
-        Ok(attr) => attr,
+        Ok(parsed_attr) => parsed_attr,
         Err(e) => return TokenStream::from(e.write_errors()),
     };
 
@@ -112,10 +112,7 @@ pub fn open_rpc(attr: TokenStream, item: TokenStream) -> TokenStream {
     let trait_item = syn::parse_macro_input!(item as syn::ItemTrait);
 
     // Parse RPC methods from the trait
-    let parsed = match parse_rpc_trait(&trait_item) {
-        Ok(p) => p,
-        Err(e) => return e.to_compile_error().into(),
-    };
+    let parsed = parse_rpc_trait(&trait_item);
 
     // Generate the OpenRpc struct name
     let trait_name = &trait_item.ident;

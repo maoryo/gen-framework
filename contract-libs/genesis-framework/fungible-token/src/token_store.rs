@@ -98,8 +98,8 @@ impl Metadata {
         maximum_supply: AmountInSubunits,
         optional_issuer: Option<GvmComponentId>,
     ) -> Self {
-        let issuer = if let Some(optional_issuer) = optional_issuer {
-            CallerIdentity::Component(optional_issuer)
+        let issuer = if let Some(issuer_id) = optional_issuer {
+            CallerIdentity::Component(issuer_id)
         } else {
             Component::current_operation_context().from
         };
@@ -110,7 +110,7 @@ impl Metadata {
             decimals,
             icon_uri: uris.icon_uri,
             website_uri: uris.website_uri,
-            current_supply: AmountInSubunits(0),
+            current_supply: AmountInSubunits::new(0),
             maximum_supply,
             mint_capability: true,
             issuer,
@@ -141,7 +141,7 @@ impl TokenStore {
     /// Creates a new token store with zero balance.
     pub fn new() -> Self {
         Self {
-            balance: AmountInSubunits(0),
+            balance: AmountInSubunits::new(0),
         }
     }
 

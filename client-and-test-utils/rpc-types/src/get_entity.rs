@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vm_primitives::EntityId;
-use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
+use vm_primitives::gvm::{ComponentOwner, GvmComponentId};
 
 /// Request for the GetEntity RPC.
 ///
@@ -45,14 +45,14 @@ impl GetEntityRequest {
 #[derive(Debug, Clone, BorshSerialize, BorshDeserialize, Serialize, Deserialize, JsonSchema)]
 pub struct GetEntityResponse {
     /// Owner of the entity.
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
     /// Components installed on the entity.
     pub components: Vec<GvmComponentId>,
 }
 
 impl GetEntityResponse {
     /// Creates a new GetEntity response.
-    pub fn new(owner: DefaultGvmOrigin, components: Vec<GvmComponentId>) -> Self {
+    pub fn new(owner: ComponentOwner, components: Vec<GvmComponentId>) -> Self {
         Self { owner, components }
     }
 }

@@ -20,6 +20,7 @@ members = [
     "client-and-test-utils/open-rpc-schema-generator/open-rpc-macros",
     "client-and-test-utils/rpc-types",
     "common/gen-crypto",
+    "common/gen-reserved-entities",
     "contract-libs/ecalls",
     "contract-libs/gen-contract-metadata",
     "contract-libs/gen-digest",
@@ -46,6 +47,7 @@ members = [
     "contract-libs/test-contracts/ft-client-test",
     "contract-libs/test-contracts/install-remote-component",
     "contract-libs/test-contracts/member-storage-test",
+    "contract-libs/test-contracts/missing-target-errors",
     "contract-libs/test-contracts/operation-context",
     "contract-libs/test-contracts/permission-tests",
     "contract-libs/test-contracts/remote-contract-deploy",
@@ -53,14 +55,25 @@ members = [
     "contract-libs/test-contracts/spawn-callback",
     "contract-libs/test-contracts/spawn-callback-fungible",
     "contract-libs/test-contracts/storage-operations",
+    "contract-libs/test-contracts/suspend-allocation-bench",
     "contract-libs/test-contracts/token-mock",
     "contract-libs/test-contracts/two-components",
     "contract-libs/test-contracts/typed-events",
+    "contract-libs/example-contracts/01-root-deployment",
+    "contract-libs/example-contracts/02-root-counter",
+    "contract-libs/example-contracts/03-multi-component",
+    "contract-libs/example-contracts/04-cross-contract-install",
+    "contract-libs/example-contracts/05-custom-errors",
+    "contract-libs/example-contracts/06-async-error-handling",
+    "contract-libs/example-contracts/07-events-and-context",
+    "contract-libs/example-contracts/08-collections-and-storage",
+    "contract-libs/example-contracts/09-entity-creation-and-callbacks",
+    "contract-libs/example-contracts/10-fungible-token-integration",
+    "contract-libs/example-contracts/11-default-routes",
+    "contract-libs/example-contracts/12-delegated-access",
+    "contract-libs/example-contracts/example-tests",
 ]
 resolver = "2"
-
-[workspace.dependencies]
-critical-section = "=1.2.0"
 
 [workspace.dependencies.ahash]
 default-features = false
@@ -100,13 +113,16 @@ version = "=1.24.0"
 [workspace.dependencies.bytes]
 default-features = false
 features = ["serde"]
-version = "=1.11.0"
+version = "=1.11.1"
 
 [workspace.dependencies.chrono]
 version = "=0.4.43"
 
 [workspace.dependencies.clap]
-features = ["derive"]
+features = [
+    "derive",
+    "env",
+]
 version = "=4.5.53"
 
 [workspace.dependencies.client-sdk]
@@ -118,11 +134,20 @@ path = "client-and-test-utils/client-sdk/client-sdk-codegen"
 [workspace.dependencies.client-sdk-macros]
 path = "client-and-test-utils/client-sdk/client-sdk-macros"
 
+[workspace.dependencies.clob-system-component]
+path = "contract-libs/poc-contracts/clob-system-component"
+
 [workspace.dependencies.compatibility]
 path = "compatibility"
 
+[workspace.dependencies.critical-section]
+version = "=1.2.0"
+
 [workspace.dependencies.ctor_bare]
 version = "=0.2.1"
+
+[workspace.dependencies.custom-errors-example]
+path = "contract-libs/example-contracts/05-custom-errors"
 
 [workspace.dependencies.darling]
 version = "=0.20.10"
@@ -206,6 +231,9 @@ path = "client-and-test-utils/gen-macros"
 [workspace.dependencies.gen-permissions]
 path = "contract-libs/gen-permissions"
 
+[workspace.dependencies.gen-reserved-entities]
+path = "common/gen-reserved-entities"
+
 [workspace.dependencies.gen-riscv-artifact]
 path = "client-and-test-utils/gen-riscv-artifact"
 
@@ -254,6 +282,9 @@ default-features = false
 features = ["alloc"]
 version = "=0.4.3"
 
+[workspace.dependencies.http]
+version = "=1.4.0"
+
 [workspace.dependencies.impl-rlp]
 default-features = false
 version = "=0.4.0"
@@ -273,10 +304,13 @@ version = "=1.45.1"
 version = "=0.24.10"
 
 [workspace.dependencies.libc]
-version = "=0.2.178"
+version = "=0.2.181"
 
 [workspace.dependencies.libg]
 path = "contract-libs/libg"
+
+[workspace.dependencies.multi-component-example]
+path = "contract-libs/example-contracts/03-multi-component"
 
 [workspace.dependencies.object]
 version = "=0.37.3"
@@ -303,6 +337,12 @@ version = "=3.4.0"
 
 [workspace.dependencies.proc-macro2]
 version = "=1.0.104"
+
+[workspace.dependencies.prost]
+version = "=0.13.5"
+
+[workspace.dependencies.prost-types]
+version = "=0.13.5"
 
 [workspace.dependencies.quote]
 version = "=1.0.42"
@@ -390,6 +430,12 @@ version = "=0.5.8"
 [workspace.dependencies.toml]
 version = "=0.9.5"
 
+[workspace.dependencies.tonic]
+version = "=0.12.3"
+
+[workspace.dependencies.tonic-build]
+version = "=0.12.3"
+
 [workspace.dependencies.tracing]
 version = "=0.1.44"
 
@@ -422,16 +468,57 @@ version = "=1.8.2"
 
 [workspace.lints.clippy]
 allow_attributes = "deny"
+approx_constant = "deny"
+as_pointer_underscore = "deny"
+as_ptr_cast_mut = "deny"
+as_underscore = "deny"
 big_endian_bytes = "deny"
+bool_to_int_with_if = "deny"
+branches_sharing_code = "deny"
 clone_on_ref_ptr = "deny"
+comparison_chain = "deny"
+default_union_representation = "deny"
 doc_link_code = "deny"
 doc_link_with_quotes = "deny"
+empty_drop = "deny"
+equatable_if_let = "deny"
+error_impl_error = "deny"
+fn_params_excessive_bools = "deny"
+format_collect = "deny"
 host_endian_bytes = "deny"
+ignore_without_reason = "deny"
+inconsistent_struct_constructor = "deny"
+large_futures = "deny"
+large_types_passed_by_value = "deny"
+manual_instant_elapsed = "deny"
+manual_is_power_of_two = "deny"
+manual_midpoint = "deny"
+many_single_char_names = "deny"
+match_bool = "deny"
+mem_forget = "deny"
+non_zero_suggestions = "deny"
 panic_in_result_fn = "deny"
+precedence_bits = "deny"
+return_and_then = "deny"
+shadow_reuse = "deny"
+shadow_same = "deny"
+shadow_unrelated = "deny"
+should_panic_without_expect = "deny"
+significant_drop_in_scrutinee = "deny"
+suboptimal_flops = "deny"
+suspicious_operation_groupings = "deny"
+trailing_empty_array = "deny"
+trait_duplication_in_bounds = "deny"
+type_repetition_in_bounds = "deny"
 undocumented_unsafe_blocks = "deny"
 uninlined_format_args = "deny"
+unnecessary_box_returns = "deny"
+unnecessary_wraps = "deny"
+unused_async = "deny"
 unwrap_in_result = "deny"
 unwrap_used = "deny"
+verbose_bit_mask = "deny"
+while_float = "deny"
 wildcard_dependencies = "deny"
 wildcard_imports = "deny"
 wildcard_in_or_patterns = "deny"
@@ -479,4 +566,5 @@ homepage = "<TBD>"
 license = "<TBD>"
 publish = false
 repository = "<TBD>"
-rust-version = "1.93.1"
+rust-version = "1.95.0"
+version = "0.10.0"

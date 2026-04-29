@@ -3,79 +3,24 @@
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 use borsh::{BorshDeserialize, BorshSerialize};
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use core::ops::{Deref, DerefMut};
 use digest::Digest;
+use gen_contract_metadata::abi::abi_v1::{
+    AbiTypeDefinition, AbiTypeInfo, AbiValueType, PrimitiveType,
+};
 use gen_digest::HashDigest;
-use thiserror::Error;
-use zerocopy::byteorder::{LittleEndian, U32};
-use zerocopy::{FromBytes as _, IntoBytes as _};
-use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-#[derive(Clone, Copy, Debug, FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
-#[repr(C, packed)]
-struct VmBytesWireHeader {
-    len_in_bytes: U32<LittleEndian>,
-}
+use crate::{BorshBytes, BorshBytesWireError};
 
-impl VmBytesWireHeader {
-    fn new(payload_len_in_bytes: usize) -> Result<Self, borsh::io::Error> {
-        let payload_len_in_bytes = u32::try_from(payload_len_in_bytes).map_err(|_| {
-            borsh::io::Error::new(
-                borsh::io::ErrorKind::InvalidData,
-                "VmBytes length exceeds borsh Vec<u8> limit",
-            )
-        })?;
-        Ok(Self {
-            len_in_bytes: U32::new(payload_len_in_bytes),
-        })
+const MAX_VM_BYTES_PAYLOAD_LEN_IN_BYTES: usize = u32::MAX as usize;
+
+fn concatenated_vm_bytes_len(left_len_in_bytes: usize, right_len_in_bytes: usize) -> Option<usize> {
+    let total_len_in_bytes = left_len_in_bytes.checked_add(right_len_in_bytes)?;
+    if total_len_in_bytes > MAX_VM_BYTES_PAYLOAD_LEN_IN_BYTES {
+        return None;
     }
-
-    fn payload_len_in_bytes(&self) -> Result<usize, borsh::io::Error> {
-        usize::try_from(self.len_in_bytes.get()).map_err(|_| {
-            borsh::io::Error::new(
-                borsh::io::ErrorKind::InvalidData,
-                "VmBytes length does not fit into usize",
-            )
-        })
-    }
-
-    fn read_from_reader<R: borsh::io::Read>(reader: &mut R) -> Result<Self, borsh::io::Error> {
-        let mut wire_header_bytes = [0u8; VM_BYTES_WIRE_HEADER_SIZE_IN_BYTES];
-        reader.read_exact(&mut wire_header_bytes)?;
-        let wire_header = VmBytesWireHeader::ref_from_bytes(&wire_header_bytes).map_err(|_| {
-            borsh::io::Error::new(
-                borsh::io::ErrorKind::InvalidData,
-                "Failed to decode VmBytes Borsh wire header",
-            )
-        })?;
-        Ok(*wire_header)
-    }
-}
-
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
-#[repr(C, packed)]
-struct VmBytesWirePrefix {
-    header: VmBytesWireHeader,
-    payload: [u8],
-}
-
-const VM_BYTES_WIRE_HEADER_SIZE_IN_BYTES: usize = size_of::<VmBytesWireHeader>();
-
-/// Errors raised while decoding a `VmBytes` value from canonical Borsh bytes
-/// backed by `Bytes`.
-#[derive(Debug, Error)]
-pub enum VmBytesWireError {
-    #[error("Failed to decode VmBytes Borsh wire header")]
-    HeaderDecode,
-    #[error("VmBytes length does not fit into usize")]
-    LengthDoesNotFitInUsize,
-    #[error("VmBytes payload length exceeds the available frame bytes")]
-    PayloadLengthOutOfBounds,
-    #[error("VmBytes payload end offset overflowed")]
-    PayloadEndOffsetOverflow,
-    #[error("VmBytes Borsh frame contains {trailing_bytes} trailing bytes")]
-    TrailingBytes { trailing_bytes: usize },
+    Some(total_len_in_bytes)
 }
 
 /// Borsh-aware wrapper around `bytes::Bytes` for VM-facing payloads.
@@ -96,11 +41,20 @@ pub enum VmBytesWireError {
 )]
 #[serde(transparent)]
 #[repr(transparent)]
-pub struct VmBytes(Bytes);
+pub struct VmBytes(BorshBytes);
 
 impl VmBytes {
     pub fn from_static(bytes: &'static [u8]) -> Self {
-        Self(Bytes::from_static(bytes))
+        Self(BorshBytes::from_static(bytes))
+    }
+
+    pub fn concat_with_other(&self, other: impl AsRef<[u8]>) -> Option<Self> {
+        let other_ref = other.as_ref();
+        let total_len_in_bytes = concatenated_vm_bytes_len(self.len(), other_ref.len())?;
+        let mut bytes = BytesMut::with_capacity(total_len_in_bytes);
+        bytes.extend_from_slice(self.as_ref());
+        bytes.extend_from_slice(other_ref);
+        Some(Self(BorshBytes::from(bytes.freeze())))
     }
 
     /// Decodes a single canonical Borsh `Vec<u8>` payload from `frame` without
@@ -110,72 +64,52 @@ impl VmBytes {
     /// bytes as `Bytes`. The standard `BorshDeserialize` impl cannot do this
     /// because it only receives a generic reader and must allocate an owned
     /// buffer for the payload.
-    pub fn from_borsh_bytes(frame: Bytes) -> Result<Self, VmBytesWireError> {
-        let (payload, trailing) = Self::from_borsh_prefix(frame)?;
-        if !trailing.is_empty() {
-            return Err(VmBytesWireError::TrailingBytes {
-                trailing_bytes: trailing.len(),
-            });
-        }
-        Ok(payload)
+    pub fn from_borsh_bytes(frame: Bytes) -> Result<Self, BorshBytesWireError> {
+        BorshBytes::from_borsh_bytes(frame).map(Self)
     }
 
     /// Decodes one canonical Borsh `Vec<u8>` payload from the start of `frame`
     /// without copying the payload bytes and returns the remaining bytes.
-    pub fn from_borsh_prefix(frame: Bytes) -> Result<(Self, Bytes), VmBytesWireError> {
-        let (wire_header, _) = VmBytesWireHeader::ref_from_prefix(frame.as_ref())
-            .map_err(|_| VmBytesWireError::HeaderDecode)?;
-        let payload_len_in_bytes = wire_header
-            .payload_len_in_bytes()
-            .map_err(|_| VmBytesWireError::LengthDoesNotFitInUsize)?;
-        let (_, trailing_bytes) =
-            VmBytesWirePrefix::ref_from_prefix_with_elems(frame.as_ref(), payload_len_in_bytes)
-                .map_err(|_| VmBytesWireError::PayloadLengthOutOfBounds)?;
-        let payload_end_offset = frame
-            .len()
-            .checked_sub(trailing_bytes.len())
-            .ok_or(VmBytesWireError::PayloadEndOffsetOverflow)?;
-        let payload = frame.slice(VM_BYTES_WIRE_HEADER_SIZE_IN_BYTES..payload_end_offset);
-        let trailing = frame.slice(payload_end_offset..);
-        Ok((Self(payload), trailing))
+    pub fn from_borsh_prefix(frame: Bytes) -> Result<(Self, Bytes), BorshBytesWireError> {
+        BorshBytes::from_borsh_prefix(frame).map(|(payload, trailing)| (Self(payload), trailing))
     }
 
     pub fn into_inner(self) -> Bytes {
-        self.0
+        self.0.into_inner()
     }
 
     pub fn as_inner(&self) -> &Bytes {
-        &self.0
+        self.0.as_inner()
     }
 }
 
 impl From<Bytes> for VmBytes {
     fn from(value: Bytes) -> Self {
-        Self(value)
+        Self(BorshBytes::from(value))
     }
 }
 
 impl From<Vec<u8>> for VmBytes {
     fn from(value: Vec<u8>) -> Self {
-        Self(Bytes::from(value))
+        Self(BorshBytes::from(value))
     }
 }
 
 impl From<&[u8]> for VmBytes {
     fn from(value: &[u8]) -> Self {
-        Self(Bytes::copy_from_slice(value))
+        Self(BorshBytes::from(value))
     }
 }
 
 impl From<VmBytes> for Bytes {
     fn from(value: VmBytes) -> Self {
-        value.0
+        value.0.into_inner()
     }
 }
 
 impl From<VmBytes> for Vec<u8> {
     fn from(value: VmBytes) -> Self {
-        value.0.to_vec()
+        value.0.into()
     }
 }
 
@@ -189,53 +123,51 @@ impl Deref for VmBytes {
     type Target = Bytes;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        self.0.as_inner()
     }
 }
 
 impl DerefMut for VmBytes {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        self.0.as_mut()
     }
 }
 
 impl PartialEq<Bytes> for VmBytes {
     fn eq(&self, other: &Bytes) -> bool {
-        self.0 == *other
+        self.0.as_inner() == other
     }
 }
 
 impl PartialEq<VmBytes> for Bytes {
     fn eq(&self, other: &VmBytes) -> bool {
-        *self == other.0
+        *self == *other.0.as_inner()
     }
 }
 
 impl BorshSerialize for VmBytes {
     fn serialize<W: borsh::io::Write>(&self, writer: &mut W) -> Result<(), borsh::io::Error> {
-        let wire_header = VmBytesWireHeader::new(self.len())?;
-        writer.write_all(wire_header.as_bytes())?;
-        writer.write_all(self.as_ref())?;
-        Ok(())
+        self.0.serialize(writer)
     }
 }
 
 impl BorshDeserialize for VmBytes {
     fn deserialize_reader<R: borsh::io::Read>(reader: &mut R) -> Result<Self, borsh::io::Error> {
-        // Generic Borsh readers do not expose an owned `Bytes` frame we can
-        // slice into, so this fallback allocates a fresh payload buffer.
-        // Use `VmBytes::from_borsh_bytes` for zero-copy decode from `Bytes`.
-        let wire_header = VmBytesWireHeader::read_from_reader(reader)?;
-        let len_in_bytes = wire_header.payload_len_in_bytes()?;
-        let mut bytes = alloc::vec![0u8; len_in_bytes];
-        reader.read_exact(&mut bytes)?;
-        Ok(Self::from(bytes))
+        BorshBytes::deserialize_reader(reader).map(Self)
     }
 }
 
 impl gen_contract_metadata::DescribeAbi for VmBytes {
-    fn describe() -> gen_contract_metadata::abi::abi_v1::AbiTypeInfo {
-        <Bytes as gen_contract_metadata::DescribeAbi>::describe()
+    fn describe() -> AbiTypeInfo {
+        // VmBytes is a named ABI type even though it shares the Vec<u8> wire
+        // format, so imported `genie::VmBytes` references can resolve by name.
+        AbiTypeInfo::named_with_def(AbiTypeDefinition::new(
+            "VmBytes",
+            Vec::new(),
+            AbiValueType::tuple(Vec::from([AbiValueType::vector(AbiValueType::primitive(
+                PrimitiveType::U8,
+            ))])),
+        ))
     }
 }
 
@@ -273,7 +205,7 @@ mod tests {
         assert_eq!(decoded.as_ref(), b"payload");
         assert_eq!(
             decoded.as_ptr() as usize,
-            frame.as_ptr() as usize + VM_BYTES_WIRE_HEADER_SIZE_IN_BYTES
+            frame.as_ptr() as usize + size_of::<u32>()
         );
     }
 
@@ -304,11 +236,52 @@ mod tests {
     }
 
     #[test]
+    fn vm_bytes_describe_abi_returns_named_newtype_definition() {
+        let abi = <VmBytes as gen_contract_metadata::DescribeAbi>::describe();
+        let definition = abi
+            .definition
+            .expect("VmBytes should have a named ABI definition");
+
+        assert_eq!(abi.reference, AbiValueType::named("VmBytes"));
+        assert_eq!(definition.name.as_ref(), "VmBytes");
+        assert_eq!(
+            definition.def,
+            AbiValueType::tuple(Vec::from([AbiValueType::vector(AbiValueType::primitive(
+                PrimitiveType::U8,
+            ))]))
+        );
+    }
+
+    #[test]
+    fn vm_bytes_concat_with_other_returns_concatenated_bytes() {
+        let original = VmBytes::from_static(b"payload");
+        let bytes = original
+            .concat_with_other(b"-tail")
+            .expect("concatenation should succeed");
+
+        assert_eq!(original.as_ref(), b"payload");
+        assert_eq!(bytes.as_ref(), b"payload-tail");
+    }
+
+    #[test]
+    fn concatenated_vm_bytes_len_rejects_lengths_above_borsh_limit() {
+        assert_eq!(
+            concatenated_vm_bytes_len(MAX_VM_BYTES_PAYLOAD_LEN_IN_BYTES, 0),
+            Some(MAX_VM_BYTES_PAYLOAD_LEN_IN_BYTES)
+        );
+        assert_eq!(
+            concatenated_vm_bytes_len(MAX_VM_BYTES_PAYLOAD_LEN_IN_BYTES, 1),
+            None
+        );
+        assert_eq!(concatenated_vm_bytes_len(usize::MAX, 1), None);
+    }
+
+    #[test]
     fn vm_bytes_zero_copy_decode_from_borsh_prefix_preserves_trailing_bytes() {
         let original = VmBytes::from_static(b"payload");
-        let mut frame = to_vec(&original).expect("VmBytes should serialize");
-        frame.extend_from_slice(b"tail");
-        let frame = Bytes::from(frame);
+        let mut frame_vec = to_vec(&original).expect("VmBytes should serialize");
+        frame_vec.extend_from_slice(b"tail");
+        let frame = Bytes::from(frame_vec);
 
         let (decoded, trailing) =
             VmBytes::from_borsh_prefix(frame).expect("VmBytes prefix decode should succeed");
@@ -321,36 +294,46 @@ mod tests {
     fn vm_bytes_borsh_decode_rejects_truncated_header() {
         let frame = Bytes::from_static(&[7, 0, 0]);
 
-        let err = VmBytes::from_borsh_bytes(frame.clone()).expect_err("short header must fail");
-        assert!(matches!(err, VmBytesWireError::HeaderDecode));
+        let err_bytes =
+            VmBytes::from_borsh_bytes(frame.clone()).expect_err("short header must fail");
+        assert!(matches!(err_bytes, BorshBytesWireError::HeaderDecode));
 
-        let err = VmBytes::from_borsh_prefix(frame).expect_err("short header prefix must fail");
-        assert!(matches!(err, VmBytesWireError::HeaderDecode));
+        let err_prefix =
+            VmBytes::from_borsh_prefix(frame).expect_err("short header prefix must fail");
+        assert!(matches!(err_prefix, BorshBytesWireError::HeaderDecode));
     }
 
     #[test]
     fn vm_bytes_borsh_decode_rejects_truncated_payload() {
         let frame = Bytes::from_static(&[7, 0, 0, 0, b'p', b'a', b'y']);
 
-        let err = VmBytes::from_borsh_bytes(frame.clone()).expect_err("short payload must fail");
-        assert!(matches!(err, VmBytesWireError::PayloadLengthOutOfBounds));
+        let err_bytes =
+            VmBytes::from_borsh_bytes(frame.clone()).expect_err("short payload must fail");
+        assert!(matches!(
+            err_bytes,
+            BorshBytesWireError::PayloadLengthOutOfBounds
+        ));
 
-        let err = VmBytes::from_borsh_prefix(frame).expect_err("short payload prefix must fail");
-        assert!(matches!(err, VmBytesWireError::PayloadLengthOutOfBounds));
+        let err_prefix =
+            VmBytes::from_borsh_prefix(frame).expect_err("short payload prefix must fail");
+        assert!(matches!(
+            err_prefix,
+            BorshBytesWireError::PayloadLengthOutOfBounds
+        ));
     }
 
     #[test]
     fn vm_bytes_from_borsh_bytes_rejects_trailing_bytes() {
         let original = VmBytes::from_static(b"payload");
-        let mut frame = to_vec(&original).expect("VmBytes should serialize");
-        frame.extend_from_slice(b"tail");
-        let frame = Bytes::from(frame);
+        let mut frame_vec = to_vec(&original).expect("VmBytes should serialize");
+        frame_vec.extend_from_slice(b"tail");
+        let frame = Bytes::from(frame_vec);
 
         let err =
             VmBytes::from_borsh_bytes(frame.clone()).expect_err("trailing bytes must be rejected");
         assert!(matches!(
             err,
-            VmBytesWireError::TrailingBytes { trailing_bytes: 4 }
+            BorshBytesWireError::TrailingBytes { trailing_bytes: 4 }
         ));
 
         let (decoded, trailing) =

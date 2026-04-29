@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "missing-target-errors",
+  "contract_name": "missing_target_errors",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "missing_target_errors_0_root.o",
+      "abi_path": "missing_target_errors_0_root.abi.json"
+    },
+    {
+      "name": "worker",
+      "component_type_index": 1,
+      "object_path": "missing_target_errors_1_worker.o",
+      "abi_path": "missing_target_errors_1_worker.abi.json"
+    }
+  ]
+}

@@ -16,10 +16,12 @@ use strum::VariantArray;
 use strum_macros::{AsRefStr, EnumString, VariantArray as VariantArrayDerive};
 
 use gen_contract_metadata::abi::abi_v1::{AbiTypeDefinition, AbiValueType, CONTRACT_REF_SEPARATOR};
-use gen_types::{AmountInSubunits, CallerIdentity, EntityId, GenieError, GvmContract, GvmError};
+use gen_types::{
+    AmountInSubunits, CallerIdentity, ComponentOwner, EntityId, GenieError, GvmContract, GvmError,
+};
 use vm_primitives::gvm::{
     ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId, GvmComponentHeader,
-    GvmComponentId, GvmComponentIndex, GvmContractCodeId, GvmPushIndex,
+    GvmComponentId, GvmComponentIndex, GvmContractCodeId, GvmPushIndex, VmBytes,
 };
 
 /// All system types available to contracts via the `genie` crate.
@@ -54,6 +56,8 @@ pub enum SystemType {
     ComponentTypeIndex,
     /// Caller identity (component or external signer).
     CallerIdentity,
+    /// Component owner identity (component, explicit signer, or canonical signer).
+    ComponentOwner,
     /// Default GVM origin (entity ID).
     DefaultGvmOrigin,
     /// Genie error type.
@@ -64,6 +68,8 @@ pub enum SystemType {
     CallbackResult,
     /// Gvm error type.
     GvmError,
+    /// Vm bytes type.
+    VmBytes,
 }
 
 /// Prefix for all system type paths.
@@ -94,7 +100,9 @@ impl SystemType {
     /// [`collect_definitions`]: gen_contract_metadata::DescribeAbi::collect_definitions
     pub fn definition(&self) -> Option<AbiTypeDefinition> {
         match self {
-            SystemType::AmountInSubunits => AmountInSubunits::describe().definition,
+            SystemType::AmountInSubunits => {
+                with_public_name(AmountInSubunits::describe().definition, self.name())
+            }
             SystemType::EntityId => EntityId::describe().definition,
             SystemType::GvmComponentId => GvmComponentId::describe().definition,
             SystemType::GvmComponentHeader => GvmComponentHeader::describe().definition,
@@ -105,12 +113,16 @@ impl SystemType {
             SystemType::ContractVersion => ContractVersion::describe().definition,
             SystemType::GvmComponentCodeId => GvmComponentCodeId::describe().definition,
             SystemType::ComponentTypeIndex => ComponentTypeIndex::describe().definition,
-            SystemType::CallerIdentity => CallerIdentity::describe().definition,
+            SystemType::CallerIdentity => {
+                with_public_name(CallerIdentity::describe().definition, self.name())
+            }
+            SystemType::ComponentOwner => ComponentOwner::describe().definition,
             SystemType::DefaultGvmOrigin => DefaultGvmOrigin::describe().definition,
             SystemType::GenieError => GenieError::describe().definition,
             SystemType::GenieResult => None,
             SystemType::CallbackResult => None,
             SystemType::GvmError => GvmError::describe().definition,
+            SystemType::VmBytes => VmBytes::describe().definition,
         }
     }
 
@@ -163,11 +175,13 @@ impl SystemType {
                 ComponentTypeIndex::collect_definitions(&mut collector);
             }
             SystemType::CallerIdentity => CallerIdentity::collect_definitions(&mut collector),
+            SystemType::ComponentOwner => ComponentOwner::collect_definitions(&mut collector),
             SystemType::DefaultGvmOrigin => DefaultGvmOrigin::collect_definitions(&mut collector),
             SystemType::GenieError => GenieError::collect_definitions(&mut collector),
             SystemType::GenieResult => {}
             SystemType::CallbackResult => {}
             SystemType::GvmError => GvmError::collect_definitions(&mut collector),
+            SystemType::VmBytes => VmBytes::collect_definitions(&mut collector),
         }
         collector.into_values().collect()
     }
@@ -232,6 +246,16 @@ impl SystemType {
             )),
         }
     }
+}
+
+fn with_public_name(
+    definition: Option<AbiTypeDefinition>,
+    public_name: &str,
+) -> Option<AbiTypeDefinition> {
+    definition.map(|mut abi_definition| {
+        abi_definition.name = public_name.into();
+        abi_definition
+    })
 }
 
 // =============================================================================
@@ -366,26 +390,29 @@ mod tests {
     #[test]
     fn definition_returns_correct_types() {
         // AmountInSubunits is a newtype wrapping u128
-        let def = SystemType::AmountInSubunits
+        let amount_def = SystemType::AmountInSubunits
             .definition()
             .expect("should have definition");
-        assert_eq!(def.name.as_ref(), "AmountInSubunits");
-        if let AbiValueType::Tuple(elements) = def.def {
+        assert_eq!(amount_def.name.as_ref(), "AmountInSubunits");
+        if let AbiValueType::Tuple(elements) = amount_def.def {
             assert_eq!(elements.len(), 1);
             assert!(matches!(
                 elements[0],
                 AbiValueType::Primitive(PrimitiveType::U128)
             ));
         } else {
-            panic!("Expected Tuple def for AmountInSubunits, got {:?}", def.def);
+            panic!(
+                "Expected Tuple def for AmountInSubunits, got {:?}",
+                amount_def.def
+            );
         }
 
         // ComponentTypeIndex is a newtype wrapping u32
-        let def = SystemType::ComponentTypeIndex
+        let component_def = SystemType::ComponentTypeIndex
             .definition()
             .expect("should have definition");
-        assert_eq!(def.name.as_ref(), "ComponentTypeIndex");
-        if let AbiValueType::Tuple(elements) = def.def {
+        assert_eq!(component_def.name.as_ref(), "ComponentTypeIndex");
+        if let AbiValueType::Tuple(elements) = component_def.def {
             assert_eq!(elements.len(), 1);
             assert!(matches!(
                 elements[0],
@@ -394,18 +421,18 @@ mod tests {
         } else {
             panic!(
                 "Expected Tuple def for ComponentTypeIndex, got {:?}",
-                def.def
+                component_def.def
             );
         }
 
         // EntityId is a newtype wrapping H256.
         // With Named references, the definition's layout is Tuple([Named("H256")])
         // rather than deeply-nested inline tuples.
-        let def = SystemType::EntityId
+        let entity_def = SystemType::EntityId
             .definition()
             .expect("should have definition");
-        assert_eq!(def.name.as_ref(), "EntityId");
-        if let AbiValueType::Tuple(elements) = &def.def {
+        assert_eq!(entity_def.name.as_ref(), "EntityId");
+        if let AbiValueType::Tuple(elements) = &entity_def.def {
             assert_eq!(elements.len(), 1);
             assert!(
                 matches!(&elements[0], AbiValueType::Named(name) if name.as_ref() == "H256"),
@@ -413,14 +440,14 @@ mod tests {
                 elements[0]
             );
         } else {
-            panic!("Expected Tuple def for EntityId, got {:?}", def.def);
+            panic!("Expected Tuple def for EntityId, got {:?}", entity_def.def);
         }
 
         // CallerIdentity is an enum
-        let def = SystemType::CallerIdentity
+        let caller_def = SystemType::CallerIdentity
             .definition()
             .expect("should have definition");
-        assert!(matches!(def.def, AbiValueType::Enum(_)));
+        assert!(matches!(caller_def.def, AbiValueType::Enum(_)));
     }
 
     #[test]

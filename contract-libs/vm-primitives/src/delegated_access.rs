@@ -289,6 +289,32 @@ impl<Granter> DelegatedAccessModifierContainer<Granter> {
     }
 }
 
+fn add_modifier_with_merge<Granter: PartialEq>(
+    modifiers: &mut Vec<DelegatedAccessModifier<Granter>>,
+    modifier: DelegatedAccessModifier<Granter>,
+) {
+    // Check if any existing modifier contains the new one
+    for existing in modifiers.iter() {
+        if existing.contains(&modifier) {
+            return;
+        }
+    }
+
+    // Remove any modifiers that the new one contains
+    modifiers.retain(|existing| !modifier.contains(existing));
+
+    // Check for merge candidates (same granter/grantee/scope)
+    for existing in modifiers.iter_mut() {
+        if existing.can_merge_with(&modifier) {
+            existing.merge_attributes(&modifier);
+            return;
+        }
+    }
+
+    // No merge candidate found, add as new
+    modifiers.push(modifier);
+}
+
 impl DelegatedAccessModifierContainer<DefaultGvmOrigin> {
     /// Adds a modifier to the container with deduplication.
     ///
@@ -297,27 +323,7 @@ impl DelegatedAccessModifierContainer<DefaultGvmOrigin> {
     /// - If the new modifier strongly contains an existing one, the existing one is removed
     /// - If modifiers have the same granter/grantee/scope, their attributes are merged
     pub fn add(&mut self, modifier: DelegatedAccessModifier<DefaultGvmOrigin>) {
-        // Check if any existing modifier contains the new one
-        for existing in &self.modifiers {
-            if existing.contains(&modifier) {
-                return;
-            }
-        }
-
-        // Remove any modifiers that the new one contains
-        self.modifiers
-            .retain(|existing| !modifier.contains(existing));
-
-        // Check for merge candidates (same granter/grantee/scope)
-        for existing in &mut self.modifiers {
-            if existing.can_merge_with(&modifier) {
-                existing.merge_attributes(&modifier);
-                return;
-            }
-        }
-
-        // No merge candidate found, add as new
-        self.modifiers.push(modifier);
+        add_modifier_with_merge(&mut self.modifiers, modifier);
     }
 
     /// Adds all modifiers from another container.
@@ -361,9 +367,16 @@ impl DelegatedAccessModifierContainer<DefaultGvmOrigin> {
 }
 
 impl DelegatedAccessModifierContainer<NoGranter> {
-    /// Adds a modifier to the container.
+    /// Adds a modifier to the container with deduplication and attribute merging.
     pub fn add(&mut self, modifier: DelegatedAccessModifier<NoGranter>) {
-        self.modifiers.push(modifier);
+        add_modifier_with_merge(&mut self.modifiers, modifier);
+    }
+
+    /// Adds all modifiers from another container.
+    pub fn add_all(&mut self, other: &Self) {
+        for modifier in &other.modifiers {
+            self.add(modifier.clone());
+        }
     }
 
     /// Converts this user container to a full `DelegatedAccessModifierContainer`.
@@ -562,5 +575,20 @@ mod tests {
             container.iter().next().unwrap().grant_scope(),
             &GrantScope::Everything
         );
+    }
+
+    #[test]
+    fn test_user_container_deduplicates_identical_modifiers() {
+        let grantee = make_origin(2);
+        let scope = GrantScope::Specific(make_component_id(3, 3));
+        let owner = AbacAttributes::from_single(AbacAttribute::Owner);
+
+        let modifier = DelegatedAccessModifier::<NoGranter>::new(grantee, scope.clone(), owner);
+        let mut container = DelegatedAccessModifierContainer::<NoGranter>::new();
+        container.add(modifier.clone());
+        container.add(modifier);
+
+        assert_eq!(container.len(), 1);
+        assert_eq!(container.iter().next().unwrap().grant_scope(), &scope);
     }
 }

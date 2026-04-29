@@ -1,0 +1,158 @@
+{
+  "contract_name": "delegated_access",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "deposit",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_balance",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "DelegatedAccessComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "withdraw",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "DelegatedAccessComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Manager",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [
+    {
+      "name": "VaultDeposit",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "amount",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "VaultWithdraw",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "amount",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "storage": {
+    "struct_name": "Vault",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "balance",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

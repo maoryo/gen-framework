@@ -1236,8 +1236,8 @@ impl<'a> TypeCollector<'a> {
         ident: &str,
         span: Span,
     ) -> Result<Option<ItemStruct>, Error> {
-        let resolved = self.resolve_crate_import(ident, span)?;
-        let Some(resolved) = resolved else {
+        let resolved_opt = self.resolve_crate_import(ident, span)?;
+        let Some(resolved) = resolved_opt else {
             return Ok(None);
         };
         let search_scope = resolved.scoped_items(span)?;
@@ -1258,8 +1258,8 @@ impl<'a> TypeCollector<'a> {
         ident: &str,
         span: Span,
     ) -> Result<Option<ItemEnum>, Error> {
-        let resolved = self.resolve_crate_import(ident, span)?;
-        let Some(resolved) = resolved else {
+        let resolved_opt = self.resolve_crate_import(ident, span)?;
+        let Some(resolved) = resolved_opt else {
             return Ok(None);
         };
         let search_scope = resolved.scoped_items(span)?;
@@ -1279,8 +1279,8 @@ impl<'a> TypeCollector<'a> {
         ident: &str,
         span: Span,
     ) -> Result<Option<ItemType>, Error> {
-        let resolved = self.resolve_crate_import(ident, span)?;
-        let Some(resolved) = resolved else {
+        let resolved_opt = self.resolve_crate_import(ident, span)?;
+        let Some(resolved) = resolved_opt else {
             return Ok(None);
         };
         let search_scope = resolved.scoped_items(span)?;
@@ -1363,17 +1363,17 @@ impl<'a> TypeCollector<'a> {
             }
             AbiTypeKind::Event => {
                 if let Some(item_struct) = self.struct_map.get(ident) {
-                    let item_struct = item_struct.clone();
+                    let struct_def = item_struct.clone();
                     return self
-                        .convert_struct_to_abi_type_definition(ident, &item_struct, span)
+                        .convert_struct_to_abi_type_definition(ident, &struct_def, span)
                         .map(Some);
                 }
             }
         }
 
         // Then try to find in import map
-        let resolved = self.resolve_crate_import(ident, span)?;
-        let Some(resolved) = resolved else {
+        let resolved_opt = self.resolve_crate_import(ident, span)?;
+        let Some(resolved) = resolved_opt else {
             return self.resolve_abi_type_from_imported_module_aliases(ident, span, kind);
         };
         let search_scope = resolved.scoped_items(span)?;
@@ -2186,11 +2186,7 @@ pub(crate) fn generate_module_abi(
     let private_len = functions.private_functions.len();
     let install_len = functions.install_functions.len();
     let deploy_len = functions.deploy_functions.len();
-    let extra = if installation.has_installation_request {
-        1
-    } else {
-        0
-    };
+    let extra = usize::from(installation.has_installation_request);
     let total_len = entry_len + private_len + install_len + deploy_len + extra;
     let mut methods = Vec::with_capacity(total_len);
 

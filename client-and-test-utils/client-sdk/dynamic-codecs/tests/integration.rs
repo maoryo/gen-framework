@@ -497,17 +497,17 @@ fn error_argument_count_mismatch() {
     let abi: AbiContract = serde_json::from_str(COUNTER_ABI).expect("parse ABI");
 
     // Too few arguments
-    let result = encode_args(&abi, "set", &[]);
-    assert!(result.is_err());
-    let err = result.unwrap_err().to_string();
+    let result_few_args = encode_args(&abi, "set", &[]);
+    assert!(result_few_args.is_err());
+    let err = result_few_args.unwrap_err().to_string();
     assert!(
         err.contains("expects") && err.contains("arguments"),
         "error should mention argument mismatch: {err}"
     );
 
     // Too many arguments
-    let result = encode_args(&abi, "set", &[json!(1), json!(2)]);
-    assert!(result.is_err());
+    let result_many_args = encode_args(&abi, "set", &[json!(1), json!(2)]);
+    assert!(result_many_args.is_err());
 }
 
 #[test]
@@ -1130,35 +1130,35 @@ fn encode_decode_container_type_definition_with_named_types() {
         {"id": 1, "name": "item1"},
         {"id": 2, "name": "item2"}
     ]);
-    let encoded = encode_args(
+    let encoded_list = encode_args(
         &abi,
         "set_item_list",
         std::slice::from_ref(&item_list_input),
     )
     .expect("encode");
-    let decoded = decode_result(&abi, "get_item_list", &encoded).expect("decode");
-    let output = decoded.to_json();
-    assert_eq!(item_list_input, output);
+    let decoded_list = decode_result(&abi, "get_item_list", &encoded_list).expect("decode");
+    let output_list = decoded_list.to_json();
+    assert_eq!(item_list_input, output_list);
 
     // Test Option<Named> type definition
     let maybe_item_input = json!({"id": 42, "name": "maybe_item"});
-    let encoded = encode_args(
+    let encoded_maybe = encode_args(
         &abi,
         "set_maybe_item",
         std::slice::from_ref(&maybe_item_input),
     )
     .expect("encode");
-    let decoded = decode_result(&abi, "get_maybe_item", &encoded).expect("decode");
-    let output = decoded.to_json();
-    assert_eq!(maybe_item_input, output);
+    let decoded_maybe = decode_result(&abi, "get_maybe_item", &encoded_maybe).expect("decode");
+    let output_maybe = decoded_maybe.to_json();
+    assert_eq!(maybe_item_input, output_maybe);
 
     // Test Option<Named> with None
     let none_input = json!(null);
-    let encoded =
+    let encoded_none =
         encode_args(&abi, "set_maybe_item", std::slice::from_ref(&none_input)).expect("encode");
-    let decoded = decode_result(&abi, "get_maybe_item", &encoded).expect("decode");
-    let output = decoded.to_json();
-    assert_eq!(none_input, output);
+    let decoded_none = decode_result(&abi, "get_maybe_item", &encoded_none).expect("decode");
+    let output_none = decoded_none.to_json();
+    assert_eq!(none_input, output_none);
 }
 
 // =============================================================================

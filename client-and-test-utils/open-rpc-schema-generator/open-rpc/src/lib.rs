@@ -1,6 +1,6 @@
 //! OpenRPC documentation generator for Gen Validator RPC API.
 //!
-//! This crate generates OpenRPC specification files from the ValidatorRpcApi trait,
+//! This crate generates OpenRPC specification files from the GenRpcApi trait,
 //! following the OpenRPC specification <https://spec.open-rpc.org>.
 //!
 //! ## Using the `#[open_rpc]` macro

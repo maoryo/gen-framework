@@ -79,6 +79,8 @@ start_validator() {
     local -a validator_cmd=("${GEN_CLI_PATH}" run-local-validator)
     if [[ -n "${GEN_VALIDATOR_CONFIG:-}" ]]; then
         validator_cmd+=(--config "${GEN_VALIDATOR_CONFIG}")
+    else
+        validator_cmd+=(--embedded-config)
     fi
 
     if [[ ! -x "${GEN_CLI_PATH}" ]] && ! command -v "${GEN_CLI_PATH}" >/dev/null 2>&1; then

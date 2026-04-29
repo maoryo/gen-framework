@@ -63,7 +63,7 @@ impl<T: HashDigest + ?Sized> HashDigest for Box<T> {
 // Implementations for common primitive types
 impl HashDigest for bool {
     fn hash_digest<D: Digest>(&self, state: &mut D) {
-        state.update([if *self { 1u8 } else { 0u8 }]);
+        state.update([u8::from(*self)]);
     }
 }
 

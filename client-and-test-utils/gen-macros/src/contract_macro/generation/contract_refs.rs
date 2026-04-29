@@ -22,6 +22,10 @@ use crate::contract_macro::generation::helpers::{
     extract_non_self_param_names, extract_non_self_params, generate_entry_point_name,
     generate_param_serialization, generate_param_serialization_remote, generate_tuple_type,
 };
+use crate::contract_macro::generation::installers::extract_install_params_for_function;
+use crate::contract_macro::generation::routers::{
+    generate_configured_router_builder_methods, generate_router_builder_methods,
+};
 #[cfg(test)]
 use crate::contract_macro::metadata::GenieMetadata;
 use crate::contract_macro::metadata::{InstanceConfig, ParsedCodeId, ParsedComponentType};
@@ -399,6 +403,7 @@ fn args_tuple_from_mapped_inputs(inputs: &[FnArg]) -> TokenStream2 {
 fn generate_adapter_local_router_method(
     func: &FunctionInfo,
     ctx: &ComponentRouterContext,
+    options_expr: Option<TokenStream2>,
 ) -> TokenStream2 {
     let component_name = &ctx.module_name;
     let method_name = &func.name;
@@ -416,40 +421,14 @@ fn generate_adapter_local_router_method(
         ReturnType::Type(_, ty) => extract_result_ok_type(ty),
     };
     let entry_point = generate_entry_point_name(component_name, method_name);
-    let error_msg =
+    let error_msg_str =
         format!("failed to deserialize response from {component_name}::{method_name}: {{:?}}");
-    let error_msg = syn::LitStr::new(&error_msg, method_name.span());
-    let method_with_metadata_ident = format_ident!("{method_name}_with_metadata");
-    let method_inner_ident = format_ident!("{method_name}_inner");
-
-    quote! {
-        pub fn #method_ident(&self, #(#mapped_inputs),*) -> ::genie::CallbackResult<#inner_type> {
-            self.#method_inner_ident(#(#forward_params,)* ::core::option::Option::None)
-        }
-
-        pub fn #method_with_metadata_ident(
-            &self,
-            #(#mapped_inputs,)*
-            metadata: ::genie::UserOperationMetadata,
-        ) -> ::genie::CallbackResult<#inner_type> {
-            self.#method_inner_ident(
-                #(#forward_params,)*
-                ::core::option::Option::Some(::alloc::boxed::Box::new(metadata)),
-            )
-        }
-
-        fn #method_inner_ident(
-            &self,
-            #(#mapped_inputs,)*
-            metadata: ::core::option::Option<::alloc::boxed::Box<::genie::UserOperationMetadata>>,
-        ) -> ::genie::CallbackResult<#inner_type> {
+    let error_msg = syn::LitStr::new(&error_msg_str, method_name.span());
+    let generate_execution_body = |component_call: TokenStream2| {
+        quote! {
             let call_input = #serialized_input;
             let next_step = ::genie::NextExecutionStep::SyncCall {
-                component_call: ::genie::SameEntityComponentCall {
-                    component_header: *self.component_id.header(),
-                    call_data: ::genie::FunctionCall::new(#entry_point, call_input),
-                    metadata: metadata.map(|b| *b),
-                },
+                component_call: #component_call,
             };
             let result = ::genie::ExecutionContext::yield_execution(next_step).map_err(|e| {
                 let msg = ::alloc::format!("Ecall failed: {:?}", e);
@@ -466,12 +445,63 @@ fn generate_adapter_local_router_method(
                 ))
             })
         }
+    };
+    if let Some(opts_expr) = options_expr {
+        let execution_body = generate_execution_body(quote! {
+            ::genie::SameEntityComponentCall::new_from_function_call(
+                *self.component_id.header(),
+                ::genie::FunctionCall::new(#entry_point, call_input),
+            )
+            .with_options(#opts_expr.clone())
+        });
+
+        quote! {
+            pub fn #method_ident(&self, #(#mapped_inputs),*) -> ::genie::CallbackResult<#inner_type> {
+                #execution_body
+            }
+        }
+    } else {
+        let method_with_metadata_ident = format_ident!("{method_name}_with_metadata");
+        let method_inner_ident = format_ident!("{method_name}_inner");
+        let execution_body = generate_execution_body(quote! {
+            ::genie::SameEntityComponentCall {
+                component_header: *self.component_id.header(),
+                call_data: ::genie::FunctionCall::new(#entry_point, call_input),
+                metadata: metadata.map(|b| *b),
+            }
+        });
+
+        quote! {
+            pub fn #method_ident(&self, #(#mapped_inputs),*) -> ::genie::CallbackResult<#inner_type> {
+                self.#method_inner_ident(#(#forward_params,)* ::core::option::Option::None)
+            }
+
+            pub fn #method_with_metadata_ident(
+                &self,
+                #(#mapped_inputs,)*
+                metadata: ::genie::UserOperationMetadata,
+            ) -> ::genie::CallbackResult<#inner_type> {
+                self.#method_inner_ident(
+                    #(#forward_params,)*
+                    ::core::option::Option::Some(::alloc::boxed::Box::new(metadata)),
+                )
+            }
+
+            fn #method_inner_ident(
+                &self,
+                #(#mapped_inputs,)*
+                metadata: ::core::option::Option<::alloc::boxed::Box<::genie::UserOperationMetadata>>,
+            ) -> ::genie::CallbackResult<#inner_type> {
+                #execution_body
+            }
+        }
     }
 }
 
 fn generate_adapter_remote_router_method(
     func: &FunctionInfo,
     ctx: &ComponentRouterContext,
+    options_expr: Option<TokenStream2>,
 ) -> TokenStream2 {
     let component_name = &ctx.module_name;
     let method_name = &func.name;
@@ -489,6 +519,18 @@ fn generate_adapter_remote_router_method(
     };
     let args_tuple = args_tuple_from_mapped_inputs(&mapped_inputs);
     let entry_point = generate_entry_point_name(component_name, method_name);
+    let base_component_call = quote! {
+        ::genie::ComponentCallFuture::<#inner_type, #args_tuple>::new(
+            target,
+            #entry_point,
+            call_input,
+        )
+    };
+    let component_call = if let Some(opts_expr) = options_expr {
+        quote! { #base_component_call.with_options(#opts_expr.clone()) }
+    } else {
+        base_component_call
+    };
 
     quote! {
         pub fn #method_ident(
@@ -497,28 +539,45 @@ fn generate_adapter_remote_router_method(
         ) -> ::genie::ComponentCallFuture<#inner_type, #args_tuple> {
             let call_input = #serialized_input;
             let target = self.component_id;
-            ::genie::ComponentCallFuture::<#inner_type, #args_tuple>::new(
-                target,
-                #entry_point,
-                call_input,
-            )
+            #component_call
         }
     }
 }
 
 fn generate_adapter_router_tokens(type_name: &Ident, ctx: &ComponentRouterContext) -> TokenStream2 {
     let (local_router_name, remote_router_name) = ctx.adapter_router_idents(type_name);
+    let configured_local_router_name = format_ident!("{local_router_name}Configured");
+    let configured_remote_router_name = format_ident!("{remote_router_name}Configured");
     let router_module_name = format_ident!("__{}_contract_ref_router_adapters", ctx.module_name);
+    let local_builder_methods =
+        generate_router_builder_methods(&configured_local_router_name, quote!(::genie));
+    let configured_local_builder_methods =
+        generate_configured_router_builder_methods(quote!(::genie));
+    let remote_builder_methods =
+        generate_router_builder_methods(&configured_remote_router_name, quote!(::genie));
+    let configured_remote_builder_methods =
+        generate_configured_router_builder_methods(quote!(::genie));
     let local_methods: Vec<TokenStream2> = ctx
         .entry_functions
         .iter()
         .filter(|func| !func.is_async)
-        .map(|func| generate_adapter_local_router_method(func, ctx))
+        .map(|func| generate_adapter_local_router_method(func, ctx, None))
         .collect();
     let remote_methods: Vec<TokenStream2> = ctx
         .entry_functions
         .iter()
-        .map(|func| generate_adapter_remote_router_method(func, ctx))
+        .map(|func| generate_adapter_remote_router_method(func, ctx, None))
+        .collect();
+    let configured_local_methods: Vec<TokenStream2> = ctx
+        .entry_functions
+        .iter()
+        .filter(|func| !func.is_async)
+        .map(|func| generate_adapter_local_router_method(func, ctx, Some(quote!(self.options))))
+        .collect();
+    let configured_remote_methods: Vec<TokenStream2> = ctx
+        .entry_functions
+        .iter()
+        .map(|func| generate_adapter_remote_router_method(func, ctx, Some(quote!(self.options))))
         .collect();
 
     quote! {
@@ -533,7 +592,26 @@ fn generate_adapter_router_tokens(type_name: &Ident, ctx: &ComponentRouterContex
                     Self { component_id }
                 }
 
+                #local_builder_methods
                 #(#local_methods)*
+            }
+
+            #[derive(Clone, Debug)]
+            pub struct #configured_local_router_name {
+                component_id: ::genie::GvmComponentId,
+                options: ::genie::CallOptions,
+            }
+
+            impl #configured_local_router_name {
+                fn new(component_id: ::genie::GvmComponentId, options: ::genie::CallOptions) -> Self {
+                    Self {
+                        component_id,
+                        options,
+                    }
+                }
+
+                #configured_local_builder_methods
+                #(#configured_local_methods)*
             }
 
             #[derive(Clone, Copy, Debug, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
@@ -546,11 +624,35 @@ fn generate_adapter_router_tokens(type_name: &Ident, ctx: &ComponentRouterContex
                     Self { component_id }
                 }
 
+                #remote_builder_methods
                 #(#remote_methods)*
+            }
+
+            #[derive(Clone, Debug)]
+            pub struct #configured_remote_router_name {
+                component_id: ::genie::GvmComponentId,
+                options: ::genie::CallOptions,
+            }
+
+            impl #configured_remote_router_name {
+                fn new(component_id: ::genie::GvmComponentId, options: ::genie::CallOptions) -> Self {
+                    Self {
+                        component_id,
+                        options,
+                    }
+                }
+
+                #configured_remote_builder_methods
+                #(#configured_remote_methods)*
             }
         }
 
-        pub use #router_module_name::{#local_router_name, #remote_router_name};
+        pub use #router_module_name::{
+            #configured_local_router_name,
+            #configured_remote_router_name,
+            #local_router_name,
+            #remote_router_name,
+        };
     }
 }
 
@@ -901,6 +1003,12 @@ fn generate_common_wrapper_traits(type_name: &Ident, error_context: &str) -> Tok
     quote! {
         #deserialize_and_try
 
+        impl ::genie::DelegatedAccessScopeTarget for #type_name {
+            fn delegated_access_scope_target(&self) -> ::genie::GvmComponentId {
+                self.0
+            }
+        }
+
         impl ::core::convert::From<#type_name> for ::genie::GvmComponentId {
             fn from(val: #type_name) -> Self {
                 val.0
@@ -949,6 +1057,12 @@ fn generate_router_wrapper_traits(
         }
 
         #deserialize_and_try
+
+        impl ::genie::DelegatedAccessScopeTarget for #type_name {
+            fn delegated_access_scope_target(&self) -> ::genie::GvmComponentId {
+                self.component_id
+            }
+        }
 
         impl PartialEq for #type_name {
             fn eq(&self, other: &Self) -> bool {
@@ -1304,25 +1418,202 @@ enum ComponentSubmoduleKind<'a> {
     },
 }
 
+#[derive(Builder)]
 struct ProviderRouterConfig<'a> {
     methods_by_component: &'a BTreeMap<String, Vec<FunctionInfo>>,
+    install_functions_by_component: &'a BTreeMap<String, Vec<FunctionInfo>>,
     self_ref_type_names: &'a [String],
     local_type_names_by_component: &'a BTreeMap<String, Vec<String>>,
     imported_type_paths_by_component: &'a BTreeMap<String, BTreeMap<String, String>>,
 }
 
-impl<'a> ProviderRouterConfig<'a> {
-    fn new(
-        methods_by_component: &'a BTreeMap<String, Vec<FunctionInfo>>,
-        self_ref_type_names: &'a [String],
-        local_type_names_by_component: &'a BTreeMap<String, Vec<String>>,
-        imported_type_paths_by_component: &'a BTreeMap<String, BTreeMap<String, String>>,
-    ) -> Self {
-        Self {
-            methods_by_component,
-            self_ref_type_names,
-            local_type_names_by_component,
-            imported_type_paths_by_component,
+fn generate_bound_component_installer_tokens(
+    type_name: &Ident,
+    component_name: &str,
+    install_function: &FunctionInfo,
+    kind: &ComponentSubmoduleKind<'_>,
+) -> TokenStream2 {
+    let installer_name = format_ident!("{type_name}Installer");
+    let component_module_ident = format_ident!("{}", component_name);
+    let raw_installer_name = format_ident!("{type_name}Installer");
+    let raw_installer_path = quote!(super::super::#component_module_ident::#raw_installer_name);
+    let (param_declarations, param_names) =
+        extract_install_params_for_function(&install_function.inputs);
+
+    let type_install_methods = match kind {
+        ComponentSubmoduleKind::Instance { .. } => quote! {
+            pub async fn install(
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                #installer_name::new(Self::expected_contract())
+                    .install(#(#param_names),*)
+                    .await
+            }
+
+            pub async fn install_with_options(
+                installed_on_entity: ::genie::EntityId,
+                owner: ::genie::GvmComponentId,
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                #installer_name::new(Self::expected_contract())
+                    .install_with_options(installed_on_entity, owner, #(#param_names),*)
+                    .await
+            }
+        },
+        ComponentSubmoduleKind::Implementation { .. } => quote! {
+            pub async fn install(
+                gvm_contract: ::genie::GvmContract,
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                #installer_name::new(gvm_contract)
+                    .install(#(#param_names),*)
+                    .await
+            }
+
+            pub async fn install_with_options(
+                gvm_contract: ::genie::GvmContract,
+                installed_on_entity: ::genie::EntityId,
+                owner: ::genie::GvmComponentId,
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                #installer_name::new(gvm_contract)
+                    .install_with_options(installed_on_entity, owner, #(#param_names),*)
+                    .await
+            }
+        },
+    };
+
+    quote! {
+        pub struct #installer_name {
+            gvm_contract: ::genie::GvmContract,
+        }
+
+        impl #installer_name {
+            pub fn new(gvm_contract: ::genie::GvmContract) -> Self {
+                Self { gvm_contract }
+            }
+
+            pub async fn install(
+                &self,
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                let caller = ::genie::prelude::Component::current_operation_context();
+                let installed_on_entity = *caller.to.component_entity_id();
+                let owner = caller.to;
+                self.install_with_options(installed_on_entity, owner, #(#param_names),*)
+                    .await
+            }
+
+            pub async fn install_with_options(
+                &self,
+                installed_on_entity: ::genie::EntityId,
+                owner: ::genie::GvmComponentId,
+                #(#param_declarations),*
+            ) -> ::genie::Result<#type_name> {
+                let installed = #raw_installer_path::new()
+                    .install_with_options(
+                        self.gvm_contract,
+                        installed_on_entity,
+                        owner,
+                        #(#param_names),*
+                    )
+                    .await?;
+                ::core::result::Result::Ok(#type_name::new(installed)?)
+            }
+        }
+
+        impl #type_name {
+            #type_install_methods
+        }
+    }
+}
+
+fn generate_bound_contract_installer_tokens(
+    type_name: &Ident,
+    kind: &ComponentSubmoduleKind<'_>,
+    components: &[ParsedComponentType],
+    provider_router_config: Option<&ProviderRouterConfig<'_>>,
+) -> TokenStream2 {
+    let Some(provider_config) = provider_router_config else {
+        return quote! {};
+    };
+
+    let installable_components: Vec<&ParsedComponentType> = components
+        .iter()
+        .filter(|component| {
+            provider_config
+                .install_functions_by_component
+                .get(&component.type_name)
+                .is_some_and(|functions| !functions.is_empty())
+        })
+        .collect();
+
+    if installable_components.is_empty() {
+        return quote! {};
+    }
+
+    let wrapper_name = format_ident!("{type_name}Installer");
+    let submodule_ident = match kind {
+        ComponentSubmoduleKind::Instance { instance_name, .. } => {
+            format_ident!("{}", instance_name)
+        }
+        ComponentSubmoduleKind::Implementation { .. } => format_ident!("implementation"),
+    };
+
+    let field_tokens: Vec<TokenStream2> = installable_components
+        .iter()
+        .map(|component| {
+            let field_ident = format_ident!("{}", component.type_name);
+            let component_type_name =
+                format_ident!("{}", AsPascalCase(&component.type_name).to_string());
+            let installer_name = format_ident!("{component_type_name}Installer");
+            quote! {
+                pub #field_ident: #submodule_ident::#installer_name,
+            }
+        })
+        .collect();
+
+    let constructor_tokens: Vec<TokenStream2> = installable_components
+        .iter()
+        .map(|component| {
+            let field_ident = format_ident!("{}", component.type_name);
+            let component_type_name =
+                format_ident!("{}", AsPascalCase(&component.type_name).to_string());
+            let installer_name = format_ident!("{component_type_name}Installer");
+            quote! {
+                #field_ident: #submodule_ident::#installer_name::new(gvm_contract),
+            }
+        })
+        .collect();
+
+    let installer_method = match kind {
+        ComponentSubmoduleKind::Instance { .. } => quote! {
+            pub fn installer() -> #wrapper_name {
+                #wrapper_name::new(Self::expected_contract())
+            }
+        },
+        ComponentSubmoduleKind::Implementation { .. } => quote! {
+            pub fn installer(gvm_contract: ::genie::GvmContract) -> #wrapper_name {
+                #wrapper_name::new(gvm_contract)
+            }
+        },
+    };
+
+    quote! {
+        pub struct #wrapper_name {
+            #(#field_tokens)*
+        }
+
+        impl #wrapper_name {
+            pub fn new(gvm_contract: ::genie::GvmContract) -> Self {
+                Self {
+                    #(#constructor_tokens)*
+                }
+            }
+        }
+
+        impl #type_name {
+            #installer_method
         }
     }
 }
@@ -1367,6 +1658,10 @@ fn build_component_type_tokens(
     } else {
         None
     };
+
+    let install_function = provider_router_config
+        .and_then(|cfg| cfg.install_functions_by_component.get(&comp.type_name))
+        .and_then(|functions| functions.first());
 
     let (type_tokens, describe_abi) = match kind {
         ComponentSubmoduleKind::Instance {
@@ -1433,7 +1728,19 @@ fn build_component_type_tokens(
         }
     };
 
-    quote! { #type_tokens #describe_abi }
+    let installer_tokens = install_function.map_or_else(
+        || quote! {},
+        |component_install_function| {
+            generate_bound_component_installer_tokens(
+                &type_name,
+                &comp.type_name,
+                component_install_function,
+                kind,
+            )
+        },
+    );
+
+    quote! { #type_tokens #describe_abi #installer_tokens }
 }
 
 /// Generate a submodule for component types (instance or implementation).
@@ -1585,6 +1892,15 @@ pub(crate) fn generate_provider_component_refs(
             )
         })
         .collect();
+    let install_functions_by_component: BTreeMap<String, Vec<FunctionInfo>> = components
+        .iter()
+        .map(|component| {
+            (
+                component.name().to_string(),
+                component.install_functions().to_vec(),
+            )
+        })
+        .collect();
     let local_type_names_by_component: BTreeMap<String, Vec<String>> = components
         .iter()
         .map(|component| {
@@ -1603,12 +1919,13 @@ pub(crate) fn generate_provider_component_refs(
             )
         })
         .collect();
-    let provider_router_config = ProviderRouterConfig::new(
-        &methods_by_component,
-        &self_ref_type_names,
-        &local_type_names_by_component,
-        &imported_type_paths_by_component,
-    );
+    let provider_router_config = ProviderRouterConfig::builder()
+        .methods_by_component(&methods_by_component)
+        .install_functions_by_component(&install_functions_by_component)
+        .self_ref_type_names(&self_ref_type_names)
+        .local_type_names_by_component(&local_type_names_by_component)
+        .imported_type_paths_by_component(&imported_type_paths_by_component)
+        .build();
 
     let mut module_items = Vec::new();
 
@@ -1657,7 +1974,18 @@ pub(crate) fn generate_provider_component_refs(
             },
         );
 
-        module_items.push(quote! { #impl_tokens #describe_abi });
+        let installer_tokens = generate_bound_contract_installer_tokens(
+            &type_name,
+            &ComponentSubmoduleKind::Implementation {
+                contract_name: &package_name,
+                pusher_entity: &parsed_code_id.pusher_entity,
+                push_index: parsed_code_id.push_index,
+            },
+            &parsed_components,
+            Some(&provider_router_config),
+        );
+
+        module_items.push(quote! { #impl_tokens #describe_abi #installer_tokens });
     }
 
     // -------------------------------------------------------------------------
@@ -1699,7 +2027,18 @@ pub(crate) fn generate_provider_component_refs(
             },
         );
 
-        module_items.push(quote! { #instance_type #describe_abi });
+        let installer_tokens = generate_bound_contract_installer_tokens(
+            &type_name,
+            &ComponentSubmoduleKind::Instance {
+                instance_name,
+                deployer_entity: &parsed.deployer_entity,
+                component_index: parsed.component_index,
+            },
+            &parsed_components,
+            Some(&provider_router_config),
+        );
+
+        module_items.push(quote! { #instance_type #describe_abi #installer_tokens });
 
         // Generate instance component submodule using the provider's own
         // component structure (no need for modules.json -- we already know it).
@@ -1745,6 +2084,8 @@ pub(crate) struct SelfRefComponentInfo {
     has_routers: bool,
     /// Public entry functions for this component.
     entry_functions: Vec<FunctionInfo>,
+    /// Install functions for this component.
+    install_functions: Vec<FunctionInfo>,
     /// Local type definitions declared in this component module.
     local_type_names: Vec<String>,
     /// Imported type paths keyed by identifier.
@@ -1766,6 +2107,10 @@ impl SelfRefComponentInfo {
 
     pub(crate) fn entry_functions(&self) -> &[FunctionInfo] {
         &self.entry_functions
+    }
+
+    pub(crate) fn install_functions(&self) -> &[FunctionInfo] {
+        &self.install_functions
     }
 
     pub(crate) fn local_type_names(&self) -> &[String] {
@@ -2101,6 +2446,12 @@ fn generate_self_ref_common_traits(type_name: &Ident) -> TokenStream2 {
                 Self::validated(id)
             }
         }
+
+        impl ::genie::DelegatedAccessScopeTarget for #type_name {
+            fn delegated_access_scope_target(&self) -> ::genie::GvmComponentId {
+                (*self).into()
+            }
+        }
     }
 }
 
@@ -2285,9 +2636,9 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
             .flat_map(|name| build_instance_reexport_items(module_ident, name))
             .collect();
 
-        let cfg_gate = exclude_from_contract_build_cfg();
+        let instance_cfg_gate = exclude_from_contract_build_cfg();
         quote! {
-            #cfg_gate
+            #instance_cfg_gate
             /// Instance-related contract reference types.
             ///
             /// This module re-exports instance types and their component submodules
@@ -2313,9 +2664,9 @@ pub(crate) fn generate_outer_scope_reexports(ctx: &OuterScopeReexportContext) ->
             });
         }
 
-        let cfg_gate = exclude_from_contract_build_cfg();
+        let impl_cfg_gate = exclude_from_contract_build_cfg();
         quote! {
-            #cfg_gate
+            #impl_cfg_gate
             /// Implementation-related contract reference types.
             ///
             /// This module re-exports the Implementation type and its component submodule

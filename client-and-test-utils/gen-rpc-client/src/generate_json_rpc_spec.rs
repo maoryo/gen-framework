@@ -1,4 +1,4 @@
-//! Binary to generate OpenRPC specification from ValidatorRpcApi.
+//! Binary to generate OpenRPC specification from the validator RPC proto schema.
 
 use clap::{Parser, ValueEnum};
 use serde_json::to_string_pretty;
@@ -8,7 +8,7 @@ use std::{
 };
 
 #[cfg(feature = "openrpc")]
-use gen_rpc_client::openrpc::ValidatorRpcApiProjectMetadata;
+use gen_rpc_client::openrpc::GenRpcApiProjectMetadata;
 
 #[derive(Debug, Parser, Clone, Copy, ValueEnum)]
 enum Action {
@@ -28,7 +28,7 @@ struct Options {
 }
 
 const FILE_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/spec/openrpc.json");
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = rpc_types::RPC_PROTOCOL_VERSION;
 
 #[expect(
     clippy::disallowed_methods,
@@ -38,7 +38,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn main() {
     let options = Options::parse();
 
-    let open_rpc = ValidatorRpcApiProjectMetadata::generate_openrpc_spec(VERSION);
+    let open_rpc = GenRpcApiProjectMetadata::generate_openrpc_spec(VERSION);
     let content = to_string_pretty(&open_rpc).expect("failed to serialize OpenRPC spec");
 
     match options.action {

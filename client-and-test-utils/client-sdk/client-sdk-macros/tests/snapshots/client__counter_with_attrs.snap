@@ -10,68 +10,74 @@ pub mod counter {
     const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str = include_str!(
         concat!(env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/counter.abi.json")
     );
-    /// Event types and enum for this component.
     pub mod events {
         use super::*;
     }
-    ///Typed client for the `counter`::`counter` module.
-    pub struct Counter<T: ::client_sdk::Transport> {
-        contract: ::client_sdk::Contract<T>,
+    pub mod errors {
+        use super::*;
     }
-    impl<T: ::client_sdk::Transport> Counter<T> {
-        /// Create a new typed contract client.
-        pub fn new(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self {
-                contract: ::client_sdk::Contract::new(component_id, client),
-            }
+    #[derive(Clone, Debug)]
+    ///Typed payload client for the `counter`::`counter` module.
+    pub struct Counter {
+        component_id: ::client_sdk::types::GvmComponentId,
+    }
+    impl Counter {
+        pub fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
         }
-        /// Create a new typed contract client.
-        ///
-        /// This is an alias for `new` for API compatibility.
-        pub fn new_with_client(
-            component_id: ::client_sdk::types::GvmComponentId,
-            client: ::client_sdk::Client<T>,
-        ) -> Self {
-            Self::new(component_id, client)
+        pub fn new(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self::at(component_id)
         }
-        /// Access the underlying generic contract handle.
-        pub fn contract(&self) -> &::client_sdk::Contract<T> {
-            &self.contract
-        }
-        /// Returns the component id this client targets.
         pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
-            self.contract.component_id()
+            &self.component_id
         }
-        /// Returns this client's `GvmContract` identifier.
-        ///
-        /// This delegates to `self.contract.gvm_contract()`.
         pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
-            self.contract.gvm_contract()
-        }
-        /// Returns a reference to the underlying transport.
-        pub fn transport(&self) -> &T {
-            self.contract.transport()
+            self.component_id.to_gvm_contract()
         }
         ///View function `get`.
-        pub async fn get(&self) -> ::client_sdk::errors::Result<u64> {
-            self.contract.view::<(), u64>("get", ()).await
+        pub fn get(
+            &self,
+            sender_entity_id: ::client_sdk::types::EntityId,
+        ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    "get",
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
+            };
+            Ok(payload)
         }
         ///Call function `set`.
-        pub async fn set(
+        pub fn set(
             &self,
             value: u64,
         ) -> ::client_sdk::errors::Result<
-            ::client_sdk::activation_result::TraceReceipt<T, ()>,
+            ::client_sdk::payload::TypedActivationPayload<()>,
         > {
-            self.contract.call("set", (value,)).await
+            let payload = {
+                let args_bytes = ::client_sdk::payload::encode_args::<
+                    (u64,),
+                >(&(value,))?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    "set",
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
+            };
+            Ok(payload)
         }
     }
-    impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for Counter<T> {
-        fn from_contract(contract: ::client_sdk::Contract<T>) -> Self {
-            Self { contract }
+    impl ::client_sdk::payload::FromComponentId for Counter {
+        fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+            Self { component_id }
+        }
+        fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+            &self.component_id
         }
     }
 }

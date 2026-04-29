@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "delegated-access-example",
+  "contract_name": "delegated_access",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "delegated_access_0_root.o",
+      "abi_path": "delegated_access_0_root.abi.json"
+    },
+    {
+      "name": "manager",
+      "component_type_index": 1,
+      "object_path": "delegated_access_1_manager.o",
+      "abi_path": "delegated_access_1_manager.abi.json"
+    }
+  ]
+}

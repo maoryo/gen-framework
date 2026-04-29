@@ -1,21 +1,23 @@
 [package]
-authors.workspace = true
-edition.workspace = true
-homepage.workspace = true
-license.workspace = true
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
 name = "gen-rpc-wire"
-publish.workspace = true
-repository.workspace = true
-rust-version.workspace = true
-version = "0.1.0"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
 
 [dependencies]
 bon = { workspace = true }
 borsh = { workspace = true }
+bytes = { workspace = true }
 ecalls = { workspace = true }
 gen-crypto = { workspace = true }
 gen-activation-wire = { workspace = true }
 static_assertions = { workspace = true }
+thiserror = { workspace = true }
 vm-primitives = { workspace = true }
 
 [dev-dependencies]

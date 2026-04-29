@@ -232,8 +232,7 @@ pub mod clob_system {
         use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
         use genie::prelude::Component;
         use genie::{
-            AmountInSubunits, CallerIdentity, GvmComponentId, GvmContract, Result, install, owner,
-            private, view,
+            AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, private, view,
         };
 
         /// CLOB account component struct with self-storage fields
@@ -287,20 +286,13 @@ pub mod clob_system {
                 // Install caller visibility now reflects the original initiator, so this
                 // must not depend on `from` being an intermediate component.
                 let balance_manager_id = Component::get_owner()
-                    .and_then(|owner| match owner {
-                        CallerIdentity::Component(component_id) => Some(component_id),
-                        CallerIdentity::Signer(_) => None,
-                    })
+                    .and_then(|owner| owner.component_id().copied())
                     .ok_or(crate::ClobSystemError::AccountOwnerMustBeComponent)?;
 
                 Ok(Self {
                     config,
-                    base_locked_assets_holder: Some(
-                        base_locked_assets_holder_id.installed_component,
-                    ),
-                    quote_locked_assets_holder: Some(
-                        quote_locked_assets_holder_id.installed_component,
-                    ),
+                    base_locked_assets_holder: Some(base_locked_assets_holder_id),
+                    quote_locked_assets_holder: Some(quote_locked_assets_holder_id),
                     balance_manager_id: Some(balance_manager_id),
                     balance_manager_base_token_holder: None,
                     balance_manager_quote_token_holder: None,
@@ -575,7 +567,10 @@ pub mod clob_system {
                 let target_ref: ft_gen_token::Holder =
                     target_balance_manager_token_holder.try_into()?;
                 let locked_ref: ft_gen_token::Holder = locked_assets_holder.try_into()?;
-                locked_ref.remote.transfer(amount, target_ref, true).await?;
+                locked_ref
+                    .remote
+                    .transfer_with_confirmation(amount, target_ref)
+                    .await?;
 
                 Ok(())
             }

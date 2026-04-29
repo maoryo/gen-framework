@@ -1,0 +1,24 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "delegated-access-example"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+genie = { workspace = true }
+libg = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib"]

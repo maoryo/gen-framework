@@ -1,0 +1,18 @@
+{
+  "contract_name": "root_deployment",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": []
+}

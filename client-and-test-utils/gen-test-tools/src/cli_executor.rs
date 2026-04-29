@@ -89,6 +89,26 @@ pub trait CliExecutor: Send + Sync {
     /// Returns `CliExecutorError::ExecutionFailed` when the command cannot be executed.
     async fn run_client_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError>;
 
+    /// Executes a CLI wallet command with the given arguments.
+    ///
+    /// For subprocess execution, this runs `gen wallet --server-url <url> <args...>`.
+    /// For container execution, the CLI runs inside the container and may use
+    /// the container-local default server URL.
+    ///
+    /// # Arguments
+    ///
+    /// * `args` - Arguments to pass to the `wallet` subcommand
+    ///
+    /// # Returns
+    ///
+    /// Returns `Ok(CliOutput)` on success (even if the command returns non-zero exit code),
+    /// or `Err(CliExecutorError)` if execution itself fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns `CliExecutorError::ExecutionFailed` when the command cannot be executed.
+    async fn run_wallet_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError>;
+
     /// Returns the server URL this executor is configured to use.
     ///
     /// # Returns
@@ -155,6 +175,25 @@ impl CliExecutor for SubprocessCliExecutor {
         Ok(CliOutput::new(stdout, stderr, exit_code))
     }
 
+    async fn run_wallet_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError> {
+        let mut cmd = Command::new(&self.cli_path);
+        cmd.arg("wallet")
+            .arg("--server-url")
+            .arg(&self.server_url)
+            .args(args);
+
+        let output = cmd
+            .output()
+            .await
+            .map_err(|e| CliExecutorError::ExecutionFailed(e.to_string()))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let exit_code = output.status.code().unwrap_or(-1);
+
+        Ok(CliOutput::new(stdout, stderr, exit_code))
+    }
+
     fn server_url(&self) -> &str {
         &self.server_url
     }
@@ -183,14 +222,15 @@ impl ContainerCliExecutor {
 #[async_trait]
 impl CliExecutor for ContainerCliExecutor {
     async fn run_client_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError> {
-        // Build command arguments for container exec
-        // we don't set the server url because its the external port
-        // And this CLI runs inside the container, so the server url is not needed
-        let mut cmd_args = vec!["client"];
-        cmd_args.extend(args);
-
         self.container
-            .exec_cli(&cmd_args)
+            .exec_cli_with_env("client", args, &Default::default())
+            .await
+            .map_err(|e| CliExecutorError::ExecutionFailed(e.to_string()))
+    }
+
+    async fn run_wallet_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError> {
+        self.container
+            .exec_cli_with_env("wallet", args, &Default::default())
             .await
             .map_err(|e| CliExecutorError::ExecutionFailed(e.to_string()))
     }
@@ -203,9 +243,9 @@ impl CliExecutor for ContainerCliExecutor {
 /// Resolves the CLI binary path from environment or PATH.
 fn resolve_cli_path() -> PathBuf {
     if let Ok(path) = env::var(GEN_CLI_PATH_ENV_VAR) {
-        let path = PathBuf::from(path);
-        if path.exists() {
-            return path;
+        let resolved_path = PathBuf::from(path);
+        if resolved_path.exists() {
+            return resolved_path;
         }
     }
     PathBuf::from("gen")

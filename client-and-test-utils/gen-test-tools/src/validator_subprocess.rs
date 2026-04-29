@@ -44,7 +44,8 @@ pub struct ValidatorSubprocessConfig {
     /// Path to the `gen` CLI binary.
     #[builder(default = PathBuf::from("gen"))]
     cli_path: PathBuf,
-    /// Path to the validator config file. If None, CLI uses its default.
+    /// Path to the validator config file. If `None`, the CLI is invoked with
+    /// `--embedded-config`; otherwise the path is passed as `--config <path>`.
     config_path: Option<PathBuf>,
     /// RPC URL to poll for readiness.
     #[builder(default = default_rpc_url())]
@@ -159,6 +160,8 @@ impl ValidatorSubprocess {
 
         if let Some(path) = config.config_path() {
             cmd.arg("--config").arg(path);
+        } else {
+            cmd.arg("--embedded-config");
         }
 
         if let Some(working_dir) = config.working_dir() {
@@ -219,8 +222,12 @@ impl ValidatorSubprocess {
     ///
     /// Returns an error if client creation fails.
     pub fn create_rpc_client(&self) -> Result<HttpClient, ValidatorSubprocessError> {
-        new_http_client(&self.rpc_url, ClientConfig::builder().build())
-            .map_err(|e| ValidatorSubprocessError::RpcConnectionFailed(e.to_string()))
+        new_http_client(
+            ClientConfig::builder()
+                .server_url(self.rpc_url.clone())
+                .build(),
+        )
+        .map_err(|e| ValidatorSubprocessError::RpcConnectionFailed(e.to_string()))
     }
 }
 

@@ -137,7 +137,7 @@ pub(crate) fn get_handle_result_statement(return_type: &Option<Box<Type>>) -> To
             let max_return_size = registers.get_output_data_size() as usize;
             registers.set_output_data_size(result_data.len() as u32);
             if result_data.len() <= max_return_size {
-                memory_accessor.write_memory(registers.get_output_data_ptr(), &result_data).unwrap_or_else(|_| {
+                memory_accessor.write_memory(::user_code_runner::runner::VirtualDataPointer::new(registers.get_output_data_ptr()), &result_data).unwrap_or_else(|_| {
                     registers.set_ecall_error(EcallError::InternalError as i32);
                 });
             } else {
@@ -184,8 +184,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result type
-        let result_type: Type = parse_quote!(Result<String, String>);
-        assert!(is_type(&result_type, quote!(Result<String, String>)));
+        let result_type_1: Type = parse_quote!(Result<String, String>);
+        assert!(is_type(&result_type_1, quote!(Result<String, String>)));
 
         // Test with string reference
         let str_ref_type: Type = parse_quote!(&str);
@@ -196,8 +196,8 @@ mod tests {
         assert!(is_type(&unit_type, quote!(())));
 
         // Test with different types (should fail)
-        let result_type: Type = parse_quote!(Result<String, String>);
-        assert!(!is_type(&result_type, quote!(Result<i32, String>)));
+        let result_type_2: Type = parse_quote!(Result<String, String>);
+        assert!(!is_type(&result_type_2, quote!(Result<i32, String>)));
     }
 
     #[test]
@@ -205,37 +205,37 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result<String, EcallError>
-        let result_type: Type = parse_quote!(Result<String, EcallError>);
-        let inner_type = extract_result_inner_type(&result_type);
-        assert!(inner_type.is_some());
-        let inner = inner_type.expect("Inner type is missing");
-        assert!(is_type(&inner, quote!(String)));
+        let result_type_1: Type = parse_quote!(Result<String, EcallError>);
+        let inner_type_1 = extract_result_inner_type(&result_type_1);
+        assert!(inner_type_1.is_some());
+        let inner_1 = inner_type_1.expect("Inner type is missing");
+        assert!(is_type(&inner_1, quote!(String)));
 
         // Test with Result<i32, EcallError>
-        let result_type: Type = parse_quote!(Result<i32, EcallError>);
-        let inner_type = extract_result_inner_type(&result_type);
-        assert!(inner_type.is_some());
-        let inner = inner_type.expect("Inner type is missing");
-        assert!(is_type(&inner, quote!(i32)));
+        let result_type_2: Type = parse_quote!(Result<i32, EcallError>);
+        let inner_type_2 = extract_result_inner_type(&result_type_2);
+        assert!(inner_type_2.is_some());
+        let inner_2 = inner_type_2.expect("Inner type is missing");
+        assert!(is_type(&inner_2, quote!(i32)));
 
         // Test with Result<Vec<u8>, EcallError>
-        let result_type: Type = parse_quote!(Result<Vec<u8>, EcallError>);
-        let inner_type = extract_result_inner_type(&result_type);
-        assert!(inner_type.is_some());
-        let inner = inner_type.expect("Inner type is missing");
-        assert!(is_type(&inner, quote!(Vec<u8>)));
+        let result_type_3: Type = parse_quote!(Result<Vec<u8>, EcallError>);
+        let inner_type_3 = extract_result_inner_type(&result_type_3);
+        assert!(inner_type_3.is_some());
+        let inner_3 = inner_type_3.expect("Inner type is missing");
+        assert!(is_type(&inner_3, quote!(Vec<u8>)));
 
         // Test with Result<(), EcallError> (unit type) - should return None
-        let result_type: Type = parse_quote!(Result<(), EcallError>);
-        let inner_type = extract_result_inner_type(&result_type);
-        assert!(inner_type.is_none()); // Unit type should return None
+        let result_type_4: Type = parse_quote!(Result<(), EcallError>);
+        let inner_type_4 = extract_result_inner_type(&result_type_4);
+        assert!(inner_type_4.is_none()); // Unit type should return None
 
         // Test with Result<Option<String>, EcallError> (nested generic)
-        let result_type: Type = parse_quote!(Result<Option<String>, EcallError>);
-        let inner_type = extract_result_inner_type(&result_type);
-        assert!(inner_type.is_some());
-        let inner = inner_type.expect("Inner type is missing");
-        assert!(is_type(&inner, quote!(Option<String>)));
+        let result_type_5: Type = parse_quote!(Result<Option<String>, EcallError>);
+        let inner_type_5 = extract_result_inner_type(&result_type_5);
+        assert!(inner_type_5.is_some());
+        let inner_5 = inner_type_5.expect("Inner type is missing");
+        assert!(is_type(&inner_5, quote!(Option<String>)));
     }
 
     #[test]
@@ -244,8 +244,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result<String, String> (wrong error type)
-        let result_type: Type = parse_quote!(Result<String, String>);
-        let _inner_type = extract_result_inner_type(&result_type);
+        let result_type_1: Type = parse_quote!(Result<String, String>);
+        let _inner_type_1 = extract_result_inner_type(&result_type_1);
     }
 
     #[test]
@@ -254,8 +254,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result<String, i32> (wrong error type)
-        let result_type: Type = parse_quote!(Result<String, i32>);
-        let _inner_type = extract_result_inner_type(&result_type);
+        let result_type_1: Type = parse_quote!(Result<String, i32>);
+        let _inner_type_1 = extract_result_inner_type(&result_type_1);
     }
 
     #[test]
@@ -265,7 +265,7 @@ mod tests {
 
         // Test with non-Result type - should panic
         let string_type: Type = parse_quote!(String);
-        let _inner_type = extract_result_inner_type(&string_type);
+        let _inner_type_1 = extract_result_inner_type(&string_type);
     }
 
     #[test]
@@ -274,8 +274,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result type without generic arguments - should panic
-        let result_type: Type = parse_quote!(Result);
-        let _inner_type = extract_result_inner_type(&result_type);
+        let result_type_1: Type = parse_quote!(Result);
+        let _inner_type_1 = extract_result_inner_type(&result_type_1);
     }
 
     #[test]
@@ -284,8 +284,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result type with only one generic argument - should panic
-        let result_type: Type = parse_quote!(Result<String>);
-        let _inner_type = extract_result_inner_type(&result_type);
+        let result_type_1: Type = parse_quote!(Result<String>);
+        let _inner_type_1 = extract_result_inner_type(&result_type_1);
     }
 
     #[test]
@@ -294,8 +294,8 @@ mod tests {
         use syn::parse_quote;
 
         // Test with Result type with too many generic arguments - should panic
-        let result_type: Type = parse_quote!(Result<String, EcallError, i32>);
-        let _inner_type = extract_result_inner_type(&result_type);
+        let result_type_1: Type = parse_quote!(Result<String, EcallError, i32>);
+        let _inner_type_1 = extract_result_inner_type(&result_type_1);
     }
 
     #[test]
@@ -303,14 +303,14 @@ mod tests {
         use syn::parse_quote;
 
         // Test with valid Result types
-        let result_type: Type = parse_quote!(Result<String, EcallError>);
-        assert!(is_result_type(&result_type));
+        let result_type_1: Type = parse_quote!(Result<String, EcallError>);
+        assert!(is_result_type(&result_type_1));
 
-        let result_type: Type = parse_quote!(Result<(), EcallError>);
-        assert!(is_result_type(&result_type));
+        let result_type_2: Type = parse_quote!(Result<(), EcallError>);
+        assert!(is_result_type(&result_type_2));
 
-        let result_type: Type = parse_quote!(Result<Vec<u8>, EcallError>);
-        assert!(is_result_type(&result_type));
+        let result_type_3: Type = parse_quote!(Result<Vec<u8>, EcallError>);
+        assert!(is_result_type(&result_type_3));
 
         // Test with non-Result types
         let string_type: Type = parse_quote!(String);
@@ -348,8 +348,8 @@ mod tests {
         let tuple_type: Type = parse_quote!((i32, String));
         assert!(!is_unit_type(&tuple_type));
 
-        let result_type: Type = parse_quote!(Result<String, EcallError>);
-        assert!(!is_unit_type(&result_type));
+        let result_type_1: Type = parse_quote!(Result<String, EcallError>);
+        assert!(!is_unit_type(&result_type_1));
     }
 
     #[test]

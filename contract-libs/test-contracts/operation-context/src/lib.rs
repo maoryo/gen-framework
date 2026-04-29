@@ -23,14 +23,14 @@ pub mod operation_context {
         use borsh::{BorshDeserialize, BorshSerialize};
         use genie::prelude::{Component, Debug};
         use genie::{
-            CallerIdentity, EntityId, GvmComponentId, GvmOrigin, Result, deploy,
+            CallerIdentity, ComponentOwner, EntityId, GvmComponentId, GvmOrigin, Result, deploy,
             installation_request, owner, public, view,
         };
 
         /// Context information struct for validating execution context across different flows.
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
         pub struct ContextInfo {
-            pub owner: Option<CallerIdentity>,
+            pub owner: Option<ComponentOwner>,
             pub from: CallerIdentity,
             pub to: GvmComponentId,
         }
@@ -125,12 +125,10 @@ pub mod operation_context {
                 let new_account_component_id = GvmComponentId::account_for(new_entity_id);
 
                 // Install the worker component on the new entity
-                let installation_result = OperationContextClient::installer()
+                let worker_component_id = OperationContextClient::installer()
                     .worker
                     .install_with_options(my_contract, new_entity_id, new_account_component_id)
                     .await?;
-
-                let worker_component_id = installation_result.installed_component;
                 Debug::log(format!("Installed worker: {worker_component_id:?}"));
 
                 Ok((new_entity_id, worker_component_id))
@@ -187,12 +185,10 @@ pub mod operation_context {
                 ));
 
                 // Install the worker component on the same entity as the root
-                let installation_result = OperationContextClient::installer()
+                let worker_component_id = OperationContextClient::installer()
                     .worker
                     .install(my_contract)
                     .await?;
-
-                let worker_component_id = installation_result.installed_component;
 
                 Debug::log(format!(
                     "Installed local worker component: {worker_component_id:?}"
@@ -287,12 +283,14 @@ pub mod operation_context {
         use alloc::format;
         use borsh::{BorshDeserialize, BorshSerialize};
         use genie::prelude::{Component, Debug};
-        use genie::{CallerIdentity, GvmComponentId, Result, install, owner, public, view};
+        use genie::{
+            CallerIdentity, ComponentOwner, GvmComponentId, Result, install, owner, public, view,
+        };
 
         /// Context information struct for validating execution context.
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
         pub struct ContextInfo {
-            pub owner: Option<CallerIdentity>,
+            pub owner: Option<ComponentOwner>,
             pub from: CallerIdentity,
             pub to: GvmComponentId,
         }

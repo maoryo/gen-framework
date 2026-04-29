@@ -707,7 +707,7 @@
           "instance": {
             "component_code_name": "token-mock",
             "contract_instance_name": "alpha",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1"
           }
         }
       }
@@ -720,7 +720,7 @@
           "instance": {
             "component_code_name": "token-mock",
             "contract_instance_name": "beta",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::2"
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::2"
           }
         }
       }
@@ -732,7 +732,7 @@
         "contract_ref": {
           "implementation": {
             "component_code_name": "token-mock",
-            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1"
+            "code_id": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1"
           }
         }
       }
@@ -745,7 +745,7 @@
           "instance": {
             "component_code_name": "token-mock",
             "contract_instance_name": "alpha::holder",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 1
           }
         }
@@ -759,7 +759,7 @@
           "instance": {
             "component_code_name": "token-mock",
             "contract_instance_name": "alpha::root",
-            "contract": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 0
           }
         }
@@ -772,7 +772,7 @@
         "contract_ref": {
           "implementation": {
             "component_code_name": "token-mock",
-            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "code_id": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 1
           }
         }
@@ -785,7 +785,7 @@
         "contract_ref": {
           "implementation": {
             "component_code_name": "token-mock",
-            "code_id": "0x656e746974795f30000000000000000000000000000000000000000000000000::1",
+            "code_id": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
             "component_type_index": 0
           }
         }

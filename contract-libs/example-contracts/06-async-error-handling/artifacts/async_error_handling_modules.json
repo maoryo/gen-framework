@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "async-error-handling-example",
+  "contract_name": "async_error_handling",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "async_error_handling_0_root.o",
+      "abi_path": "async_error_handling_0_root.abi.json"
+    }
+  ]
+}

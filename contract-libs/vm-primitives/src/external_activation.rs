@@ -102,6 +102,62 @@ impl From<ChainId> for u32 {
     }
 }
 
+/// Canonical external activation tag wrapper.
+///
+/// This primitive exists to prevent mixing activation tags with unrelated
+/// `u32` values.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[repr(transparent)]
+pub struct ActivationTag(u32);
+
+impl ActivationTag {
+    /// Canonical sentinel used when an activation tag is omitted.
+    pub const ZERO: Self = Self::new(0);
+
+    /// Creates a new external activation tag value.
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    /// Returns the wrapped activation tag as a raw `u32`.
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+
+    /// Converts the activation tag to little-endian bytes.
+    pub const fn to_le_bytes(self) -> [u8; 4] {
+        self.0.to_le_bytes()
+    }
+}
+
+impl From<u32> for ActivationTag {
+    fn from(value: u32) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<ActivationTag> for u32 {
+    fn from(value: ActivationTag) -> Self {
+        value.as_u32()
+    }
+}
+
 /// Canonical external activation payload encoding version wrapper.
 ///
 /// This primitive exists to prevent mixing the payload framing version with

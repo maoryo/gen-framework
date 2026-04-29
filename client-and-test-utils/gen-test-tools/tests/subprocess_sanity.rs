@@ -1,6 +1,6 @@
 #![cfg(feature = "integration-tests")]
 
-use gen_rpc_client::{BlockIndex, ValidatorRpcApiClient as _};
+use gen_rpc_client::{BlockIndex, GenRpcApiClient as _};
 use gen_test_tools::ValidatorMode;
 use gen_test_tools::create_test_context;
 use rpc_types::GetBlockRequest;
@@ -24,10 +24,11 @@ async fn rpc_sanity_test() {
         .await
         .expect("should be able to get block 0");
 
-    let (entity_id, activation_id) = ctx
-        .new_bootstrapped_entity()
+    let (signer, activation_id) = ctx
+        .new_bootstrapped_signer()
         .await
         .expect("should be able to bootstrap a new entity");
+    let entity_id = signer.entity_id();
 
     eprintln!("✓ Entity {entity_id} bootstrapped with activation {activation_id}");
 }

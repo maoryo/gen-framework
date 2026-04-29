@@ -5,9 +5,10 @@ name = "gen-rpc-client"
 publish = { workspace = true }
 repository = { workspace = true }
 rust-version = { workspace = true }
-version = "1.0.0"
+version = { workspace = true }
 
 [dependencies]
+async-trait = { workspace = true }
 base64 = { workspace = true }
 bon = { workspace = true }
 borsh = { workspace = true }
@@ -17,6 +18,7 @@ defmt = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 gen-serialization = { workspace = true, features = ["std"] }
 hex = { workspace = true }
+http = { workspace = true }
 jsonrpsee = { workspace = true, features = [
     "client",
     "http-client",
@@ -25,12 +27,18 @@ jsonrpsee = { workspace = true, features = [
     "ws-client",
 ] }
 open-rpc = { workspace = true, optional = true }
+prost = { workspace = true }
+prost-types = { workspace = true }
 rpc-types = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tonic = { workspace = true }
 vm-primitives = { workspace = true }
+
+[build-dependencies]
+tonic-build = { workspace = true }
 
 [features]
 default = []

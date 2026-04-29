@@ -10,9 +10,10 @@ use std::{
 };
 
 use crate::type_conversion::{
-    ContractRefRegistry, SelfRefRegistry, contract_ref_path_to_tokens, generate_storage_struct,
-    generate_type_definitions, value_type_to_tokens,
+    ContractRefRegistry, SelfRefRegistry, contract_ref_path_to_tokens, generate_error_definitions,
+    generate_storage_struct, generate_type_definitions, value_type_to_tokens,
 };
+use bon::Builder;
 use gen_contract_metadata::abi::abi_v1::{
     AbiContract, AbiMethod, AbiMethodValueType, AbiParam, AbiTypeDefinition, AbiValueType,
 };
@@ -30,19 +31,19 @@ use syn::{
 ///
 /// This is the shared implementation used by both the proc-macro (with `CARGO_MANIFEST_DIR`)
 /// and the CLI tool (with an explicit base directory).
-pub(crate) fn resolve_path_relative_to_base(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+pub(crate) fn resolve_path_relative_to_base(lit: &LitStr, base_dir: &Path) -> PathBuf {
     let mut path = base_dir.to_path_buf();
     path.push(lit.value());
-    Ok(path)
+    path
 }
 
 /// Resolve an ABI path literal relative to a base directory.
-pub(crate) fn resolve_abi_path(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+pub(crate) fn resolve_abi_path(lit: &LitStr, base_dir: &Path) -> PathBuf {
     resolve_path_relative_to_base(lit, base_dir)
 }
 
 /// Resolve a manifest path literal relative to a base directory.
-pub(crate) fn resolve_manifest_path(lit: &LitStr, base_dir: &Path) -> Result<PathBuf> {
+pub(crate) fn resolve_manifest_path(lit: &LitStr, base_dir: &Path) -> PathBuf {
     resolve_path_relative_to_base(lit, base_dir)
 }
 
@@ -62,7 +63,7 @@ pub(crate) fn resolve_manifest_path(lit: &LitStr, base_dir: &Path) -> Result<Pat
 /// )?;
 /// ```
 pub(crate) fn read_abi_contract(abi_path: &LitStr, base_dir: &Path) -> Result<AbiContract> {
-    let abi_path_on_disk = resolve_abi_path(abi_path, base_dir)?;
+    let abi_path_on_disk = resolve_abi_path(abi_path, base_dir);
     let abi_json = fs::read_to_string(&abi_path_on_disk).map_err(|err| {
         let help = if err.kind() == io::ErrorKind::NotFound {
             "\nhelp: ensure the ABI JSON exists.\n\
@@ -200,31 +201,43 @@ impl Parse for ModuleConfig {
     }
 }
 
-#[expect(clippy::too_many_arguments)]
-pub(crate) fn expand_generate_component_client_from_contract(
+#[derive(Builder)]
+pub(crate) struct ExpandPayloadClientFromContractInput<'a> {
     abi: AbiContract,
-    abi_source_label: &str,
-    abi_dependency_rel_path: &LitStr,
+    abi_source_label: &'a str,
+    abi_dependency_rel_path: &'a LitStr,
     attrs: Vec<Attribute>,
     vis: Visibility,
     module_ident: Ident,
     existing_items: TokenStream2,
     abi_span: Span,
     has_parent_self_refs: bool,
+}
+
+pub(crate) fn expand_generate_payload_client_from_contract(
+    input: ExpandPayloadClientFromContractInput<'_>,
 ) -> Result<TokenStream2> {
+    let ExpandPayloadClientFromContractInput {
+        abi,
+        abi_source_label,
+        abi_dependency_rel_path,
+        attrs,
+        vis,
+        module_ident,
+        existing_items,
+        abi_span,
+        has_parent_self_refs,
+    } = input;
+
     let struct_name = derive_struct_name(&abi, &module_ident);
     let struct_ident = format_ident!("{struct_name}");
     let doc_comment = format!(
-        "Typed client for the `{}`::`{}` module.",
+        "Typed payload client for the `{}`::`{}` module.",
         abi.contract_name, abi.module_name
     );
     let abi_source_comment = format!("Generated from ABI file `{abi_source_label}`.");
 
-    // Build registries from the ABI's ref types so method parameters
-    // can use typed wrapper types instead of raw GvmComponentId.
     let mut contract_ref_registry = ContractRefRegistry::default();
-    // Only build self_ref_registry if parent has self_refs module (manifest mode).
-    // In standalone mode, self-ref parameters fall back to GvmComponentId.
     let mut self_ref_registry = SelfRefRegistry::default();
 
     for type_def in &abi.types {
@@ -239,7 +252,6 @@ pub(crate) fn expand_generate_component_client_from_contract(
         }
     }
 
-    // Also collect self-refs from method parameters (they might not be in types section)
     if has_parent_self_refs {
         for method in &abi.methods {
             for param in &method.params {
@@ -251,37 +263,19 @@ pub(crate) fn expand_generate_component_client_from_contract(
         }
     }
 
-    // Use an empty registry for type definitions so that:
-    // 1. Contract ref type definitions emit nothing (they're at contract level)
-    // 2. Struct fields with contract ref types use GvmComponentId (not wrapper types)
-    // This avoids path resolution issues since contract ref modules are at contract level.
     let (type_definitions, _) = generate_type_definitions(&abi.types, abi_span)?;
-
-    // Generate event types with BorshDeserialize for decoding from activation info
     let (event_definitions, _) = generate_type_definitions(&abi.events, abi_span)?;
-
-    // Generate the aggregated events::Events enum for type-safe event decoding
-    let component_type_index = abi.component_type_index.get();
-    let events_enum = generate_events_enum(&abi.events, component_type_index)?;
-
-    // Generate storage struct for deserializing component state from storage reads.
-    // The struct name is taken from the ABI storage schema and matches the original contract struct.
+    let error_definitions =
+        generate_error_definitions(&abi.errors, abi_span, &contract_ref_registry)?;
+    let events_enum = generate_events_enum(&abi.events, abi.component_type_index.get());
     let storage_struct = if let Some(storage) = &abi.storage {
         generate_storage_struct(storage, abi_span, &contract_ref_registry)?
     } else {
         None
     };
-
-    // Generate functions with ref resolution so parameters use typed wrappers.
     let function_impls =
-        generate_functions(&abi, abi_span, &contract_ref_registry, &self_ref_registry)?;
-
-    // Get contract ref module names for re-exports (e.g., `token_mock`)
-    // This allows method signatures to use `token_mock::Alpha` instead of `super::token_mock::Alpha`
+        generate_payload_functions(&abi, abi_span, &contract_ref_registry, &self_ref_registry)?;
     let contract_ref_modules = contract_ref_registry.source_module_idents();
-
-    // Re-export self_refs from parent only if parent has self_refs module (manifest mode).
-    // In standalone mode (#[generate_component_client]), there's no parent self_refs module.
     let self_refs_reexport = if has_parent_self_refs && !self_ref_registry.is_empty() {
         quote!(
             pub use super::self_refs;
@@ -295,88 +289,63 @@ pub(crate) fn expand_generate_component_client_from_contract(
         #vis mod #module_ident {
             #existing_items
 
-            // Re-export contract ref modules for cleaner type paths in method signatures
             #(pub use super::#contract_ref_modules;)*
-
-            // Re-export self_refs module if in manifest mode with self-ref types
             #self_refs_reexport
 
             #[doc = #abi_source_comment]
-            // Keep a real rustc-tracked dependency on the ABI file so proc-macro output
-            // is regenerated when ABI JSON changes (prevents stale cached return types).
-            // Use CARGO_MANIFEST_DIR + relative ABI path to keep generated code deterministic
-            // across machines (snapshot tests should not embed host-specific absolute paths).
             #[doc(hidden)]
             const __GEN_CLIENT_SDK_ABI_DEP_TRACKER: &str =
                 include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", #abi_dependency_rel_path));
 
             #(#type_definitions)*
 
-            /// Event types and enum for this component.
             pub mod events {
                 use super::*;
-
-                // Event struct types for decoding from activation results
                 #(#event_definitions)*
-
-                // Aggregated events enum for type-safe event decoding
                 #events_enum
             }
 
-            // Component storage types for deserializing from storage reads.
-            // Placed in a `storage` submodule to avoid name collisions with the client struct.
-            #storage_struct
-
-            #[doc = #doc_comment]
-            pub struct #struct_ident<T: ::client_sdk::Transport> {
-                contract: ::client_sdk::Contract<T>,
+            pub mod errors {
+                use super::*;
+                #(#error_definitions)*
             }
 
-            impl<T: ::client_sdk::Transport> #struct_ident<T> {
-                /// Create a new typed contract client.
-                pub fn new(component_id: ::client_sdk::types::GvmComponentId, client: ::client_sdk::Client<T>) -> Self {
-                    Self {
-                        contract: ::client_sdk::Contract::new(component_id, client),
-                    }
+            #storage_struct
+
+            #[derive(Clone, Debug)]
+            #[doc = #doc_comment]
+            pub struct #struct_ident {
+                component_id: ::client_sdk::types::GvmComponentId,
+            }
+
+            impl #struct_ident {
+                pub fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+                    Self { component_id }
                 }
 
-                /// Create a new typed contract client.
-                ///
-                /// This is an alias for `new` for API compatibility.
-                pub fn new_with_client(
-                    component_id: ::client_sdk::types::GvmComponentId,
-                    client: ::client_sdk::Client<T>,
-                ) -> Self {
-                    Self::new(component_id, client)
+                pub fn new(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+                    Self::at(component_id)
                 }
 
-                /// Access the underlying generic contract handle.
-                pub fn contract(&self) -> &::client_sdk::Contract<T> {
-                    &self.contract
-                }
-
-                /// Returns the component id this client targets.
                 pub fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
-                    self.contract.component_id()
+                    &self.component_id
                 }
 
-                /// Returns this client's `GvmContract` identifier.
-                ///
-                /// This delegates to `self.contract.gvm_contract()`.
                 pub fn gvm_contract(&self) -> ::client_sdk::types::GvmContract {
-                    self.contract.gvm_contract()
-                }
-
-                /// Returns a reference to the underlying transport.
-                pub fn transport(&self) -> &T {
-                    self.contract.transport()
+                    self.component_id.to_gvm_contract()
                 }
 
                 #(#function_impls)*
             }
 
-            impl<T: ::client_sdk::Transport> ::client_sdk::FromContract<T> for #struct_ident<T> {
-                fn from_contract(contract: ::client_sdk::Contract<T>) -> Self { Self { contract } }
+            impl ::client_sdk::payload::FromComponentId for #struct_ident {
+                fn at(component_id: ::client_sdk::types::GvmComponentId) -> Self {
+                    Self { component_id }
+                }
+
+                fn component_id(&self) -> &::client_sdk::types::GvmComponentId {
+                    &self.component_id
+                }
             }
         }
     };
@@ -384,68 +353,32 @@ pub(crate) fn expand_generate_component_client_from_contract(
     Ok(expanded)
 }
 
-/// Expand a component client from an ABI path with configurable module body handling.
-///
-/// # Arguments
-///
-/// * `abi_path` - Path to the ABI JSON file
-/// * `module` - Module configuration
-/// * `allow_existing_items` - If true, preserve existing items in module body.
-///   If false, require empty module body.
-/// * `has_parent_self_refs` - If true, the parent module has a `self_refs` module.
-///
-/// # Returns
-///
-/// Returns `(TokenStream2, AbiContract)` - the expanded module and parsed ABI.
-fn expand_client_from_abi_path_impl(
+pub(crate) fn expand_generate_payload_client_from_abi_path(
     abi_path: &LitStr,
     module: ModuleConfig,
-    allow_existing_items: bool,
     has_parent_self_refs: bool,
     base_dir: &Path,
 ) -> Result<(TokenStream2, AbiContract)> {
-    let existing_items = if allow_existing_items {
-        module.inline_body().cloned().unwrap_or_default()
-    } else {
-        require_empty_inline_module("#[generate_component_client]", &module)?
-    };
-
+    let existing_items = require_empty_inline_module("#[generate_contract_client]", &module)?;
     let attrs = module.attrs;
     let vis = module.vis;
     let module_ident = module.ident;
 
     let abi = read_abi_contract(abi_path, base_dir)?;
-    let expanded = expand_generate_component_client_from_contract(
-        abi.clone(),
-        &abi_path.value(),
-        abi_path,
-        attrs,
-        vis,
-        module_ident,
-        existing_items,
-        abi_path.span(),
-        has_parent_self_refs,
+    let expanded = expand_generate_payload_client_from_contract(
+        ExpandPayloadClientFromContractInput::builder()
+            .abi(abi.clone())
+            .abi_source_label(&abi_path.value())
+            .abi_dependency_rel_path(abi_path)
+            .attrs(attrs)
+            .vis(vis)
+            .module_ident(module_ident)
+            .existing_items(existing_items)
+            .abi_span(abi_path.span())
+            .has_parent_self_refs(has_parent_self_refs)
+            .build(),
     )?;
     Ok((expanded, abi))
-}
-
-/// Expand `#[generate_component_client]` by reading an ABI JSON file and generating the full inline module.
-///
-/// This is shared between:
-/// - the `#[generate_component_client("...")]` proc-macro entry point
-/// - `#[generate_contract_client]` which needs both the expanded submodule tokens *and*
-///   the parsed `AbiContract` metadata for additional wrapper generation.
-///
-/// # Parameters
-/// - `has_parent_self_refs`: If true, the parent module has a `self_refs` module that should be
-///   re-exported. Set to true for manifest mode, false for standalone mode.
-pub(crate) fn expand_generate_component_client_from_abi_path(
-    abi_path: &LitStr,
-    module: ModuleConfig,
-    has_parent_self_refs: bool,
-    base_dir: &Path,
-) -> Result<(TokenStream2, AbiContract)> {
-    expand_client_from_abi_path_impl(abi_path, module, false, has_parent_self_refs, base_dir)
 }
 
 /// Per-role/module metadata needed by `#[generate_contract_client]`.
@@ -464,20 +397,15 @@ pub(crate) struct ProtocolModuleMeta {
     pub(crate) abi: AbiContract,
 }
 
-/// Generate a protocol role/module submodule (expanded submodule + metadata) from an ABI path.
-///
-/// Used by `#[generate_contract_client]` to emit the per-role `pub mod <role> { ... }`
-/// modules and to generate protocol-level helpers that reference the role client types.
-pub(crate) fn generate_protocol_submodule_from_abi_path(
+pub(crate) fn generate_protocol_payload_submodule_from_abi_path(
     abi_path: &LitStr,
     role_index: u32,
     submodule_ident: &Ident,
     base_dir: &Path,
 ) -> Result<(TokenStream2, ProtocolModuleMeta)> {
     let submodule_cfg: ModuleConfig = syn::parse2(quote!(pub mod #submodule_ident {}))?;
-    // Manifest mode - parent will have self_refs module
     let (expanded_submodule, abi) =
-        expand_generate_component_client_from_abi_path(abi_path, submodule_cfg, true, base_dir)?;
+        expand_generate_payload_client_from_abi_path(abi_path, submodule_cfg, true, base_dir)?;
 
     let struct_name = derive_struct_name(&abi, submodule_ident);
     let client_struct_ident = format_ident!("{struct_name}");
@@ -499,10 +427,25 @@ pub fn expand_generate_component_client(
     module: ModuleConfig,
     base_dir: &Path,
 ) -> Result<TokenStream2> {
-    // Standalone mode - no parent self_refs module
-    let (expanded, _abi) =
-        expand_generate_component_client_from_abi_path(&abi_path, module, false, base_dir)?;
-    Ok(expanded)
+    let existing_items = require_empty_inline_module("#[generate_component_client]", &module)?;
+    let attrs = module.attrs;
+    let vis = module.vis;
+    let module_ident = module.ident;
+    let abi = read_abi_contract(&abi_path, base_dir)?;
+
+    expand_generate_payload_client_from_contract(
+        ExpandPayloadClientFromContractInput::builder()
+            .abi(abi)
+            .abi_source_label(&abi_path.value())
+            .abi_dependency_rel_path(&abi_path)
+            .attrs(attrs)
+            .vis(vis)
+            .module_ident(module_ident)
+            .existing_items(existing_items)
+            .abi_span(abi_path.span())
+            .has_parent_self_refs(false)
+            .build(),
+    )
 }
 
 /// Expand a generate_builtin_client macro invocation.
@@ -515,9 +458,30 @@ pub fn expand_generate_builtin_client(
     module: ModuleConfig,
     base_dir: &Path,
 ) -> Result<TokenStream2> {
-    let (expanded, _abi) =
-        expand_client_from_abi_path_impl(&abi_path, module, true, false, base_dir)?;
-    Ok(expanded)
+    let existing_items = module.inline_body().cloned().ok_or_else(|| {
+        syn::Error::new(
+            module.ident.span(),
+            "#[generate_builtin_client] requires an inline module body",
+        )
+    })?;
+    let attrs = module.attrs;
+    let vis = module.vis;
+    let module_ident = module.ident;
+    let abi = read_abi_contract(&abi_path, base_dir)?;
+
+    expand_generate_payload_client_from_contract(
+        ExpandPayloadClientFromContractInput::builder()
+            .abi(abi)
+            .abi_source_label(&abi_path.value())
+            .abi_dependency_rel_path(&abi_path)
+            .attrs(attrs)
+            .vis(vis)
+            .module_ident(module_ident)
+            .existing_items(existing_items)
+            .abi_span(abi_path.span())
+            .has_parent_self_refs(false)
+            .build(),
+    )
 }
 
 /// Expand a generate_contract_client macro invocation.
@@ -546,7 +510,7 @@ pub fn derive_struct_name(abi: &AbiContract, module_ident: &Ident) -> String {
     base.to_upper_camel_case()
 }
 
-pub fn generate_functions(
+pub fn generate_payload_functions(
     abi: &AbiContract,
     abi_span: Span,
     contract_ref_registry: &ContractRefRegistry,
@@ -557,7 +521,7 @@ pub fn generate_functions(
     for func in &abi.methods {
         if is_runtime_only_method(func) {
             if let Some(kind) = account_lifecycle_kind(abi, func) {
-                funcs.push(generate_account_lifecycle_function(
+                funcs.push(generate_payload_account_lifecycle_function(
                     abi,
                     func,
                     kind,
@@ -570,7 +534,7 @@ pub fn generate_functions(
             continue;
         }
 
-        funcs.push(generate_function(
+        funcs.push(generate_payload_function(
             func,
             &mut used_method_names,
             abi_span,
@@ -599,7 +563,7 @@ fn account_lifecycle_kind(abi: &AbiContract, method: &AbiMethod) -> Option<Accou
     (method.name.as_ref() == INSTALL_METHOD).then_some(AccountLifecycleKind::Install)
 }
 
-fn generate_account_lifecycle_function(
+fn generate_payload_account_lifecycle_function(
     abi: &AbiContract,
     func: &AbiMethod,
     kind: AccountLifecycleKind,
@@ -612,12 +576,8 @@ fn generate_account_lifecycle_function(
 
     let method_name_str = sanitize_ident(&func.name.to_snake_case(), "method", used_method_names);
     let method_name = format_ident!("{method_name_str}");
-
     let lifecycle_params = match kind {
         AccountLifecycleKind::Install => {
-            // If install has no params, installation_request returns nothing useful to the
-            // component, so there's nothing to strip. Otherwise, strip the first param
-            // (the root-provided installation_request return value).
             if func.params.is_empty() {
                 &[]
             } else {
@@ -635,85 +595,73 @@ fn generate_account_lifecycle_function(
         self_ref_registry,
     )?;
     let (signature, idents) = format_abi_args(&args);
-    let allow_attr = too_many_args_attr(signature.len().saturating_add(3)); // +3: entity_id, client, push_id/root
     let args_tuple_value = make_tuple(&idents);
-
-    // Map ABI role index (metadata newtype) -> vm-primitives ComponentTypeIndex at runtime.
     let component_type_index_value = abi.component_type_index.get();
-
-    // We intentionally do not support lifecycle views; these are always state-changing activations.
+    let allow_attr = too_many_args_attr(signature.len().saturating_add(2));
     let doc = format!(
         "Lifecycle function `{}` (runtime-only). This entry point is executed via the account.",
         func.name.as_ref()
     );
 
-    let (signature_prefix, call_expr, return_ty) = match kind {
-        AccountLifecycleKind::Deploy => {
-            // Root deploy: account `deploy(contract_code_id, owner, deploy_input_bytes)`
-            (
-                quote!(
-                    entity_id: ::client_sdk::types::EntityId,
-                    client: &::client_sdk::Client<T>,
-                    contract_code_id: ::client_sdk::types::GvmContractCodeId
-                ),
-                quote! {
-                    let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
-                    let deploy_input = ::borsh::to_vec(&#args_tuple_value)
-                        .map_err(|err| ::client_sdk::errors::SdkError::Encode(err.to_string()))?;
-
-                    account
-                        .deploy(
-                            contract_code_id,
-                            None,
-                            deploy_input,
-                            ::client_sdk::types::ContractVersion::LATEST,
-                        )
-                        .await
-                },
-                quote!(
-                    ::client_sdk::activation_result::TraceReceipt<
-                        T,
-                        ::client_sdk::account::NewComponent,
-                    >
-                ),
-            )
-        }
-        AccountLifecycleKind::Install => {
-            // Role install: account `install(root, component_type_index, owner, extra_install_params_bytes)`
-            (
-                quote!(
-                    entity_id: ::client_sdk::types::EntityId,
-                    client: &::client_sdk::Client<T>,
-                    root: ::client_sdk::types::GvmContract
-                ),
-                quote! {
-                    let account = ::client_sdk::AccountClient::new_for_entity(entity_id, client.clone());
-                    let component_type_index = ::client_sdk::types::ComponentTypeIndex::new(#component_type_index_value);
-                    let extra_install_params = ::borsh::to_vec(&#args_tuple_value)
-                        .map_err(|err| ::client_sdk::errors::SdkError::Encode(err.to_string()))?;
-
-                    account
-                        .install(root, component_type_index, None, extra_install_params)
-                        .await
-                },
-                quote!(
-                    ::client_sdk::activation_result::TraceReceipt<
-                        T,
-                        ::client_sdk::account::NewComponent,
-                    >
-                ),
-            )
-        }
+    let (signature_prefix, args_expr, return_ty, function_name, wrapper_expr) = match kind {
+        AccountLifecycleKind::Deploy => (
+            quote!(
+                entity_id: ::client_sdk::types::EntityId,
+                contract_code_id: ::client_sdk::types::GvmContractCodeId
+            ),
+            quote! {
+                let deploy_input = ::client_sdk::payload::encode_args(&#args_tuple_value)?;
+                ::client_sdk::payload::encode_args(&(
+                    contract_code_id,
+                    None::<::client_sdk::types::DefaultGvmOrigin>,
+                    deploy_input,
+                    ::client_sdk::types::ContractVersion::LATEST,
+                ))?
+            },
+            quote!(::client_sdk::payload::DeployPayload<Self>),
+            quote!(::client_sdk::ecalls::types::ACCOUNT_DEPLOY_FUNC),
+            quote!(::client_sdk::payload::DeployPayload::new(
+                activation, entity_id
+            )),
+        ),
+        AccountLifecycleKind::Install => (
+            quote!(
+                entity_id: ::client_sdk::types::EntityId,
+                root: ::client_sdk::types::GvmContract
+            ),
+            quote! {
+                let extra_install_params = ::client_sdk::payload::encode_args(&#args_tuple_value)?;
+                let component_type_index =
+                    ::client_sdk::types::ComponentTypeIndex::new(#component_type_index_value);
+                ::client_sdk::payload::encode_args(&(
+                    root,
+                    component_type_index,
+                    None::<::client_sdk::types::DefaultGvmOrigin>,
+                    extra_install_params,
+                ))?
+            },
+            quote!(::client_sdk::payload::InstallPayload<Self>),
+            quote!(::client_sdk::ecalls::types::ACCOUNT_INSTALL_FUNC),
+            quote!(::client_sdk::payload::InstallPayload::new(
+                activation, entity_id, root
+            )),
+        ),
     };
 
     Ok(quote! {
         #[doc = #doc]
         #allow_attr
-        pub async fn #method_name(
+        pub fn #method_name(
             #signature_prefix
             #(, #signature)*
         ) -> ::client_sdk::errors::Result<#return_ty> {
-            #call_expr
+            let args_bytes = { #args_expr };
+            let activation = ::client_sdk::payload::build_activation_payload(
+                ::client_sdk::types::GvmComponentId::account_for(entity_id),
+                #function_name,
+                args_bytes,
+            )?;
+            Ok(#wrapper_expr)
         }
     })
 }
@@ -727,7 +675,7 @@ fn strip_installation_return_value_param(params: &[AbiParam]) -> &[AbiParam] {
     params.split_first().map(|(_, rest)| rest).unwrap_or(params)
 }
 
-pub fn generate_function(
+pub fn generate_payload_function(
     func: &AbiMethod,
     used_method_names: &mut HashSet<String>,
     abi_span: Span,
@@ -743,8 +691,8 @@ pub fn generate_function(
 
     validate_abi_method_name(func.name.as_ref(), abi_span)?;
 
-    let method_name = sanitize_ident(&func.name.to_snake_case(), "method", used_method_names);
-    let method_name = format_ident!("{method_name}");
+    let method_name_str = sanitize_ident(&func.name.to_snake_case(), "method", used_method_names);
+    let method_name = format_ident!("{method_name_str}");
     let args = generate_arguments_with_registry(
         &func.params,
         abi_span,
@@ -752,48 +700,64 @@ pub fn generate_function(
         contract_ref_registry,
         self_ref_registry,
     )?;
-    let (signature, idents) = format_abi_args(&args);
-    let allow_attr = too_many_args_attr(signature.len().saturating_add(1)); // +1: &self
     let arg_types: Vec<_> = args.iter().map(|arg| arg.ty.clone()).collect();
-
     let args_tuple_ty = make_tuple(&arg_types);
+    let (mut signature, idents) = format_abi_args(&args);
     let args_tuple_value = make_tuple(&idents);
     let method_literal = func.name.as_ref();
     let is_view = is_view_method(func);
     let doc_prefix = if is_view { "View" } else { "Call" };
+    let payload_result_ty = generate_return_type_with_registry(
+        &func.returns,
+        abi_span,
+        method_literal,
+        contract_ref_registry,
+        self_ref_registry,
+    )?;
 
-    let (call_expr, return_ty) = if is_view {
-        let return_ty = generate_return_type(&func.returns, abi_span, method_literal)?;
+    let (return_ty, payload_expr, param_count) = if is_view {
+        signature.insert(0, quote!(sender_entity_id: ::client_sdk::types::EntityId));
         (
+            quote!(::client_sdk::payload::TypedViewPayload<#payload_result_ty>),
             quote! {
-                self.contract
-                    .view::<#args_tuple_ty, #return_ty>(#method_literal, #args_tuple_value)
-                    .await
+                let args_bytes = ::client_sdk::payload::encode_args::<#args_tuple_ty>(&#args_tuple_value)?;
+                let payload = ::client_sdk::payload::build_view_payload(
+                    self.component_id.clone(),
+                    #method_literal,
+                    args_bytes,
+                    sender_entity_id,
+                )?;
+                ::client_sdk::payload::TypedViewPayload::new(payload)
             },
-            return_ty,
+            signature.len().saturating_add(1),
         )
     } else {
-        let return_payload_ty = generate_return_type(&func.returns, abi_span, method_literal)?;
         (
+            quote!(::client_sdk::payload::TypedActivationPayload<#payload_result_ty>),
             quote! {
-                self.contract
-                    .call(#method_literal, #args_tuple_value)
-                    .await
+                let args_bytes = ::client_sdk::payload::encode_args::<#args_tuple_ty>(&#args_tuple_value)?;
+                let payload = ::client_sdk::payload::build_activation_payload(
+                    self.component_id.clone(),
+                    #method_literal,
+                    args_bytes,
+                )?;
+                ::client_sdk::payload::TypedActivationPayload::new(payload)
             },
-            quote!(::client_sdk::activation_result::TraceReceipt<T, #return_payload_ty>),
+            signature.len().saturating_add(1),
         )
     };
-
+    let allow_attr = too_many_args_attr(param_count);
     let doc = format!("{doc_prefix} function `{method_literal}`.");
 
     Ok(quote! {
         #[doc = #doc]
         #allow_attr
-        pub async fn #method_name(
+        pub fn #method_name(
             &self
             #(, #signature)*
         ) -> ::client_sdk::errors::Result<#return_ty> {
-            #call_expr
+            let payload = { #payload_expr };
+            Ok(payload)
         }
     })
 }
@@ -894,8 +858,6 @@ fn type_to_tokens_with_registries(
             {
                 return Ok(tokens);
             }
-            // SelfRef type but empty registry - fall back to GvmComponentId
-            return Ok(quote!(::client_sdk::types::GvmComponentId));
         } else {
             // Try contract ref resolution (uses source contract module at protocol level)
             if !contract_ref_registry.is_empty()
@@ -903,9 +865,9 @@ fn type_to_tokens_with_registries(
             {
                 return Ok(tokens);
             }
-            // ContractRef type but empty registry - fall back to GvmComponentId
-            return Ok(quote!(::client_sdk::types::GvmComponentId));
         }
+        // ContractRef type but empty registry - fall back to GvmComponentId
+        return Ok(quote!(::client_sdk::types::GvmComponentId));
     }
 
     // Check if this is a Named type that references a self_refs type.
@@ -1004,9 +966,35 @@ pub fn generate_return_type(
     abi_span: Span,
     method_name: &str,
 ) -> Result<TokenStream2> {
+    generate_return_type_impl(returns, abi_span, method_name, |ty| {
+        value_type_to_tokens(ty, abi_span)
+    })
+}
+
+fn generate_return_type_with_registry(
+    returns: &[AbiParam],
+    abi_span: Span,
+    method_name: &str,
+    contract_ref_registry: &ContractRefRegistry,
+    self_ref_registry: &SelfRefRegistry,
+) -> Result<TokenStream2> {
+    generate_return_type_impl(returns, abi_span, method_name, |ty| {
+        type_to_tokens_with_registries(ty, abi_span, contract_ref_registry, self_ref_registry)
+    })
+}
+
+fn generate_return_type_impl<TypeToTokens>(
+    returns: &[AbiParam],
+    abi_span: Span,
+    method_name: &str,
+    mut type_to_tokens: TypeToTokens,
+) -> Result<TokenStream2>
+where
+    TypeToTokens: FnMut(&AbiMethodValueType) -> Result<TokenStream2>,
+{
     match returns.len() {
         0 => Ok(quote!(())),
-        1 => value_type_to_tokens(&returns[0].r#type, abi_span).map_err(|e| {
+        1 => type_to_tokens(&returns[0].r#type).map_err(|e| {
             syn::Error::new(
                 abi_span,
                 format!("failed to convert return type for method `{method_name}`: {e}"),
@@ -1016,7 +1004,7 @@ pub fn generate_return_type(
             let parsed = returns
                 .iter()
                 .map(|param| {
-                    value_type_to_tokens(&param.r#type, abi_span).map_err(|e| {
+                    type_to_tokens(&param.r#type).map_err(|e| {
                         syn::Error::new(
                             abi_span,
                             format!(
@@ -1111,9 +1099,9 @@ pub fn is_view_method(method: &AbiMethod) -> bool {
 pub(crate) fn generate_events_enum(
     events: &[AbiTypeDefinition],
     component_type_index: u32,
-) -> Result<TokenStream2> {
+) -> TokenStream2 {
     if events.is_empty() {
-        return Ok(quote!());
+        return quote!();
     }
 
     let mut variant_names = Vec::new();
@@ -1159,7 +1147,7 @@ pub(crate) fn generate_events_enum(
     // Collect event names as an array for the EVENTS constant
     let event_count = events.len();
 
-    Ok(quote! {
+    quote! {
         /// Aggregated enum of all events emitted by this component.
         ///
         /// This enum allows type-safe deserialization of events by event name.
@@ -1213,7 +1201,7 @@ pub(crate) fn generate_events_enum(
                 Self::EVENTS.contains(&event_name)
             }
         }
-    })
+    }
 }
 
 /// Generates a contract-level unified Events enum that aggregates events from all components.

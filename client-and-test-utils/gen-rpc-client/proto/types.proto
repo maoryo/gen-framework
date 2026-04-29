@@ -1,0 +1,181 @@
+syntax = "proto3";
+
+package gen.rpc.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// Canonical 128-bit unsigned integer encoded as two little-endian 64-bit limbs.
+message U128 {
+  uint64 lo = 1;
+  uint64 hi = 2;
+}
+
+// Domain-specific wrappers around U128.
+message Amount {
+  U128 value = 1;
+}
+
+message BlockIndex {
+  uint64 value = 1;
+}
+
+message LamportTimestamp {
+  uint64 value = 1;
+}
+
+message Gas {
+  uint64 value = 1;
+}
+
+// Opaque identifiers encoded as canonical raw bytes on the gRPC wire.
+// Per-type comments below document the expected byte length and semantic role.
+// JSON-RPC adapters remain responsible for backward-compatible hex/bech32/base64 forms.
+message EntityId {
+  bytes value = 1 [(buf.validate.field).bytes.len = 32];
+}
+
+message ActivationId {
+  bytes value = 1 [(buf.validate.field).bytes.len = 64];
+}
+
+message ComponentId {
+  bytes value = 1 [(buf.validate.field).bytes.len = 37];
+}
+
+message StorageKey {
+  bytes value = 1 [(buf.validate.field).bytes.len = 32];
+}
+
+message TraceId {
+  bytes value = 1 [(buf.validate.field).bytes.len = 64];
+}
+
+message GvmContract {
+  bytes value = 1 [(buf.validate.field).bytes.len = 36];
+}
+
+message GvmContractCodeId {
+  bytes value = 1 [(buf.validate.field).bytes.len = 36];
+}
+
+message GvmComponentId {
+  bytes value = 1;
+}
+
+// Opaque JSON values that remain structurally defined by existing Rust types today.
+message AbiJson {
+  google.protobuf.Value json = 1;
+}
+
+message ViewResult {
+  bytes bytes = 1;
+}
+
+message FailureOutcome {
+  string message = 1;
+}
+
+message ExecutionOutcome {
+  oneof kind {
+    google.protobuf.Empty success = 1;
+    FailureOutcome failure = 2;
+  }
+}
+
+message StorageChange {
+  StorageKey key = 1;
+  bytes value = 2;
+}
+
+message Event {
+  uint32 version = 1;
+  string event_type = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  string event_name = 4;
+  uint32 operation_index = 5;
+  bytes payload = 6;
+}
+
+message OperationResult {
+  ComponentId target_component = 1;
+  repeated ActivationId continuations = 2;
+  repeated Event events = 3;
+  repeated StorageChange changes = 4;
+}
+
+message ActivationStart {
+  uint64 entity_sequence_number = 1;
+  bytes activation = 2;
+}
+
+message ActivationEnd {
+  ExecutionOutcome outcome = 1;
+  repeated StorageChange root_changes = 2;
+  repeated OperationResult operation_results = 3;
+}
+
+message BlockOrderEventKind {
+  oneof kind {
+    ActivationStart activation_start = 1;
+    ActivationEnd activation_end = 2;
+  }
+}
+
+message BlockOrderEvent {
+  ActivationId activation_id = 1;
+  EntityId entity = 2;
+  LamportTimestamp timestamp = 3;
+  BlockOrderEventKind kind = 4;
+}
+
+message ConsumedGas {
+  Gas cpu = 1;
+  Gas storage_io = 2;
+  Gas network = 3;
+}
+
+message ComponentOwner {
+  oneof kind {
+    EntityId signer = 1;
+    GvmComponentId component = 2;
+    google.protobuf.Empty canonical = 3;
+  }
+}
+
+message ContractDetails {
+  GvmContractCodeId contract_code_id = 1;
+  ComponentOwner owner = 2;
+}
+
+enum ActivationStatus {
+  ACTIVATION_STATUS_UNSPECIFIED = 0;
+  ACTIVATION_STATUS_PENDING = 1;
+  ACTIVATION_STATUS_RUNNING = 2;
+  ACTIVATION_STATUS_SUCCEEDED = 3;
+  ACTIVATION_STATUS_FAILED = 4;
+}
+
+message ActivationInfo {
+  EntityId from = 1;
+  EntityId to = 2;
+  ConsumedGas gas_used = 3;
+  ActivationId parent_activation = 4;
+  repeated ActivationId continuations = 5;
+  BlockIndex start_block = 6;
+  BlockIndex end_block = 7;
+  ActivationStatus status = 8;
+  google.protobuf.Value activation = 9;
+  string activation_type = 10;
+  repeated Event events = 11;
+}
+
+message SimulationActivationResult {
+  ActivationId activation_id = 1;
+  EntityId entity_id = 2;
+  ExecutionOutcome outcome = 3;
+  repeated OperationResult operation_results = 4;
+  bytes activation = 5;
+}

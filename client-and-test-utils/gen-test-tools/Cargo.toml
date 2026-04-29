@@ -6,7 +6,7 @@ name = "gen-test-tools"
 publish = { workspace = true }
 repository = { workspace = true }
 rust-version = { workspace = true }
-version = "0.1.0"
+version = { workspace = true }
 
 # Policy: workspace path deps should be under gen-framework/ only (see README).
 [dependencies]
@@ -17,6 +17,7 @@ bytes = { workspace = true }
 client-sdk = { workspace = true, features = ["http"] }
 gen-digest = { workspace = true }
 gen-rpc-client = { workspace = true }
+hex = { workspace = true }
 libc = { workspace = true }
 rpc-types = { workspace = true }
 rstest = { workspace = true }
@@ -25,8 +26,10 @@ testcontainers = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["process", "sync", "time"] }
 tokio-retry2 = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
+rand = { workspace = true }
 vm-primitives = { workspace = true, features = ["test-utils"] }
 
 [lints]

@@ -1,0 +1,170 @@
+{
+  "contract_name": "custom_errors",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "max",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_counter",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_max",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "increment",
+      "access_modifier": "public",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "installation_request",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "role",
+          "type": {
+            "named": "CustomErrorsComponents"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "is_async": true
+    },
+    {
+      "name": "reset",
+      "access_modifier": "private",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "CustomErrorsComponents",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "Resetter",
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "CounterMaxError",
+      "docs": [],
+      "def": {
+        "enum": {
+          "variants": [
+            {
+              "name": "MaxReached",
+              "fields": {
+                "named": [
+                  {
+                    "name": "current",
+                    "type": {
+                      "primitive": "u64"
+                    },
+                    "docs": []
+                  },
+                  {
+                    "name": "max",
+                    "type": {
+                      "primitive": "u64"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "events": [],
+  "storage": {
+    "struct_name": "CustomErrorsCounter",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "counter",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      },
+      {
+        "name": "max",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

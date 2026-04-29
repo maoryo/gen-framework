@@ -1,0 +1,104 @@
+{
+  "contract_name": "entity_creation_and_callbacks",
+  "encoding": "Borsh",
+  "module_name": "worker",
+  "component_type_index": 1,
+  "methods": [
+    {
+      "name": "get_ping_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "install",
+      "access_modifier": "runtime_only",
+      "params": [
+        {
+          "name": "_metadata",
+          "type": {
+            "tuple": []
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "on_ping_result",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "result",
+          "type": {
+            "imported": {
+              "path": "genie::CallbackResult",
+              "layout": {
+                "tuple": []
+              },
+              "type_args": [
+                {
+                  "primitive": "u64"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "on_ping_success",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "value",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": false
+    },
+    {
+      "name": "ping",
+      "access_modifier": "owner",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [],
+  "errors": [],
+  "events": [],
+  "storage": {
+    "struct_name": "Worker",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "ping_count",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

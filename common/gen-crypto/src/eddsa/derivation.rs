@@ -1,10 +1,18 @@
-// TODO(SEC-63, SEC-64, SEC-65): Pending security review of cryptographic dependencies
+// TODO(SEC-63, SEC-64, SEC-65, SEC-72, SEC-73): Pending security review of cryptographic dependencies
 // (bip39, hmac, slip10_ed25519) by the Security Arbitrators council.
+use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
+
 use thiserror::Error;
 
 const HARDENED_BIT: u32 = 1 << 31;
 const BIP44_PURPOSE_VALUE: u32 = 44;
-const GEN_COIN_TYPE_VALUE: u32 = 9000;
+const BIP44_PATH_SEGMENT_COUNT: usize = 6; // m / purpose' / coin_type' / account' / change / address_index == 6 segments
+// Temporary project-specific coin type for Gen based on ASCII sums:
+// `G = 71`, `E = 69`, `N = 78`, so `71 + 69 + 78 = 218`.
+// Replace this with an officially assigned SLIP-0044 coin type before public freeze.
+const GEN_COIN_TYPE_VALUE: u32 = 218;
+const DEFAULT_BIP44_PATH_EXAMPLE: &str = "m/44'/218'/0'/0/0";
 
 /// Errors that can occur while deriving Ed25519 keys from mnemonic material.
 #[derive(Error, Debug)]
@@ -12,6 +20,28 @@ pub enum EddsaDerivationError {
     /// The BIP-39 mnemonic phrase could not be parsed.
     #[error("invalid mnemonic: {0}")]
     InvalidMnemonic(#[source] bip39::Error),
+
+    /// The textual BIP-44 path does not match the expected Gen CLI format.
+    #[error(
+        "BIP-44 derivation path must have 6 segments in the form m/purpose'/coin_type'/account'/change/address_index (for example: {DEFAULT_BIP44_PATH_EXAMPLE})"
+    )]
+    InvalidDerivationPathFormat,
+
+    /// The textual BIP-44 path uses a purpose other than `44'`.
+    #[error("BIP-44 derivation path purpose must be 44'")]
+    InvalidDerivationPathPurpose,
+
+    /// A hardened component is missing its trailing `'` marker.
+    #[error("{component} must end with a hardening marker (')")]
+    MissingDerivationPathHardeningMarker { component: &'static str },
+
+    /// An unhardened component incorrectly ends with a trailing `'` marker.
+    #[error("{component} must not end with a hardening marker (')")]
+    UnexpectedDerivationPathHardeningMarker { component: &'static str },
+
+    /// A path component could not be parsed as a non-negative integer.
+    #[error("{component} must be an unsigned integer in the BIP-44 derivation path")]
+    InvalidDerivationPathInteger { component: &'static str },
 
     /// A BIP-44 path segment already has the hardened bit (`1 << 31`) set.
     #[error("invalid {component}: {value} already has the hardened bit set")]
@@ -82,7 +112,7 @@ impl Bip44Change {
     pub const INTERNAL: Self = Self(1);
 }
 
-/// A validated BIP-44 derivation path: `m / 44' / coin_type' / account' / change' / address_index'`.
+/// A validated BIP-44 derivation path: `m / 44' / coin_type' / account' / change / address_index`.
 ///
 /// The purpose is fixed to `44` and each remaining segment is wrapped in a
 /// dedicated newtype so argument mixups become type errors instead of latent bugs.
@@ -114,7 +144,7 @@ impl Bip44Path {
         Bip44Purpose::BIP44
     }
 
-    /// Returns the coin-type field (for Gen, typically `9000`).
+    /// Returns the coin-type field for Gen.
     pub const fn coin_type(&self) -> Bip44CoinType {
         self.coin_type
     }
@@ -146,7 +176,85 @@ impl Bip44Path {
     }
 }
 
-/// Default BIP-44 derivation path for Gen Ed25519 keys: `m/44'/9000'/0'/0'/0'`.
+impl Display for Bip44Path {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "m/{}'/{}'/{}'/{}/{}",
+            self.purpose().get(),
+            self.coin_type.get(),
+            self.account.get(),
+            self.change.get(),
+            self.address_index.get()
+        )
+    }
+}
+
+impl FromStr for Bip44Path {
+    type Err = EddsaDerivationError;
+
+    /// Parses a textual Gen BIP-44 derivation path into a validated [`Bip44Path`].
+    ///
+    /// The input must be a slash-delimited path in the form
+    /// `m/44'/coin_type'/account'/change/address_index`, where:
+    /// - `purpose`, `coin_type`, and `account` are hardened segments ending in `'`
+    /// - `change` and `address_index` are unhardened unsigned integers
+    ///
+    /// Leading and trailing whitespace is ignored before parsing.
+    ///
+    /// On success, returns a [`Bip44Path`] with typed components that can be passed
+    /// directly into the Ed25519 derivation flow. On failure, returns an
+    /// [`EddsaDerivationError`] describing whether the format, purpose, hardening,
+    /// or integer parsing was invalid.
+    fn from_str(path: &str) -> Result<Self, Self::Err> {
+        let normalized_path = path.trim();
+        let segments = normalized_path.split('/').collect::<Vec<_>>();
+        if segments.len() != BIP44_PATH_SEGMENT_COUNT || segments.first().copied() != Some("m") {
+            return Err(EddsaDerivationError::InvalidDerivationPathFormat);
+        }
+
+        let purpose = parse_hardened_segment(segments[1], "purpose")?;
+        if purpose != BIP44_PURPOSE_VALUE {
+            return Err(EddsaDerivationError::InvalidDerivationPathPurpose);
+        }
+
+        let coin_type = Bip44CoinType::new(parse_hardened_segment(segments[2], "coin type")?)?;
+        let account = Bip44Account::new(parse_hardened_segment(segments[3], "account")?)?;
+        let change = Bip44Change::new(parse_unhardened_segment(segments[4], "change")?)?;
+        let address_index =
+            Bip44AddressIndex::new(parse_unhardened_segment(segments[5], "address index")?)?;
+
+        Ok(Self::new(coin_type, account, change, address_index))
+    }
+}
+
+fn parse_hardened_segment(
+    segment: &str,
+    component: &'static str,
+) -> Result<u32, EddsaDerivationError> {
+    let Some(value) = segment.strip_suffix('\'') else {
+        return Err(EddsaDerivationError::MissingDerivationPathHardeningMarker { component });
+    };
+
+    value
+        .parse::<u32>()
+        .map_err(|_| EddsaDerivationError::InvalidDerivationPathInteger { component })
+}
+
+fn parse_unhardened_segment(
+    segment: &str,
+    component: &'static str,
+) -> Result<u32, EddsaDerivationError> {
+    if segment.ends_with('\'') {
+        return Err(EddsaDerivationError::UnexpectedDerivationPathHardeningMarker { component });
+    }
+
+    segment
+        .parse::<u32>()
+        .map_err(|_| EddsaDerivationError::InvalidDerivationPathInteger { component })
+}
+
+/// Default BIP-44 derivation path for Gen Ed25519 keys.
 pub const DEFAULT_BIP44_DERIVATION_PATH: Bip44Path = Bip44Path::new(
     Bip44CoinType::GEN,
     Bip44Account::ZERO,
@@ -278,7 +386,7 @@ mod tests {
     #[test]
     fn bip44_path_getters_return_typed_components() {
         let path = Bip44Path::new(
-            Bip44CoinType::new(9000).expect("valid coin type"),
+            Bip44CoinType::GEN,
             Bip44Account::new(1).expect("valid account"),
             Bip44Change::new(2).expect("valid change"),
             Bip44AddressIndex::new(3).expect("valid address index"),
@@ -292,14 +400,65 @@ mod tests {
             path.address_index(),
             Bip44AddressIndex::new(3).expect("valid address index")
         );
-        assert_eq!(path.segments(), [44, 9000, 1, 2, 3]);
+        assert_eq!(path.segments(), [44, Bip44CoinType::GEN.get(), 1, 2, 3]);
+        assert_eq!(
+            path.to_string(),
+            format!("m/44'/{}'/1'/2/3", Bip44CoinType::GEN.get())
+        );
     }
 
     #[test]
     fn default_bip44_derivation_path_matches_expected_segments() {
         assert_eq!(
             DEFAULT_BIP44_DERIVATION_PATH.segments(),
-            [44, 9000, 0, 0, 0]
+            [44, Bip44CoinType::GEN.get(), 0, 0, 0]
+        );
+        assert_eq!(
+            DEFAULT_BIP44_DERIVATION_PATH.to_string(),
+            format!("m/44'/{}'/0'/0/0", Bip44CoinType::GEN.get())
+        );
+    }
+
+    #[test]
+    fn bip44_path_parses_valid_string_representation() {
+        let path = format!("m/44'/{}'/1'/0/7", Bip44CoinType::GEN.get())
+            .parse::<Bip44Path>()
+            .expect("valid path");
+
+        assert_eq!(path.coin_type(), Bip44CoinType::GEN);
+        assert_eq!(path.account(), Bip44Account::new(1).expect("valid account"));
+        assert_eq!(path.change(), Bip44Change::EXTERNAL);
+        assert_eq!(
+            path.address_index(),
+            Bip44AddressIndex::new(7).expect("valid address index")
+        );
+    }
+
+    #[test]
+    fn bip44_path_rejects_invalid_format() {
+        assert_that!(
+            "44'/218'/0'/0/0".parse::<Bip44Path>(),
+            err(pat!(EddsaDerivationError::InvalidDerivationPathFormat))
+        );
+    }
+
+    #[test]
+    fn bip44_path_rejects_non_bip44_purpose() {
+        assert_that!(
+            "m/45'/218'/0'/0/0".parse::<Bip44Path>(),
+            err(pat!(EddsaDerivationError::InvalidDerivationPathPurpose))
+        );
+    }
+
+    #[test]
+    fn bip44_path_rejects_hardened_change_segment() {
+        assert_that!(
+            "m/44'/218'/0'/0'/7".parse::<Bip44Path>(),
+            err(pat!(
+                EddsaDerivationError::UnexpectedDerivationPathHardeningMarker {
+                    component: eq(&"change"),
+                }
+            ))
         );
     }
 }

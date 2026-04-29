@@ -9,8 +9,8 @@ pub mod spawn_callback_fungible {
     pub mod root {
         use alloc::format;
         use alloc::string::{String, ToString};
+        use fungible_token::FungibleTokenError;
         use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
-        use fungible_token::{FungibleTokenClient, FungibleTokenError};
         use genie::prelude::{Component, Debug, Storage};
         use genie::{
             AmountInSubunits, GvmComponentId, GvmError, Result, StorageKey, deploy, error_type,
@@ -55,14 +55,12 @@ pub mod spawn_callback_fungible {
             }
 
             /// Install a fungible token holder owned by this contract for callback testing.
+            ///
+            /// This test intentionally targets the fixed `gen_token` deployment so the callback
+            /// coverage stays focused on spawn/error propagation instead of token selection.
             #[owner]
-            pub async fn install_holder(ft_root: GvmComponentId) -> Result<()> {
-                let install_result = FungibleTokenClient::installer()
-                    .holder
-                    .install(*ft_root.header().contract())
-                    .await?;
-
-                let holder: ft_gen_token::Holder = install_result.installed_component.try_into()?;
+            pub async fn install_holder() -> Result<()> {
+                let holder = ft_gen_token::Holder::install().await?;
 
                 Storage::save_by_key(StorageKey::from(HOLDER_KEY), holder)?;
                 Debug::log(format!(
@@ -77,7 +75,7 @@ pub mod spawn_callback_fungible {
             pub fn get_holder_id() -> Result<GvmComponentId> {
                 let holder: ft_gen_token::Holder =
                     Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
-                Ok(*holder.component_id())
+                Ok(*holder)
             }
 
             /// Spawn a fungible token transfer that is expected to fail with InsufficientFunds.
@@ -86,7 +84,7 @@ pub mod spawn_callback_fungible {
                 let holder: ft_gen_token::Holder =
                     Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
 
-                let future = holder.remote.transfer(amount, holder, true);
+                let future = holder.remote.transfer_with_confirmation(amount, holder);
 
                 let my_client = super::SpawnCallbackFungibleClient::new(
                     Component::current_operation_context().to,
@@ -110,7 +108,7 @@ pub mod spawn_callback_fungible {
                 let holder: ft_gen_token::Holder =
                     Storage::load_by_key(StorageKey::from(HOLDER_KEY))?;
 
-                let future = holder.remote.transfer(amount, holder, true);
+                let future = holder.remote.transfer_with_confirmation(amount, holder);
                 future.spawn();
                 Ok(())
             }
@@ -121,7 +119,6 @@ pub mod spawn_callback_fungible {
                 _result: (),
                 _amount: AmountInSubunits,
                 _recipient: ft_gen_token::Holder,
-                _wait_for_confirmation: bool,
             ) -> Result<()> {
                 Debug::log("FT transfer succeeded (unexpected in insufficient funds test)");
                 Storage::save_by_key(
@@ -138,7 +135,6 @@ pub mod spawn_callback_fungible {
                 err: GvmError,
                 _amount: AmountInSubunits,
                 _recipient: ft_gen_token::Holder,
-                _wait_for_confirmation: bool,
             ) -> Result<()> {
                 Debug::log(format!("FT transfer failed with error: {err:?}"));
 
@@ -157,11 +153,11 @@ pub mod spawn_callback_fungible {
                         )?;
                         Storage::save_by_key(
                             StorageKey::from(FT_ERROR_AVAILABLE_KEY),
-                            available.0.to_string(),
+                            u128::from(available).to_string(),
                         )?;
                         Storage::save_by_key(
                             StorageKey::from(FT_ERROR_REQUIRED_KEY),
-                            required.0.to_string(),
+                            u128::from(required).to_string(),
                         )?;
                         Err(
                             SpawnCallbackFungibleError::TransferFailedInsufficientFunds {

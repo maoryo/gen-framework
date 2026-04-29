@@ -15,8 +15,8 @@ use crate::type_validation::verify_and_extract_return_type;
 /// # Returns
 /// * A TokenStream containing the generated stub functions and supporting code
 pub fn generate_user_side_stubs_from_trait(input_trait: TokenStream2) -> TokenStream2 {
-    let input_trait = syn::parse2::<ItemTrait>(input_trait).expect("Expected a trait");
-    let stubs = &input_trait
+    let parsed_trait = syn::parse2::<ItemTrait>(input_trait).expect("Expected a trait");
+    let stubs = &parsed_trait
         .items
         .iter()
         .map(|item| {
@@ -36,6 +36,21 @@ pub fn generate_user_side_stubs_from_trait(input_trait: TokenStream2) -> TokenSt
         };
         #[cfg(target_arch = "riscv32")]
         use ecalls::interface::EcallCode;
+
+        // Must match ECALL_DATA_SIZE_BYTES in metacomputer/execution/gvm/transpiler/src/layout.rs!
+        #[cfg(target_arch = "riscv32")]
+        const ECALL_MAX_RETURN_SIZE: usize = 0x10000; // 64KB
+
+        // SAFETY: This static mutable buffer is safe to use because:
+        // 1. RISC-V contracts execute single-threaded - no concurrent access is possible
+        // 2. Ecalls are synchronous - buffer contents are consumed before the next ecall
+        // 3. The buffer is placed in the dedicated .ecall_data linker section with fixed 64KB size
+        // 4. All access is scoped within a single ecall invocation
+        #[cfg(target_arch = "riscv32")]
+        #[expect(unsafe_code)]
+        #[unsafe(link_section = ".ecall_data")]
+        static mut ECALL_DATA_BUF: [u8; ECALL_MAX_RETURN_SIZE] = [0u8; ECALL_MAX_RETURN_SIZE];
+
         pub struct EcallClient;
 
         impl EcallClient {
@@ -128,13 +143,9 @@ fn get_result_prepare_and_asm_statement(
             let rust_type = &**boxed_type;
             let result_prepare_assignment = quote! {
                 #[cfg(target_arch = "riscv32")]
-                const MAX_RETURN_SIZE: usize = 1024 * 64;
+                let mut return_size = ECALL_MAX_RETURN_SIZE;
                 #[cfg(target_arch = "riscv32")]
-                let mut return_size = MAX_RETURN_SIZE;
-                #[cfg(target_arch = "riscv32")]
-                let mut return_data = [0u8; MAX_RETURN_SIZE];
-                #[cfg(target_arch = "riscv32")]
-                let mut return_data_ptr = return_data.as_mut_ptr() as u32;
+                let mut return_data_ptr = core::ptr::addr_of_mut!(ECALL_DATA_BUF) as u32;
             };
             let result_asm_statement = quote! {
                 // TODO: support return without serialization for simple or known types
@@ -145,7 +156,7 @@ fn get_result_prepare_and_asm_statement(
             let return_handling_statement = quote! {
                 #[cfg(target_arch = "riscv32")]
                 {
-                    if return_size > MAX_RETURN_SIZE {
+                    if return_size > ECALL_MAX_RETURN_SIZE {
                         return Err(EcallError::ReturnSizeTooLarge);
                     }
                     match EcallError::try_from(return_data_ptr) {
@@ -153,7 +164,13 @@ fn get_result_prepare_and_asm_statement(
                             Err(error_code)
                         }
                         Err(_) => {
-                            let return_val: #rust_type = borsh::from_slice(&return_data[..return_size])
+                            #[expect(unsafe_code)]
+                            // SAFETY: return_data_ptr points to the .ecall_data section buffer,
+                            // and return_size has been validated to be <= ECALL_MAX_RETURN_SIZE.
+                            let return_data = unsafe {
+                                core::slice::from_raw_parts(return_data_ptr as *const u8, return_size)
+                            };
+                            let return_val: #rust_type = borsh::from_slice(return_data)
                                 .map_err(|_| EcallError::InternalError)?;
                             Ok(return_val)
                         }

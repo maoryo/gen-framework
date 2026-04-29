@@ -13,7 +13,7 @@ use crate::context::VALIDATOR_RPC_URL_ENV_VAR;
 use crate::seed::TestSeed;
 use crate::validator_container::{ContainerVolume, ValidatorContainer, ValidatorContainerConfig};
 use crate::validator_subprocess::{ValidatorSubprocess, ValidatorSubprocessConfig};
-use crate::{DEFAULT_RPC_PORT, EntityFactory, TestContext};
+use crate::{DEFAULT_RPC_PORT, TestContext, TestSignerFactory};
 
 /// Default RPC HOST for External mode.
 const DEFAULT_RPC_LOCALHOST: &str = "http://127.0.0.1";
@@ -110,15 +110,15 @@ pub async fn create_external_context(seed: TestSeed) -> TestContext {
     let rpc_url = env::var(VALIDATOR_RPC_URL_ENV_VAR)
         .unwrap_or_else(|_| format!("{DEFAULT_RPC_LOCALHOST}:{DEFAULT_RPC_PORT}"));
 
-    let rpc_url = rpc_url.trim();
+    let resolved_rpc_url = rpc_url.trim();
     assert!(
-        !rpc_url.is_empty(),
+        !resolved_rpc_url.is_empty(),
         "VALIDATOR_RPC_URL must not be empty in external mode"
     );
 
-    eprintln!("Connecting to external validator: {rpc_url}");
+    eprintln!("Connecting to external validator: {resolved_rpc_url}");
 
-    build_test_context(rpc_url.to_owned(), seed, Instant::now())
+    build_test_context(resolved_rpc_url.to_owned(), seed, Instant::now())
 }
 
 /// Creates a context with a test-managed validator subprocess.
@@ -145,13 +145,13 @@ async fn create_subprocess_context(seed: TestSeed) -> TestContext {
     let rpc_url = subprocess.rpc_url().to_owned();
     let ready_at = subprocess.ready_at();
 
-    let http_client = new_http_client(&rpc_url, ClientConfig::builder().build())
+    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
         .expect("HTTP client creation should succeed");
 
     TestContext::builder()
         .rpc_url(rpc_url)
         .http_client(http_client)
-        .entity_factory(EntityFactory::new(seed))
+        .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .subprocess(subprocess)
         .build()
@@ -198,14 +198,14 @@ pub async fn create_test_container_context_with_volumes(
     let rpc_url = container.rpc_url().to_owned();
     let ready_at = container.ready_at();
 
-    let http_client = new_http_client(&rpc_url, ClientConfig::builder().build())
+    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
         .expect("HTTP client creation should succeed");
 
     // Container is wrapped in Arc for sharing with CLI executors
     TestContext::builder()
         .rpc_url(rpc_url)
         .http_client(http_client)
-        .entity_factory(EntityFactory::new(seed))
+        .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .container(Arc::new(container))
         .build()
@@ -213,13 +213,13 @@ pub async fn create_test_container_context_with_volumes(
 
 /// Builds a TestContext from the given parameters.
 pub fn build_test_context(rpc_url: String, seed: TestSeed, ready_at: Instant) -> TestContext {
-    let http_client = new_http_client(&rpc_url, ClientConfig::builder().build())
+    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
         .expect("HTTP client creation should succeed");
 
     TestContext::builder()
         .rpc_url(rpc_url)
         .http_client(http_client)
-        .entity_factory(EntityFactory::new(seed))
+        .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .build()
 }

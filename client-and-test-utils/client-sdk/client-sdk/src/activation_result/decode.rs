@@ -6,6 +6,8 @@ use gen_events::KernelEventKind;
 use gen_events::{GvmEventPayload, KernelEvent};
 use gen_rpc_client::types::{ActivationInfo, Event};
 
+use crate::types::GvmError;
+
 /// Errors for activation-result extraction and decoding.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ActivationResultError {
@@ -18,8 +20,8 @@ pub enum ActivationResultError {
     ActivationResultDecodeFailed { message: String },
 
     /// The activation finished with an execution error.
-    #[error("activation execution failed: {details}")]
-    ExecutionFailed { details: String },
+    #[error("activation execution failed: {error}")]
+    ExecutionFailed { error: GvmError },
 
     /// Borsh decoding of the Ok bytes into the requested type failed.
     #[error("failed to decode ok bytes: {message}")]
@@ -59,9 +61,7 @@ pub fn extract_activation_ok_bytes(
             let (_, call_result) = data.into_parts();
             match call_result {
                 Ok(bytes) => Ok(bytes.to_vec()),
-                Err(err) => Err(ActivationResultError::ExecutionFailed {
-                    details: err.to_string(),
-                }),
+                Err(err) => Err(ActivationResultError::ExecutionFailed { error: err }),
             }
         }
         other => Err(ActivationResultError::ActivationResultDecodeFailed {
@@ -104,7 +104,6 @@ pub fn find_activation_result_event(events: &[Event]) -> Option<&Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::GvmError;
     use bytes::Bytes;
     use chrono::Utc;
     use gen_errors::gvm_error::GvmErrorDetails;
@@ -174,11 +173,9 @@ mod tests {
     #[test]
     fn activation_result_err_is_execution_failed_for_extract_and_decode() {
         let err = GvmError::EcallError(GvmErrorDetails::new("EcallError", "boom"));
-        let expected_details = err.to_string();
-
         let payload = GvmEventPayload::KernelEvent(KernelEvent::async_entrypoint_call_result(
             UniqueExecutionId::default(),
-            Err(err),
+            Err(err.clone()),
         ));
         let payload_bytes = borsh::to_vec(&payload).expect("borsh encode payload envelope");
 
@@ -186,17 +183,13 @@ mod tests {
         let got_extract = extract_activation_ok_bytes(&info).expect_err("should fail");
         assert_eq!(
             got_extract,
-            ActivationResultError::ExecutionFailed {
-                details: expected_details.clone()
-            }
+            ActivationResultError::ExecutionFailed { error: err.clone() }
         );
 
         let got_decode = decode_activation_result::<u32>(&info).expect_err("should fail");
         assert_eq!(
             got_decode,
-            ActivationResultError::ExecutionFailed {
-                details: expected_details
-            }
+            ActivationResultError::ExecutionFailed { error: err }
         );
     }
 

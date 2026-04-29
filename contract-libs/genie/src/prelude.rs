@@ -9,19 +9,20 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::ops::{Deref, DerefMut};
 use ecalls::types::{
-    CallbackResult, ComponentCall, FunctionCall, SpawnCallbackSpec, SpawnComponentCall, UserEvent,
-    UserOperationMetadata,
+    CallbackResult, ComponentCall, ExecutionError, SpawnCallbackSpec, SpawnComponentCall, UserEvent,
 };
 use gen_contract_metadata::abi::GENIE_SELF_STORAGE_KEY;
-use gen_errors::gvm_error::{GvmError, GvmErrorDetails};
+use gen_errors::gvm_error::{GvmError, GvmErrorDetails, GvmResult};
 use gen_types::{
-    CallerIdentity, CurrentOperationContext, Permissions, Result, StorageKey, TypedOnErrorCallback,
+    ComponentOwner, CurrentOperationContext, Permissions, Result, StorageKey, TypedOnErrorCallback,
     TypedOnResultCallback, TypedOnSuccessCallback,
 };
 use libg::execution_context::ExecutionContext;
 use vm_primitives::EntityId;
 use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
 use vm_primitives::string_to_storage_key;
+
+pub use ecalls::types::{CallOptions, DelegatedAccessScopeTarget};
 /// A guard that holds a value loaded from storage. When the guard is dropped,
 /// the value is automatically committed back to storage.
 ///
@@ -85,12 +86,6 @@ impl<T: Clone + BorshSerialize + 'static> Drop for StorageGuard<T> {
     }
 }
 
-// TODO: fix these types to concrete types. (only placeholders for now)
-// https://linear.app/genlabs/issue/GF-76/add-proper-and-extensive-documentation-to-all-entities-in-genie
-
-// TODO:: implement these functions
-// Issue: https://linear.app/genlabs/issue/GF-58/implement-storage-and-runtime-functions-in-genlibrs
-
 /// Storage operations manager providing convenient methods for persistence operations.
 ///
 /// All storage operations are performed within the current component's storage context
@@ -138,10 +133,9 @@ impl Storage {
     }
 
     /// Helper method to delete an object from storage.
-    fn delete_from_storage<T: 'static>(key: Option<StorageKey>) -> Result<()> {
+    fn delete_from_storage<T: 'static>(key: Option<StorageKey>) {
         let storage_key = StorageKey::generate_key::<T>(key);
         ExecutionContext::storage_delete(&storage_key);
-        Ok(())
     }
 
     /// Saves an object to storage with a specific key.
@@ -200,7 +194,8 @@ impl Storage {
     /// # Errors
     /// Returns an error if the storage operation fails, the object doesn't exist,
     pub fn delete<T: 'static>() -> Result<()> {
-        Self::delete_from_storage::<T>(None)
+        Self::delete_from_storage::<T>(None);
+        Ok(())
     }
 
     /// Deletes an object from storage by its key.
@@ -211,7 +206,8 @@ impl Storage {
     /// # Errors
     /// Returns an error if the storage operation fails, the object doesn't exist or deserialization fails.
     pub fn delete_by_key<T: 'static>(key: StorageKey) -> Result<()> {
-        Self::delete_from_storage::<T>(Some(key))
+        Self::delete_from_storage::<T>(Some(key));
+        Ok(())
     }
 
     /// Loads an object from storage using its default key.
@@ -367,7 +363,7 @@ pub struct ComponentCallFuture<T, Args = ()> {
     target: GvmComponentId,
     entry_point: String,
     input: Vec<u8>,
-    metadata: Option<UserOperationMetadata>,
+    options: CallOptions,
     _phantom: PhantomData<fn(Args) -> T>,
 }
 
@@ -386,26 +382,60 @@ where
             target,
             entry_point: entry_point.into(),
             input,
-            metadata: None,
+            options: CallOptions::new(),
             _phantom: PhantomData,
         }
     }
 
-    /// Adds metadata to this call, including delegated access modifiers.
-    ///
-    /// Delegated access allows the caller to grant their permissions to the called
-    /// component for the duration of the call chain.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let metadata = UserOperationMetadata::new()
-    ///     .with_delegated_access(UserDelegatedAccessModifierContainer::from_single(modifier));
-    /// component.function(args).with_metadata(metadata).await?;
-    /// ```
-    pub fn with_metadata(mut self, metadata: UserOperationMetadata) -> Self {
-        self.metadata = Some(metadata);
+    /// Adds structured call options to this component call future.
+    pub fn with_options(mut self, options: CallOptions) -> Self {
+        self.options = self.options.merge(options);
         self
+    }
+
+    /// Awaits this remote call, auto-creating the target entity and retrying once.
+    ///
+    /// This helper is useful for flows that should transparently recover when the
+    /// destination entity does not exist yet.
+    ///
+    /// # Returns
+    ///
+    /// Returns the remote call output if either the initial attempt or the retry succeeds.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original delivery error when the call fails for any reason
+    /// other than `UndefinedEntity(target_entity)`. Returns an error if entity creation
+    /// fails or if the retry also fails.
+    pub async fn with_entity_auto_creation(self) -> CallbackResult<T> {
+        let target = self.target;
+        let target_entity_id = *target.component_entity_id();
+        let entry_point = self.entry_point;
+        let input = self.input;
+        let options = self.options;
+        let first_attempt = Self {
+            target,
+            entry_point: entry_point.clone(),
+            input: input.clone(),
+            options: options.clone(),
+            _phantom: PhantomData,
+        };
+
+        match first_attempt.await {
+            Ok(output) => Ok(output),
+            Err(delivery_error) => {
+                Component::create_undefined_entity_if_needed(delivery_error, target_entity_id)
+                    .await?;
+                Self {
+                    target,
+                    entry_point,
+                    input,
+                    options,
+                    _phantom: PhantomData,
+                }
+                .await
+            }
+        }
     }
 
     /// Spawns this future for asynchronous execution.
@@ -428,7 +458,7 @@ where
     ///     .on_success(client.component.callbacks.success_handler);
     /// ```
     pub fn spawn(self) -> SpawnHandle<T, Args> {
-        SpawnHandle::new(self.target, self.entry_point, self.input, self.metadata)
+        SpawnHandle::new(self.target, self.entry_point, self.input, self.options)
     }
 }
 
@@ -443,11 +473,8 @@ where
         _cx: &mut core::task::Context<'_>,
     ) -> core::task::Poll<Self::Output> {
         let next_step = ecalls::types::NextExecutionStep::AsyncRequest {
-            component_call: ComponentCall {
-                target: self.target,
-                call_data: FunctionCall::new(&self.entry_point, self.input.clone()),
-                metadata: self.metadata.clone(),
-            },
+            component_call: ComponentCall::new(self.target, &self.entry_point, self.input.clone())
+                .with_options(self.options.clone()),
         };
 
         let result = ExecutionContext::yield_execution(next_step).map_err(|e| {
@@ -474,14 +501,14 @@ struct SpawnData {
     target: GvmComponentId,
     entry_point: String,
     input: Vec<u8>,
-    metadata: Option<UserOperationMetadata>,
+    options: CallOptions,
 }
 
 struct SpawnBase<T, Args> {
     target: Option<GvmComponentId>,
     entry_point: Option<String>,
     input: Option<Vec<u8>>,
-    metadata: Option<UserOperationMetadata>,
+    options: CallOptions,
     _phantom: PhantomData<fn(Args) -> T>,
 }
 
@@ -490,13 +517,13 @@ impl<T, Args> SpawnBase<T, Args> {
         target: GvmComponentId,
         entry_point: String,
         input: Vec<u8>,
-        metadata: Option<UserOperationMetadata>,
+        options: CallOptions,
     ) -> Self {
         Self {
             target: Some(target),
             entry_point: Some(entry_point),
             input: Some(input),
-            metadata,
+            options,
             _phantom: PhantomData,
         }
     }
@@ -506,7 +533,7 @@ impl<T, Args> SpawnBase<T, Args> {
             target: None,
             entry_point: None,
             input: None,
-            metadata: None,
+            options: CallOptions::new(),
             _phantom: PhantomData,
         }
     }
@@ -521,7 +548,7 @@ impl<T, Args> SpawnBase<T, Args> {
                 target: t,
                 entry_point: e,
                 input: i,
-                metadata: self.metadata.take(),
+                options: core::mem::take(&mut self.options),
             }),
             _ => None,
         }
@@ -534,7 +561,7 @@ impl<T, Args> SpawnBase<T, Args> {
                 spawn_data.entry_point,
                 spawn_data.input,
                 spec,
-                spawn_data.metadata,
+                spawn_data.options,
             );
         }
     }
@@ -566,9 +593,9 @@ impl<T, Args> SpawnHandle<T, Args> {
         target: GvmComponentId,
         entry_point: String,
         input: Vec<u8>,
-        metadata: Option<UserOperationMetadata>,
+        options: CallOptions,
     ) -> Self {
-        Self(SpawnBase::new(target, entry_point, input, metadata))
+        Self(SpawnBase::new(target, entry_point, input, options))
     }
 
     /// Attaches a single callback that receives the raw result (success or error).
@@ -606,7 +633,7 @@ impl<T, Args> SpawnHandle<T, Args> {
                 spawn_data.target,
                 spawn_data.entry_point,
                 spawn_data.input,
-                spawn_data.metadata,
+                spawn_data.options,
             ),
             error_callback: callback.entry_point.0.into(),
         }
@@ -636,7 +663,7 @@ impl<T, Args> SpawnHandle<T, Args> {
                 spawn_data.target,
                 spawn_data.entry_point,
                 spawn_data.input,
-                spawn_data.metadata,
+                spawn_data.options,
             ),
             success_callback: callback.entry_point.0.into(),
         }
@@ -718,21 +745,18 @@ impl Async {
     /// * `entry_point` - The entry point function name
     /// * `input` - Serialized input parameters
     /// * `callback` - Callback specification to execute when the call completes
-    /// * `metadata` - Optional operation metadata including delegated access
+    /// * `options` - Structured call options including delegated-access metadata
     fn spawn(
         target: GvmComponentId,
         entry_point: impl Into<String>,
         input: Vec<u8>,
         callback: SpawnCallbackSpec,
-        metadata: Option<UserOperationMetadata>,
+        options: CallOptions,
     ) {
         let entry_point_str = entry_point.into();
         let spawn_call = SpawnComponentCall {
-            component_call: ComponentCall {
-                target,
-                call_data: FunctionCall::new(&entry_point_str, input),
-                metadata,
-            },
+            component_call: ComponentCall::new(target, &entry_point_str, input)
+                .with_options(options),
             callback,
         };
 
@@ -813,16 +837,66 @@ impl Component {
 
     /// Gets the owner of the current component, if one exists.
     ///
-    /// The owner is the `CallerIdentity` (i.e., `DefaultGvmOrigin`) that owns/controls
+    /// The owner is the `ComponentOwner` that owns/controls
     /// this component. This can be either:
-    /// - `CallerIdentity::Signer(signer)` - owned by an external wallet/user
-    /// - `CallerIdentity::Component(component_id)` - owned by another component
+    /// - `ComponentOwner::Signer(signer)` - owned by an external wallet/user
+    /// - `ComponentOwner::Component(component_id)` - owned by another component
+    /// - `ComponentOwner::Canonical` - canonically owned by the entity-matching signer
     ///
     /// # Returns
-    /// `Some(CallerIdentity)` of the owning entity, or `None` if the component
+    /// `Some(ComponentOwner)` of the owning entity, or `None` if the component
     /// has no owner.
-    pub fn get_owner() -> Option<CallerIdentity> {
-        ExecutionContext::const_execution_metadata().owner
+    pub fn get_owner() -> Option<ComponentOwner> {
+        ExecutionContext::const_execution_metadata().owner.clone()
+    }
+
+    /// Returns the undefined entity ID carried by a GVM delivery error, if present.
+    ///
+    /// # Arguments
+    ///
+    /// * `error` - The delivery error to inspect
+    ///
+    /// # Returns
+    ///
+    /// Returns `Some(EntityId)` when `error` is `ExecutionError::UndefinedEntity`,
+    /// otherwise returns `None`.
+    pub fn undefined_entity_id(error: &GvmError) -> Option<EntityId> {
+        match error.try_as::<ExecutionError>() {
+            Some(ExecutionError::UndefinedEntity(entity_id)) => Some(entity_id),
+            _ => None,
+        }
+    }
+
+    /// Creates the expected entity when a delivery error is `UndefinedEntity`.
+    ///
+    /// # Arguments
+    ///
+    /// * `error` - The delivery error to inspect and potentially recover from
+    /// * `entity_id` - The entity that should be created when `error` refers to it
+    ///
+    /// # Returns
+    ///
+    /// Returns `Ok(())` when `error` is `UndefinedEntity(entity_id)` and entity creation
+    /// succeeds.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original `error` unchanged when it is not
+    /// `UndefinedEntity(entity_id)`. Returns an entity-creation error when the
+    /// entity should be created but creation fails.
+    pub async fn create_undefined_entity_if_needed(
+        error: GvmError,
+        entity_id: EntityId,
+    ) -> GvmResult<()> {
+        match Self::undefined_entity_id(&error) {
+            Some(undefined_entity_id) if undefined_entity_id == entity_id => {
+                Self::create_entity_with_id(entity_id)
+                    .await
+                    .map_err(GvmError::from)?;
+                Ok(())
+            }
+            _ => Err(error),
+        }
     }
 
     /// Creates a new empty entity on the blockchain.
@@ -860,19 +934,51 @@ impl Component {
         future.await.map_err(Into::into)
     }
 
-    /// Sets a default route for component routing.
+    /// Creates a new entity at a specific entity ID.
     ///
-    /// This creates a mapping from `(route_to.contract, targeted_component)` to `route_to`.
-    /// When a caller targets a component with a mismatched contract, this route will be
-    /// used to resolve the actual component to call.
-    ///
-    /// Both the targeted component and the `route_to` component must be within the same
-    /// entity as the caller.
+    /// The created entity's account is canonically owned by that entity's signer.
     ///
     /// # Arguments
     ///
-    /// * `routing_component` - The component being targeted when we dont know the route. If `None`,
-    ///   set for self, and uses the current component's index.
+    /// * `entity_id` - The entity ID to create
+    ///
+    /// # Returns
+    ///
+    /// The entity ID of the newly created entity.
+    ///
+    /// # Errors
+    /// Returns an error if entity creation fails or if the caller lacks permission.
+    pub async fn create_entity_with_id(entity_id: EntityId) -> Result<EntityId> {
+        let me = Component::current_operation_context().to;
+        let my_entity = *me.component_entity_id();
+
+        let account_id = GvmComponentId::account_for(my_entity);
+
+        let input = borsh::to_vec(&entity_id).map_err(|e| {
+            GenieError::SerializationError(alloc::format!("Failed to serialize entity_id: {e:?}"))
+        })?;
+
+        let future: ComponentCallFuture<EntityId> = ComponentCallFuture::new(
+            account_id,
+            ecalls::types::ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC,
+            input,
+        );
+
+        future.await.map_err(Into::into)
+    }
+
+    /// Sets a default route for component routing.
+    ///
+    /// This creates a mapping from `(route_to.contract, current_component_index)` to `route_to`,
+    /// where `current_component_index` is derived from `*me.header().index()` for the caller.
+    /// When a caller targets its own component index with a mismatched contract, this route
+    /// will be used to resolve the actual component to call.
+    ///
+    /// The route always targets the current component. Both that component and `route_to`
+    /// must be within the same entity.
+    ///
+    /// # Arguments
+    ///
     /// * `route_to` - The component to route calls to. Must be in the same entity as the caller.
     ///   The contract is extracted from this component's header.
     ///
@@ -884,17 +990,14 @@ impl Component {
     ///
     /// * Returns `InvalidInput` if `route_to` is from a different entity than the caller.
     /// * Returns an error if the storage operation fails or if the caller lacks
-    ///   permission to set routes on the targeted component.
+    ///   permission to set routes on the current component.
     ///
     /// # Access Control
     ///
     /// This function can only be called by a component that has Owner or Private
-    /// permission on the targeted component.
-    // TODO: (GVM-734) - Remove remove routing_component, once implemented - as routing_component can only be None.
-    pub async fn set_default_route(
-        routing_component: Option<ecalls::types::GvmComponentIndex>,
-        route_to: GvmComponentId,
-    ) -> Result<()> {
+    /// permission on itself. The targeted component index is always the caller's
+    /// own `*me.header().index()`.
+    pub async fn set_default_route(route_to: GvmComponentId) -> Result<()> {
         let me = Component::current_operation_context().to;
         let my_entity = *me.component_entity_id();
 
@@ -906,7 +1009,7 @@ impl Component {
         }
 
         let gvm_contract = *route_to.header().contract();
-        let targeted = routing_component.unwrap_or_else(|| *me.header().index());
+        let targeted = *me.header().index();
         let resolved_index = *route_to.header().index();
 
         let account_id = GvmComponentId::account_for(my_entity);
@@ -926,17 +1029,14 @@ impl Component {
         future.await.map_err(Into::into)
     }
 
-    /// Gets the default route for the given contract and targeted component.
+    /// Gets the default route for the given contract on the current component.
     ///
     /// # Arguments
     ///
-    /// * `gvm_contract` - The contract being targeted
-    /// * `targeted_component` - The component type being logically targeted. If `None`,
-    ///   uses the current component's index.
-    ///
+    /// * `gvm_contract` - The contract to look up for the caller's current component index
     /// # Returns
     ///
-    /// * `Ok(Some(GvmComponentIndex))` if a route exists
+    /// * `Ok(Some(GvmComponentIndex))` if a route exists for `(*me.header().index(), gvm_contract)`
     /// * `Ok(None)` if no route is defined
     ///
     /// # Errors
@@ -944,12 +1044,11 @@ impl Component {
     /// Returns an error if the storage operation fails.
     pub async fn get_default_route(
         gvm_contract: crate::GvmContract,
-        targeted_component: Option<ecalls::types::GvmComponentIndex>,
     ) -> Result<Option<ecalls::types::GvmComponentIndex>> {
         let me = Component::current_operation_context().to;
         let my_entity = *me.component_entity_id();
 
-        let targeted = targeted_component.unwrap_or_else(|| *me.header().index());
+        let targeted = *me.header().index();
 
         let account_id = GvmComponentId::account_for(my_entity);
 
@@ -969,17 +1068,15 @@ impl Component {
         future.await.map_err(Into::into)
     }
 
-    /// Removes a default route for the given contract and targeted component.
+    /// Removes the default route for the given contract on the current component.
     ///
     /// After removal, requests with a mismatched contract will fail instead of
     /// being routed to a proxy component.
     ///
     /// # Arguments
     ///
-    /// * `gvm_contract` - The contract being targeted
-    /// * `targeted_component` - The component type being logically targeted. If `None`,
-    ///   uses the current component's index.
-    ///
+    /// * `gvm_contract` - The contract whose route should be removed for the caller's
+    ///   current component index
     /// # Returns
     ///
     /// `Ok(())` on success.
@@ -987,21 +1084,17 @@ impl Component {
     /// # Errors
     ///
     /// Returns an error if the storage operation fails or if the caller lacks
-    /// permission to remove routes on the targeted component.
+    /// permission to remove routes on the current component.
     ///
     /// # Access Control
     ///
-    /// This function can only be called by:
-    /// - The owner of the targeted component, OR
-    /// - A component within the same entity as the targeted component
-    pub async fn remove_default_route(
-        gvm_contract: crate::GvmContract,
-        targeted_component: Option<ecalls::types::GvmComponentIndex>,
-    ) -> Result<()> {
+    /// This function can only be called on the caller's own component index,
+    /// derived from `*me.header().index()`.
+    pub async fn remove_default_route(gvm_contract: crate::GvmContract) -> Result<()> {
         let me = Component::current_operation_context().to;
         let my_entity = *me.component_entity_id();
 
-        let targeted = targeted_component.unwrap_or_else(|| *me.header().index());
+        let targeted = *me.header().index();
 
         let account_id = GvmComponentId::account_for(my_entity);
 
@@ -1114,8 +1207,8 @@ impl Event {
     pub fn emit<T: EventTypeName>(event: &T) {
         let data = borsh::to_vec(event).expect("Event serialization should not fail");
         let event_name = T::event_type_name();
-        let event = UserEvent::new(event_name.to_string(), data);
-        ExecutionContext::emit_event(event);
+        let user_event = UserEvent::new(event_name.to_string(), data);
+        ExecutionContext::emit_event(user_event);
     }
 }
 
@@ -1128,7 +1221,178 @@ impl Debug {
     /// # Arguments
     /// * `message` - The message to log for debugging, must implement `core::fmt::Display`
     pub fn log<T: fmt::Display>(message: T) {
-        let message = message.to_string();
-        ExecutionContext::debug_message(&message);
+        let message_str = message.to_string();
+        ExecutionContext::debug_message(&message_str);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ecalls::types::SameEntityComponentCall;
+    use vm_primitives::VmComponentIndex;
+    use vm_primitives::gvm::{
+        ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
+        GvmComponentIndex, GvmContract, GvmPushIndex,
+    };
+    use vm_primitives::{
+        AbacAttribute, AbacAttributes, GrantScope, UserDelegatedAccessModifier,
+        UserDelegatedAccessModifierContainer, UserOperationMetadata,
+    };
+
+    struct ScopeWrapper(GvmComponentId);
+
+    impl DelegatedAccessScopeTarget for ScopeWrapper {
+        fn delegated_access_scope_target(&self) -> GvmComponentId {
+            self.0
+        }
+    }
+
+    fn make_entity_id(byte: u8) -> EntityId {
+        let mut bytes = [0u8; 32];
+        bytes[0] = byte;
+        EntityId::from_bytes(bytes)
+    }
+
+    fn make_component_id(entity_byte: u8, index: u32) -> GvmComponentId {
+        let entity_id = make_entity_id(entity_byte);
+        let root = GvmContract::new(entity_id, GvmComponentIndex::default());
+        let code_id =
+            GvmComponentCodeId::new(entity_id, GvmPushIndex::new(0), ComponentTypeIndex::new(0));
+
+        GvmComponentId::new(
+            entity_id,
+            GvmComponentHeader::builder()
+                .version(ContractVersion::LATEST)
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(index)))
+                .contract(root)
+                .component_code_id(code_id)
+                .build(),
+        )
+    }
+
+    #[test]
+    fn call_options_builds_delegated_owner_access_metadata() {
+        let target = make_component_id(1, 1);
+        let scope = make_component_id(2, 2);
+
+        let options =
+            CallOptions::new().with_delegated_owner(DefaultGvmOrigin::Component(target), scope);
+
+        let grant = options
+            .metadata()
+            .and_then(|metadata| metadata.delegated_access())
+            .and_then(|delegated_access| delegated_access.iter().next())
+            .expect("delegated access grant");
+
+        assert_eq!(grant.grantee(), &DefaultGvmOrigin::Component(target));
+        assert_eq!(grant.grant_scope(), &GrantScope::Specific(scope));
+        assert_eq!(
+            grant.granted_attributes(),
+            AbacAttributes::from_single(AbacAttribute::Owner)
+        );
+    }
+
+    #[test]
+    fn call_options_merges_multiple_delegated_access_entries() {
+        let target = make_component_id(1, 1);
+        let scope_a = make_component_id(2, 2);
+        let scope_b = make_component_id(3, 3);
+
+        let options = CallOptions::new()
+            .with_delegated_owner(DefaultGvmOrigin::Component(target), scope_a)
+            .with_delegated_owner(DefaultGvmOrigin::Component(target), scope_b);
+
+        assert_eq!(
+            options
+                .metadata()
+                .and_then(|metadata| metadata.delegated_access())
+                .map(|delegated_access| delegated_access.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn component_call_future_with_options_merges_router_seeded_metadata() {
+        let target = make_component_id(1, 1);
+        let scope_a = make_component_id(2, 2);
+        let scope_b = make_component_id(3, 3);
+        let extra_metadata = UserOperationMetadata::default().with_delegated_access(
+            UserDelegatedAccessModifierContainer::from_single(UserDelegatedAccessModifier::new(
+                DefaultGvmOrigin::Component(target),
+                GrantScope::Specific(scope_b),
+                AbacAttributes::from_single(AbacAttribute::Owner),
+            )),
+        );
+
+        let future = ComponentCallFuture::<(), ()>::new(target, "entry", Vec::new())
+            .with_options(
+                CallOptions::new()
+                    .with_delegated_owner(DefaultGvmOrigin::Component(target), scope_a),
+            )
+            .with_options(extra_metadata.into());
+
+        assert_eq!(
+            future
+                .options
+                .metadata()
+                .and_then(|metadata| metadata.delegated_access())
+                .map(|delegated_access| delegated_access.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn delegated_access_scope_target_supports_custom_wrapper_types() {
+        let target = make_component_id(1, 1);
+        let scope = ScopeWrapper(make_component_id(2, 2));
+
+        let options =
+            CallOptions::new().with_delegated_owner(DefaultGvmOrigin::Component(target), scope);
+
+        let grant = options
+            .metadata()
+            .and_then(|metadata| metadata.delegated_access())
+            .and_then(|delegated_access| delegated_access.iter().next())
+            .expect("delegated access grant");
+
+        assert_eq!(
+            grant.grant_scope(),
+            &GrantScope::Specific(make_component_id(2, 2))
+        );
+    }
+
+    #[test]
+    fn same_entity_component_call_with_options_merges_metadata() {
+        let target = make_component_id(1, 1);
+        let scope_a = make_component_id(2, 2);
+        let scope_b = make_component_id(3, 3);
+        let component_header = *target.header();
+
+        let component_call = SameEntityComponentCall::new(component_header, "entry", Vec::new())
+            .with_options(
+                UserOperationMetadata::default()
+                    .with_delegated_access(UserDelegatedAccessModifierContainer::from_single(
+                        UserDelegatedAccessModifier::new(
+                            DefaultGvmOrigin::Component(target),
+                            GrantScope::Specific(scope_a),
+                            AbacAttributes::from_single(AbacAttribute::Owner),
+                        ),
+                    ))
+                    .into(),
+            );
+
+        let options =
+            CallOptions::new().with_delegated_owner(DefaultGvmOrigin::Component(target), scope_b);
+        let configured_call = component_call.with_options(options);
+
+        assert_eq!(
+            configured_call
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.delegated_access())
+                .map(|delegated_access| delegated_access.len()),
+            Some(2)
+        );
     }
 }

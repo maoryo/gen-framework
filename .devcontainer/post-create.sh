@@ -15,12 +15,15 @@ sudo chown -R "$(id -u):$(id -g)" "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.c
 mkdir -p "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin"
 
 # --- System packages ---
-if ! command -v riscv64-unknown-elf-ld &>/dev/null; then
+if ! command -v riscv64-unknown-elf-ld &>/dev/null \
+    || ! command -v protoc &>/dev/null \
+    || [[ ! -f /usr/include/google/protobuf/empty.proto ]]
+then
     echo "Installing system packages..."
     sudo apt-get update
     sudo apt-get install -y --no-install-recommends \
         pkg-config build-essential \
-        gcc-riscv64-unknown-elf libssl-dev gh
+        gcc-riscv64-unknown-elf libssl-dev libpq5 gh libprotobuf-dev protobuf-compiler
     sudo rm -rf /var/lib/apt/lists/*
 else
     echo "System packages already installed"
@@ -59,9 +62,21 @@ else
     fi
 
     echo "Downloading and running install.sh from release..."
+    GEN_VERSION_FILE="${WORKSPACE_ROOT}/.gen-framework-version"
+    if [ ! -f "${GEN_VERSION_FILE}" ]; then
+        echo "ERROR: ${GEN_VERSION_FILE} not found. Every release bundle must include this file."
+        exit 1
+    fi
+    GEN_PINNED_VERSION="$(tr -d '\r\n' < "${GEN_VERSION_FILE}")"
+    if [ -z "${GEN_PINNED_VERSION}" ]; then
+        echo "ERROR: ${GEN_VERSION_FILE} is empty. Expected a semantic version like 1.2.3."
+        exit 1
+    fi
+    echo "Pinned to gen-framework version: ${GEN_PINNED_VERSION}"
+
     TEMP_INSTALL_SCRIPT="$(mktemp)"
-    gh release download -R gen-bc/gen-framework-preview -p "install.sh" -O "${TEMP_INSTALL_SCRIPT}" --clobber
-    bash "${TEMP_INSTALL_SCRIPT}" --install-dir "${HOME}/bin" --non-interactive
+    gh release download "v${GEN_PINNED_VERSION}" -R gen-bc/gen-framework-preview -p "install.sh" -O "${TEMP_INSTALL_SCRIPT}" --clobber
+    bash "${TEMP_INSTALL_SCRIPT}" --install-dir "${HOME}/bin" --non-interactive --version "${GEN_PINNED_VERSION}"
     rm -f "${TEMP_INSTALL_SCRIPT}"
 fi
 

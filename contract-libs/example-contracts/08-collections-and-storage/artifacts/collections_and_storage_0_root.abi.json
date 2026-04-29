@@ -1,0 +1,236 @@
+{
+  "contract_name": "collections_and_storage",
+  "encoding": "Borsh",
+  "module_name": "root",
+  "component_type_index": 0,
+  "methods": [
+    {
+      "name": "add_score",
+      "access_modifier": "public",
+      "params": [
+        {
+          "name": "player",
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "points",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "deploy",
+      "access_modifier": "runtime_only",
+      "params": [],
+      "returns": [],
+      "is_async": true
+    },
+    {
+      "name": "get_audit_log",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "player",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "named": "AuditLog"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_player_count",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_score",
+      "access_modifier": "view",
+      "params": [
+        {
+          "name": "player",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "get_total_updates",
+      "access_modifier": "view",
+      "params": [],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "primitive": "u64"
+          }
+        }
+      ],
+      "is_async": false
+    },
+    {
+      "name": "remove_player",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "player",
+          "type": {
+            "primitive": "string"
+          }
+        }
+      ],
+      "returns": [
+        {
+          "name": "return",
+          "type": {
+            "option": {
+              "primitive": "u64"
+            }
+          }
+        }
+      ],
+      "is_async": false
+    }
+  ],
+  "types": [
+    {
+      "name": "AuditEntry",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "points_added",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            },
+            {
+              "name": "new_total",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "AuditLog",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "entries",
+              "type": {
+                "vector": {
+                  "named": "AuditEntry"
+                }
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "events": [
+    {
+      "name": "ScoreUpdated",
+      "docs": [],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "player",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            },
+            {
+              "name": "new_score",
+              "type": {
+                "primitive": "u64"
+              },
+              "docs": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "storage": {
+    "struct_name": "ScoreboardStorage",
+    "key": "_genie_reserved_key_self",
+    "fields": [
+      {
+        "name": "scores",
+        "type": {
+          "map": {
+            "key": {
+              "primitive": "string"
+            },
+            "value": {
+              "primitive": "u64"
+            }
+          }
+        },
+        "docs": []
+      },
+      {
+        "name": "total_updates",
+        "type": {
+          "primitive": "u64"
+        },
+        "docs": []
+      }
+    ]
+  }
+}

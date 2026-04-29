@@ -7,7 +7,7 @@ Testing utilities for Gen integration tests.
 **Goal:** All workspace (path) dependencies of this crate should live under `gen-framework/` only—no dependencies on other folders in `metacomputer/` (e.g., `network/`, `execution/`).
 
 - **Currently in gen-framework:** `gen-rpc-client`, `gen-digest`, `vm-primitives` (dev).
-- **Current exception:** `client-sdk` (lives in `metacomputer/client-sdk/`). It is used for `EntityId`, `Client`, `HttpTransport`, `TokioSleepStrategy`, and `AmountInSubunits`. To satisfy the policy, either move `client-sdk` into gen-framework or introduce a gen-framework facade that re-exports the minimal types and that gen-test-tools will use instead.
+- **Current exception:** `client-sdk` (lives in `metacomputer/client-sdk/`). It is used for `EntityId`, `GenClient`, `GenSigner`, polling helpers, and `AmountInSubunits`. To satisfy the policy, either move `client-sdk` into gen-framework or introduce a gen-framework facade that re-exports the minimal types and that gen-test-tools will use instead.
 
 External crates (e.g., `tokio`, `bytes`, `bon`) are fine; this policy applies only to workspace path dependencies.
 
@@ -43,8 +43,8 @@ async fn my_test(#[future] test_context: TestContext) {
         .await
         .expect("bootstrap should succeed");
 
-    // Create an SDK client for the entity
-    let client = ctx.sdk_client(entity_id);
+    // Create a payload-first Gen client for SDK interactions
+    let gen_client = ctx.gen_client().expect("Gen client creation should succeed");
 
     // Use the RPC client directly
     let http_client = ctx.http_client();

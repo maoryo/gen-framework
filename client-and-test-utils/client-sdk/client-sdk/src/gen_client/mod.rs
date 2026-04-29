@@ -1,57 +1,58 @@
-mod payload;
-
-use std::collections::{HashSet, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use borsh::BorshDeserialize;
+use borsh::BorshSerialize;
 use bytes::Bytes;
-
-use ecalls::types::{ComponentCall, FunctionCall};
+use gen_activation_wire::encode_gvm_read_only_operations_payload;
 use gen_rpc_client::types::{
     ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, SimulateActivationResponse, TraceInfo,
     ViewResult,
 };
-use gen_rpc_client::{ClientConfig, HttpClient, ValidatorRpcApiClient};
+use gen_rpc_client::{ClientConfig, GenRpcApiClient, HttpClient};
 use gen_rpc_wire::{
-    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION, EddsaPublicKey,
-    ExternalActivation, ReadOnlyActivation,
+    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION,
+    ExternalActivationHeader, GenExternalActivation, GenReadOnlyActivation,
+    GvmWireReadOnlyOperation, SignableGenExternalActivation,
 };
 use rpc_types::{
-    Amount, EntityFaucetRequest, FundAccountRequest, GetAbiByContractCodeIdRequest,
-    GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse,
-    GetActivationRequest, GetBlockRequest, GetComponentRequest, GetComponentResponse,
+    GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
+    GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest, GetBalancesRequest,
+    GetBalancesResponse, GetBlockRequest, GetComponentRequest, GetComponentResponse,
     GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
     GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
-    GetTraceRequest, SimulateActivationRequest, SubmitActivationRequest, ViewRequest,
+    GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
+    SubmitActivationRequest, ViewRequest,
 };
 use vm_primitives::gvm::{GvmComponentId, GvmContract, GvmContractCodeId};
 use vm_primitives::{
-    BlockIndex, ComponentId, EddsaSignature, EntityId, H256, TransactionId,
+    ComponentId, EddsaSignature, EntityId, H256, TransactionId,
     external_activation::{ChainId, ExternalActivationVersion, PayloadEncodingVersion},
 };
 
-pub use payload::{ActivationPayload, ViewPayload};
+pub use crate::payload::{ActivationPayload, ViewPayload};
 
 use crate::activation_info_polling::ActivationInfoPollConfig;
 use crate::activation_info_polling::is_terminal_status;
-use crate::activation_result::{
-    TraceOutcome, decode_activation_result, find_activation_result_event,
-};
-use crate::errors::{ActivationPollingError, Result, SdkError, TracePollingError, TransportError};
+use crate::activation_options::ActivationOptions;
+use crate::activation_result::TraceOutcome;
+use crate::activation_tree::{ActivationTree, collect_activation_tree};
+use crate::errors::{ActivationPollingError, Result, SdkError, TransportError};
+use crate::gen_signer::{GenPublicKey, GenSigner, SignerError};
 use crate::wait_strategy::{TokioSleepStrategy, WaitStrategy};
 
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
 /// Wire-format configuration for external activations.
 ///
-/// Controls the protocol version, chain ID, valid-until-block horizon, and
-/// payload encoding version written into every `ExternalActivation` built
-/// by `GenClient`.
+/// Controls the protocol version, chain ID, and payload encoding version
+/// written into every canonical wire `GenExternalActivation` by `GenClient`.
+///
+/// Per-submission options such as the valid-until-block horizon and the
+/// activation tag are supplied at call time via `ActivationOptions`.
 #[derive(Clone, Debug, bon::Builder)]
 pub struct GenClientConfig {
     version: u8,
     chain_id: u32,
-    valid_until_block: BlockIndex,
     payload_encoding_version: u8,
 }
 
@@ -60,7 +61,6 @@ impl Default for GenClientConfig {
         Self {
             version: EXTERNAL_ACTIVATION_VERSION.as_u8(),
             chain_id: PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID.as_u32(),
-            valid_until_block: BlockIndex::new(u128::MAX),
             payload_encoding_version: EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION.as_u8(),
         }
     }
@@ -75,24 +75,38 @@ impl GenClientConfig {
         self.chain_id
     }
 
-    pub fn valid_until_block(&self) -> BlockIndex {
-        self.valid_until_block
-    }
-
     pub fn payload_encoding_version(&self) -> u8 {
         self.payload_encoding_version
+    }
+
+    /// Builds the canonical wire header for an external activation by
+    /// combining this client-wide chain config with per-submission options.
+    ///
+    /// Lets callers produce a correctly-shaped `ExternalActivationHeader`
+    /// without owning a `GenClient` or restating the version / chain-id /
+    /// payload-encoding-version plumbing at every site.
+    pub fn external_activation_header(
+        &self,
+        options: &ActivationOptions,
+    ) -> ExternalActivationHeader {
+        ExternalActivationHeader::builder()
+            .version(ExternalActivationVersion::new(self.version))
+            .chain_id(ChainId::new(self.chain_id))
+            .valid_until_block(options.valid_until_block_or_default())
+            .payload_encoding_version(PayloadEncodingVersion::new(self.payload_encoding_version))
+            .build()
     }
 }
 
 /// Identity-free runtime orchestration layer for the Gen blockchain.
 ///
-/// Wraps a `ValidatorRpcApiClient` (typically an HTTP or WebSocket JSON-RPC
+/// Wraps a `GenRpcApiClient` (typically an HTTP or WebSocket JSON-RPC
 /// client) and provides the payload-first lifecycle: build a payload, inspect
 /// it, then submit_activation / view / simulate_activation through this client.
 ///
-/// `GenClient` holds no sender or signer identity. Identity lives on each
-/// payload (`ActivationPayload.signer_entity_id`, `ViewPayload.sender_entity_id`),
-/// so a single `GenClient` can serve multiple entities.
+/// `GenClient` holds no sender or signer identity. State-changing calls remain
+/// unsigned until they are turned into canonical signable activations, while
+/// read-only calls keep the caller on `ViewPayload.sender_entity_id`.
 #[derive(Clone)]
 pub struct GenClient {
     client: HttpClient,
@@ -140,10 +154,16 @@ impl GenClient {
     /// * `SdkError::Transport` if the URL is invalid or the HTTP client cannot
     ///   be constructed
     pub fn new_http(url: &str) -> Result<Self> {
-        let client = gen_rpc_client::new_http_client(url, ClientConfig::builder().build())
-            .map_err(|err| TransportError::InvalidUrl {
+        Self::new_http_with_rpc_config(new_http_rpc_config_without_default_headers(url))
+    }
+
+    /// Creates a new `GenClient` using a caller-provided transport configuration.
+    pub fn new_http_with_rpc_config(rpc_config: ClientConfig) -> Result<Self> {
+        let client = gen_rpc_client::new_http_client(rpc_config).map_err(|err| {
+            TransportError::BackendInitFailed {
                 message: err.to_string(),
-            })?;
+            }
+        })?;
         Ok(Self {
             client,
             wait_strategy: Arc::new(TokioSleepStrategy),
@@ -152,7 +172,7 @@ impl GenClient {
         })
     }
 
-    /// Exposes the underlying `ValidatorRpcApiClient` for direct RPC access.
+    /// Exposes the underlying `GenRpcApiClient` for direct RPC access.
     ///
     /// Use this when you need a JSON-RPC method that `GenClient` does not
     /// wrap, or when composing custom request flows.
@@ -170,6 +190,50 @@ impl GenClient {
 
     pub fn config(&self) -> &GenClientConfig {
         &self.config
+    }
+
+    /// Returns the server's reported artifact release version and RPC protocol version.
+    pub async fn get_version(&self) -> Result<GetVersionResponse> {
+        self.client
+            .get_version(GetVersionRequest::new())
+            .await
+            .map_err(SdkError::from)
+    }
+
+    /// Builds the canonical unsigned activation that will later be signed,
+    /// using default activation options.
+    pub fn build_signable_activation(
+        &self,
+        signer_public_key: &GenPublicKey,
+        payload: &ActivationPayload,
+    ) -> Result<SignableGenExternalActivation> {
+        self.build_signable_activation_with_options(
+            signer_public_key,
+            payload,
+            &ActivationOptions::default(),
+        )
+    }
+
+    /// Builds the canonical unsigned activation that will later be signed.
+    ///
+    /// `options` supplies the per-submission `valid_until_block` horizon and
+    /// activation tag.
+    pub fn build_signable_activation_with_options(
+        &self,
+        signer_public_key: &GenPublicKey,
+        payload: &ActivationPayload,
+        options: &ActivationOptions,
+    ) -> Result<SignableGenExternalActivation> {
+        Ok(GenSigner::build_signable_activation_from_public_key(
+            payload,
+            self.header_for(options),
+            options.tag_or_default(),
+            signer_public_key,
+        )?)
+    }
+
+    fn header_for(&self, options: &ActivationOptions) -> ExternalActivationHeader {
+        self.config.external_activation_header(options)
     }
 
     // -- Lifecycle methods ------------------------------------------------
@@ -211,6 +275,8 @@ impl GenClient {
     /// # Arguments
     ///
     /// * `payload` - A prepared `ActivationPayload` describing the call
+    /// * `signer_public_key` - The public key of the signer whose identity will
+    ///   appear in the simulated activation
     /// * `block_index` - Optional block number to simulate against
     ///
     /// # Returns
@@ -225,9 +291,55 @@ impl GenClient {
     pub async fn simulate_activation(
         &self,
         payload: &ActivationPayload,
+        signer_public_key: &GenPublicKey,
         block_index: Option<rpc_types::BlockIndex>,
     ) -> Result<SimulateActivationResponse> {
-        let wire = self.build_tx_wire(payload)?;
+        self.simulate_activation_with_options(
+            payload,
+            signer_public_key,
+            block_index,
+            &ActivationOptions::default(),
+        )
+        .await
+    }
+
+    /// Simulates a transaction without submitting it to the network, using
+    /// caller-supplied activation options.
+    pub async fn simulate_activation_with_options(
+        &self,
+        payload: &ActivationPayload,
+        signer_public_key: &GenPublicKey,
+        block_index: Option<rpc_types::BlockIndex>,
+        options: &ActivationOptions,
+    ) -> Result<SimulateActivationResponse> {
+        let signable_activation =
+            self.build_signable_activation_with_options(signer_public_key, payload, options)?;
+        self.simulate_signable_activation(&signable_activation, block_index)
+            .await
+    }
+
+    /// Simulates a pre-built canonical unsigned activation without submitting it.
+    ///
+    /// # Arguments
+    ///
+    /// * `activation` - The canonical unsigned activation produced by `build_signable_activation`
+    /// * `block_index` - Optional block index to simulate against
+    ///
+    /// # Returns
+    ///
+    /// Per-activation simulation results.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Encode` if activation serialization fails
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn simulate_signable_activation(
+        &self,
+        activation: &SignableGenExternalActivation,
+        block_index: Option<rpc_types::BlockIndex>,
+    ) -> Result<SimulateActivationResponse> {
+        let wire = self.build_simulation_wire(activation)?;
 
         self.client
             .simulate_activation(SimulateActivationRequest::new(wire, block_index))
@@ -237,11 +349,9 @@ impl GenClient {
 
     /// Submits a transaction and returns the activation ID.
     ///
-    /// Uses placeholder signing until `GenSigner` (GVM-815) is implemented.
-    ///
     /// # Arguments
     ///
-    /// * `payload` - A prepared `ActivationPayload` describing the call
+    /// * `activation` - A canonical signed activation ready for submission
     ///
     /// # Returns
     ///
@@ -252,16 +362,66 @@ impl GenClient {
     /// * `SdkError::Encode` if payload serialization fails
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn submit_activation(&self, payload: &ActivationPayload) -> Result<ActivationId> {
-        let wire = self.build_tx_wire(payload)?;
+    pub async fn submit_activation(
+        &self,
+        activation: &GenExternalActivation,
+    ) -> Result<ActivationId> {
+        let wire = self.build_signed_activation_wire(activation)?;
         self.client
             .submit_activation(SubmitActivationRequest::new(wire))
             .await
             .map_err(SdkError::from)
     }
 
-    /// Polls an already-submitted activation until it reaches a terminal state,
-    /// follows all continuations BFS-style, and decodes the result.
+    /// Builds, signs, and submits a transaction in one step.
+    ///
+    /// Equivalent to:
+    /// 1. build the canonical activation header from this client's config
+    /// 2. sign the `ActivationPayload` with `signer`
+    /// 3. submit the signed activation
+    ///
+    /// # Arguments
+    ///
+    /// * `signer` - The signer that will authorize the activation
+    /// * `payload` - A prepared `ActivationPayload` describing the call
+    ///
+    /// # Returns
+    ///
+    /// The `ActivationId` assigned to the submitted activation.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Signer` if activation signing fails
+    /// * `SdkError::Encode` if payload serialization fails
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn sign_and_submit_activation(
+        &self,
+        signer: &GenSigner,
+        payload: &ActivationPayload,
+    ) -> Result<ActivationId> {
+        self.sign_and_submit_activation_with_options(signer, payload, &ActivationOptions::default())
+            .await
+    }
+
+    /// Builds, signs, and submits a transaction in one step, using
+    /// caller-supplied activation options.
+    pub async fn sign_and_submit_activation_with_options(
+        &self,
+        signer: &GenSigner,
+        payload: &ActivationPayload,
+        options: &ActivationOptions,
+    ) -> Result<ActivationId> {
+        let activation = signer.sign_activation_payload_with_tag(
+            payload,
+            self.header_for(options),
+            options.tag_or_default(),
+        )?;
+        self.submit_activation(&activation).await
+    }
+
+    /// Polls an already-submitted activation until it reaches a terminal state
+    /// and follows all continuations BFS-style.
     ///
     /// # Arguments
     ///
@@ -269,7 +429,7 @@ impl GenClient {
     ///
     /// # Returns
     ///
-    /// A `TraceOutcome` containing the decoded result and the full activation
+    /// A `TraceOutcome` containing the raw result bytes and the full activation
     /// trace.
     ///
     /// # Errors
@@ -278,16 +438,12 @@ impl GenClient {
     /// * `SdkError::Transport` if a network-level failure occurs
     /// * `SdkError::ActivationPolling` if polling times out
     /// * `SdkError::TracePolling` if the trace has unexpected structure
-    /// * `SdkError::ActivationResult` if result decoding fails
-    pub async fn wait<R: BorshDeserialize>(
-        &self,
-        activation_id: ActivationId,
-    ) -> Result<TraceOutcome<R>> {
+    pub async fn wait(&self, activation_id: ActivationId) -> Result<TraceOutcome> {
         self.wait_for_outcome(activation_id).await
     }
 
     /// Submits a transaction and polls until the activation reaches a terminal
-    /// state, then decodes the result.
+    /// state.
     ///
     /// Equivalent to calling `submit_activation` followed by `wait`.
     /// Follows all continuations BFS-style and expects exactly one terminal
@@ -295,11 +451,11 @@ impl GenClient {
     ///
     /// # Arguments
     ///
-    /// * `payload` - A prepared `ActivationPayload` describing the call
+    /// * `activation` - A canonical signed activation ready for submission
     ///
     /// # Returns
     ///
-    /// A `TraceOutcome` containing the decoded result and the full activation
+    /// A `TraceOutcome` containing the raw result bytes and the full activation
     /// trace.
     ///
     /// # Errors
@@ -309,12 +465,60 @@ impl GenClient {
     /// * `SdkError::Transport` if a network-level failure occurs
     /// * `SdkError::ActivationPolling` if polling times out
     /// * `SdkError::TracePolling` if the trace has unexpected structure
-    /// * `SdkError::ActivationResult` if result decoding fails
-    pub async fn submit_activation_and_wait<R: BorshDeserialize>(
+    pub async fn submit_activation_and_wait(
         &self,
+        activation: &GenExternalActivation,
+    ) -> Result<TraceOutcome> {
+        let activation_id = self.submit_activation(activation).await?;
+        self.wait(activation_id).await
+    }
+
+    /// Builds, signs, submits, and waits for a transaction in one step.
+    ///
+    /// Equivalent to calling `sign_and_submit_activation` followed by `wait`.
+    ///
+    /// # Arguments
+    ///
+    /// * `signer` - The signer that will authorize the activation
+    /// * `payload` - A prepared `ActivationPayload` describing the call
+    ///
+    /// # Returns
+    ///
+    /// A `TraceOutcome` containing the raw result bytes and the full activation
+    /// trace.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Signer` if activation signing fails
+    /// * `SdkError::Encode` if payload serialization fails
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    /// * `SdkError::ActivationPolling` if polling times out
+    /// * `SdkError::TracePolling` if the trace has unexpected structure
+    pub async fn sign_and_submit_and_wait_activation(
+        &self,
+        signer: &GenSigner,
         payload: &ActivationPayload,
-    ) -> Result<TraceOutcome<R>> {
-        let activation_id = self.submit_activation(payload).await?;
+    ) -> Result<TraceOutcome> {
+        self.sign_and_submit_and_wait_activation_with_options(
+            signer,
+            payload,
+            &ActivationOptions::default(),
+        )
+        .await
+    }
+
+    /// Builds, signs, submits, and waits for a transaction in one step, using
+    /// caller-supplied activation options.
+    pub async fn sign_and_submit_and_wait_activation_with_options(
+        &self,
+        signer: &GenSigner,
+        payload: &ActivationPayload,
+        options: &ActivationOptions,
+    ) -> Result<TraceOutcome> {
+        let activation_id = self
+            .sign_and_submit_activation_with_options(signer, payload, options)
+            .await?;
         self.wait(activation_id).await
     }
 
@@ -338,10 +542,20 @@ impl GenClient {
         &self,
         activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>> {
-        self.client
+        match self
+            .client
             .get_activation(GetActivationRequest::new(activation_id))
             .await
-            .map_err(SdkError::from)
+        {
+            Ok(response) => Ok(Some(response.into())),
+            Err(error) => {
+                let sdk_error = SdkError::from(error);
+                if Self::is_activation_not_found_error(&sdk_error) {
+                    return Ok(None);
+                }
+                Err(sdk_error)
+            }
+        }
     }
 
     /// Returns entity information (owner, installed components).
@@ -362,6 +576,48 @@ impl GenClient {
     pub async fn get_entity(&self, entity_id: EntityId) -> Result<GetEntityResponse> {
         self.client
             .get_entity(GetEntityRequest::new(entity_id))
+            .await
+            .map_err(SdkError::from)
+    }
+
+    /// Returns the default GEN token balance for an entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `entity_id` - The entity to query
+    ///
+    /// # Returns
+    ///
+    /// The configured default GEN balance amount for the entity.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn get_balance(&self, entity_id: EntityId) -> Result<gen_rpc_client::types::Amount> {
+        self.client
+            .get_balance(GetBalanceRequest::new(entity_id))
+            .await
+            .map_err(SdkError::from)
+    }
+
+    /// Returns all fungible balances for an entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `entity_id` - The entity to query
+    ///
+    /// # Returns
+    ///
+    /// A `GetBalancesResponse` containing balances keyed by contract.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn get_balances(&self, entity_id: EntityId) -> Result<GetBalancesResponse> {
+        self.client
+            .get_balances(GetBalancesRequest::new(entity_id))
             .await
             .map_err(SdkError::from)
     }
@@ -398,10 +654,11 @@ impl GenClient {
     ///
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn get_block(&self, block_index: u128) -> Result<ClosedBlock> {
+    pub async fn get_block(&self, block_index: u64) -> Result<ClosedBlock> {
         self.client
             .get_block(GetBlockRequest::new(block_index.into()))
             .await
+            .map(|response| response.into_closed_block())
             .map_err(SdkError::from)
     }
 
@@ -542,12 +799,16 @@ impl GenClient {
         self.client
             .get_trace(GetTraceRequest::new(trace_id))
             .await
+            .map(|response| response.into_trace_info())
             .map_err(SdkError::from)
     }
 
     // -- Test helpers -----------------------------------------------------
 
-    /// Bootstraps an entity via the faucet endpoint (test-only).
+    /// Bootstraps an entity via the faucet entity (test-only).
+    ///
+    /// Calls `Account::create_entity_with_id` on the faucet entity to create
+    /// a canonically owned entity at the requested ID.
     ///
     /// # Arguments
     ///
@@ -555,97 +816,83 @@ impl GenClient {
     ///
     /// # Returns
     ///
-    /// The faucet activation ID.
+    /// The activation ID of the submitted entity-creation activation.
     ///
     /// # Errors
     ///
+    /// * `SdkError::Encode` if the payload cannot be built
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn entity_faucet(&self, entity_id: EntityId) -> Result<ActivationId> {
-        self.client
-            .entity_faucet(EntityFaucetRequest::new(entity_id))
-            .await
-            .map_err(SdkError::from)
-    }
-
-    /// Funds an account with a specific amount (test-only).
-    ///
-    /// # Arguments
-    ///
-    /// * `entity_id` - The entity to fund
-    /// * `amount` - The amount to fund
-    ///
-    /// # Returns
-    ///
-    /// `true` on success.
-    ///
-    /// # Errors
-    ///
-    /// * `SdkError::Server` if the node returns a JSON-RPC error
-    /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn fund_account(&self, entity_id: EntityId, amount: Amount) -> Result<bool> {
-        self.client
-            .fund_account(FundAccountRequest::new(entity_id, amount))
-            .await
-            .map_err(SdkError::from)
-    }
-
-    /// Resets blockchain state to genesis (test-only).
-    ///
-    /// # Returns
-    ///
-    /// `true` on success.
-    ///
-    /// # Errors
-    ///
-    /// * `SdkError::Server` if the node returns a JSON-RPC error
-    /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn reset_state(&self) -> Result<bool> {
-        self.client.reset_state().await.map_err(SdkError::from)
+    pub async fn faucet(&self, entity_id: EntityId) -> Result<ActivationId> {
+        let payload =
+            crate::faucet::build_create_entity_payload(entity_id).map_err(SdkError::Encode)?;
+        let activation = self.build_faucet_activation(&payload)?;
+        self.submit_activation(&activation).await
     }
 
     // -- Private helpers --------------------------------------------------
 
-    fn build_function_call(func: &str, args_bytes: &[u8]) -> FunctionCall {
-        FunctionCall::new(func, args_bytes.to_vec())
+    fn encode_borsh_payload<T: BorshSerialize>(payload: &T) -> Result<Base64Bytes> {
+        let bytes = borsh::to_vec(payload).map_err(|err| SdkError::Encode(err.to_string()))?;
+        Ok(Base64Bytes::from(Bytes::from(bytes)))
     }
 
-    /// Serializes a `ActivationPayload` into the Borsh-encoded `ExternalActivation`
-    /// wire format, wrapped in `Base64Bytes`.
-    ///
-    /// Exposed so callers can build the wire bytes for use with lower-level RPCs
-    /// (e.g. `simulate_activation`) without submitting the transaction.
-    pub fn build_tx_wire(&self, payload: &ActivationPayload) -> Result<Base64Bytes> {
-        let call_data = Self::build_function_call(payload.func(), payload.args_bytes());
-        let mut component_call =
-            ComponentCall::new(*payload.component_id(), payload.func(), call_data.input);
-        if let Some(m) = payload.metadata() {
-            component_call = component_call.with_metadata(m.clone());
-        }
-        // TODO(CORE-561): Replace placeholders with canonical signing (GenSigner, GVM-815).
-        let external = ExternalActivation::builder()
-            .component_call(component_call)
-            .to(*payload.component_id().component_entity_id())
-            .signer(EddsaPublicKey::from(*payload.signer_entity_id().as_array()))
-            .signature(EddsaSignature::new([0u8; 64]))
-            .version(ExternalActivationVersion::new(self.config.version()))
-            .chain_id(ChainId::new(self.config.chain_id()))
-            .valid_until_block(self.config.valid_until_block())
-            .payload_encoding_version(PayloadEncodingVersion::new(
-                self.config.payload_encoding_version(),
-            ))
-            .build();
-        let bytes = borsh::to_vec(&external).map_err(|err| SdkError::Encode(err.to_string()))?;
-        Ok(Base64Bytes::from(Bytes::from(bytes)))
+    fn is_activation_not_found_error(error: &SdkError) -> bool {
+        matches!(
+            error,
+            SdkError::Server(crate::errors::ServerError::JsonRpc {
+                data: Some(data),
+                ..
+            }) if data.is_activation_not_found()
+        )
+    }
+
+    fn build_signed_activation_wire(
+        &self,
+        activation: &GenExternalActivation,
+    ) -> Result<Base64Bytes> {
+        Self::encode_borsh_payload(activation)
+    }
+
+    fn build_simulation_wire(
+        &self,
+        activation: &SignableGenExternalActivation,
+    ) -> Result<Base64Bytes> {
+        let signed_activation = activation
+            .clone()
+            .into_signed(EddsaSignature::new([0; 64]))
+            .map_err(SignerError::ActivationWireSerialize)?;
+        Self::encode_borsh_payload(&signed_activation)
+    }
+
+    fn build_faucet_activation(
+        &self,
+        payload: &ActivationPayload,
+    ) -> Result<GenExternalActivation> {
+        let faucet_private_key_bytes =
+            zeroize::Zeroizing::new(crate::faucet::private_key().to_bytes());
+        let faucet_signer =
+            GenSigner::from_private_key_bytes(&faucet_private_key_bytes).map_err(SdkError::from)?;
+        let options = ActivationOptions::default();
+        faucet_signer
+            .sign_activation_payload_with_tag(
+                payload,
+                self.header_for(&options),
+                options.tag_or_default(),
+            )
+            .map_err(SdkError::from)
     }
 
     fn build_view_payload(&self, payload: &ViewPayload) -> Result<Base64Bytes> {
-        let call_data = Self::build_function_call(payload.func(), payload.args_bytes());
-        let component_call =
-            ComponentCall::new(*payload.component_id(), payload.func(), call_data.input);
-        let read_only = ReadOnlyActivation::new(component_call, payload.sender_entity_id());
-        let bytes = borsh::to_vec(&read_only).map_err(|err| SdkError::Encode(err.to_string()))?;
-        Ok(Base64Bytes::from(Bytes::from(bytes)))
+        let wire_operation =
+            GvmWireReadOnlyOperation::from_component_call(payload.component_call().clone());
+        let operations_payload = encode_gvm_read_only_operations_payload(&[wire_operation])
+            .map_err(|err| SdkError::Encode(err.to_string()))?;
+        let read_only = GenReadOnlyActivation::new(
+            *payload.component().component_entity_id(),
+            operations_payload.into(),
+        );
+        Self::encode_borsh_payload(&read_only)
     }
 
     async fn poll_until_terminal(&self, activation_id: ActivationId) -> Result<ActivationInfo> {
@@ -689,71 +936,34 @@ impl GenClient {
         ))
     }
 
-    // TODO(GVM-859): Replace BFS traversal with a single `get_activations_by_trace_id` RPC call.
-    async fn collect_all_activations(
+    /// Waits for the entire activation tree rooted at `activation_id` to reach
+    /// terminal status and returns all collected activations.
+    ///
+    /// This is the correct completion primitive for fan-out async flows where
+    /// work continues in spawned continuations after the root activation returns.
+    pub async fn wait_for_tree_completion(
         &self,
         root_activation_id: ActivationId,
-    ) -> Result<Vec<ActivationInfo>> {
-        let mut pending = VecDeque::from([root_activation_id]);
-        let mut visited = HashSet::new();
-        let mut all_activations = Vec::new();
-
-        while let Some(current) = pending.pop_front() {
-            if !visited.insert(current) {
-                return Err(SdkError::TracePolling(
-                    TracePollingError::ActivationCycleDetected {
-                        activation_id: current.to_string(),
-                    },
-                ));
-            }
-
-            let info = self.poll_until_terminal(current).await?;
-            all_activations.push(info.clone());
-
-            for continuation in &info.continuations {
-                pending.push_back(*continuation);
-            }
-        }
-
-        Ok(all_activations)
+    ) -> Result<ActivationTree> {
+        collect_activation_tree(root_activation_id, async |activation_id| {
+            self.poll_until_terminal(activation_id).await
+        })
+        .await
     }
 
     // TODO(GVM-860): Handle spawn-heavy traces where multiple leaves carry result events.
-    async fn wait_for_outcome<R: BorshDeserialize>(
-        &self,
-        activation_id: ActivationId,
-    ) -> Result<TraceOutcome<R>> {
-        let all_activations = self.collect_all_activations(activation_id).await?;
-
-        let terminals: Vec<&ActivationInfo> = all_activations
-            .iter()
-            .filter(|a| {
-                a.continuations.is_empty() && find_activation_result_event(&a.events).is_some()
-            })
-            .collect();
-
-        let terminal = match terminals.as_slice() {
-            [one] => *one,
-            [] => {
-                return Err(SdkError::TracePolling(
-                    TracePollingError::NoRootActivationResult,
-                ));
-            }
-            _ => {
-                return Err(SdkError::TracePolling(
-                    TracePollingError::TooManyActivationResults {
-                        expected: 1,
-                        activations: all_activations,
-                    },
-                ));
-            }
-        };
-
-        let result = decode_activation_result(terminal).map_err(SdkError::from)?;
-        let terminal_info = terminal.clone();
-
-        Ok(TraceOutcome::new(result, all_activations, terminal_info))
+    async fn wait_for_outcome(&self, activation_id: ActivationId) -> Result<TraceOutcome> {
+        self.wait_for_tree_completion(activation_id)
+            .await?
+            .into_trace_outcome()
     }
+}
+
+pub(crate) fn new_http_rpc_config_without_default_headers(url: &str) -> ClientConfig {
+    ClientConfig::builder()
+        .server_url(url.to_owned())
+        .headers(BTreeMap::new())
+        .build()
 }
 
 #[cfg(test)]

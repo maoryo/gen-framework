@@ -1,0 +1,23 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "async-error-handling-example"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+custom-errors-example = { workspace = true }
+gen-errors = { workspace = true }
+genie = { workspace = true }
+libg = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true

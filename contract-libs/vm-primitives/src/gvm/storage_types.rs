@@ -14,7 +14,7 @@ use thiserror::Error;
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 use super::{
-    ComponentInstallationStatus, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId,
+    ComponentInstallationStatus, ComponentOwner, ContractVersion, GvmComponentCodeId,
     GvmComponentId, GvmContract, InstalledComponentInfo,
 };
 use crate::{EntityId, U32Le, VmComponentIndex};
@@ -184,12 +184,10 @@ impl InstalledCompactComponentInfo {
     pub fn from_component_info(
         info: &InstalledComponentInfo,
     ) -> Result<Self, InstalledCompactComponentInfoConversionError> {
-        let owner_component_id = match info.owner {
-            DefaultGvmOrigin::Component(component_id) => component_id,
-            _owner => {
-                return Err(InstalledCompactComponentInfoConversionError::NonComponentOwner);
-            }
-        };
+        let owner_component_id = info
+            .owner
+            .component_id()
+            .ok_or(InstalledCompactComponentInfoConversionError::NonComponentOwner)?;
 
         let owner_component_index_in_entity: VmComponentIndex =
             (*owner_component_id.header().index()).into();
@@ -235,7 +233,7 @@ impl InstalledCompactComponentInfo {
         Ok(InstalledComponentInfo::builder()
             .gvm_contract(self.gvm_contract)
             .component_code_id(self.component_code_id)
-            .owner(DefaultGvmOrigin::Component(owner_component_id))
+            .owner(ComponentOwner::component(owner_component_id))
             .status(self.status())
             .installed_version(self.installed_version)
             .build())
@@ -267,18 +265,29 @@ impl GenSafeSerialize for InstalledCompactComponentInfo {}
 /// the full type.
 #[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
 pub struct InstalledAccountInfo {
-    owner: DefaultGvmOrigin,
+    owner: ComponentOwner,
     status: ComponentInstallationStatus,
 }
 
 impl InstalledAccountInfo {
     /// Creates a new `InstalledAccountInfo` with the given owner and status.
-    pub fn new(owner: DefaultGvmOrigin, status: ComponentInstallationStatus) -> Self {
-        Self { owner, status }
+    ///
+    /// The stored owner is normalized to the compact account representation by
+    /// upgrading component owners to `ContractVersion::LATEST` and
+    /// canonicalizing same-entity signer ownership.
+    pub fn new(
+        owner: ComponentOwner,
+        status: ComponentInstallationStatus,
+        entity_id: EntityId,
+    ) -> Self {
+        Self {
+            owner: owner.normalize_for_entity(entity_id),
+            status,
+        }
     }
 
     /// Returns the owner of this account.
-    pub fn owner(&self) -> &DefaultGvmOrigin {
+    pub fn owner(&self) -> &ComponentOwner {
         &self.owner
     }
 
@@ -298,6 +307,8 @@ impl InstalledAccountInfo {
     /// # Arguments
     ///
     /// * `info` - The full component info to convert
+    /// * `entity_id` - Entity that owns the account component and drives owner
+    ///   normalization for compact storage
     /// # Returns
     ///
     /// * `Ok(InstalledAccountInfo)` if all account fields are default
@@ -308,6 +319,7 @@ impl InstalledAccountInfo {
     /// Returns an error variant indicating which field was non-default.
     pub fn from_account_component_info(
         info: &InstalledComponentInfo,
+        entity_id: EntityId,
     ) -> Result<Self, InstalledAccountInfoConversionError> {
         if info.gvm_contract != GvmContract::default() {
             return Err(InstalledAccountInfoConversionError::NonDefaultGvmContract(
@@ -332,10 +344,7 @@ impl InstalledAccountInfo {
             );
         }
 
-        Ok(Self {
-            owner: info.owner.with_latest_version(),
-            status: info.status,
-        })
+        Ok(Self::new(info.owner.clone(), info.status, entity_id))
     }
 
     /// Converts this compact info to a full `InstalledComponentInfo`.
@@ -349,7 +358,7 @@ impl InstalledAccountInfo {
         InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
             .component_code_id(GvmComponentCodeId::default())
-            .owner(self.owner)
+            .owner(self.owner.clone())
             .status(self.status)
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build()
@@ -374,16 +383,16 @@ mod tests {
     };
     use crate::signer::EntityIdSigner;
 
-    fn make_test_owner() -> DefaultGvmOrigin {
+    fn make_test_owner() -> ComponentOwner {
         let entity = EntityId::from_u64(42);
-        DefaultGvmOrigin::Signer(EntityIdSigner::from(entity))
+        ComponentOwner::signer(EntityIdSigner::from(entity))
     }
 
     fn make_component_owner(
         entity: EntityId,
         owner_component_index: GvmComponentIndex,
         owner_version: ContractVersion,
-    ) -> DefaultGvmOrigin {
+    ) -> ComponentOwner {
         let owner_contract = GvmContract::new(entity, owner_component_index);
         let owner_code_id =
             GvmComponentCodeId::new(entity, GvmPushIndex::new(7), ComponentTypeIndex::new(0));
@@ -396,22 +405,73 @@ mod tests {
                 .component_code_id(owner_code_id)
                 .build(),
         );
-        DefaultGvmOrigin::Component(owner_component_id)
+        ComponentOwner::component(owner_component_id)
     }
 
     #[test]
-    fn new_creates_installed_account_info() {
+    fn new_preserves_external_signer_owner() {
         let owner = make_test_owner();
         let status = ComponentInstallationStatus::Ready;
+        let entity = EntityId::from_u64(7);
 
-        let info = InstalledAccountInfo::new(owner, status);
+        let info = InstalledAccountInfo::new(owner.clone(), status, entity);
 
         assert_eq!(info.owner(), &owner);
         assert_eq!(info.status(), status);
     }
 
     #[test]
+    fn new_canonicalizes_matching_signer_owner() {
+        let entity = EntityId::from_u64(42);
+        let info = InstalledAccountInfo::new(
+            make_test_owner(),
+            ComponentInstallationStatus::Ready,
+            entity,
+        );
+
+        assert_eq!(info.owner(), &ComponentOwner::Canonical);
+    }
+
+    #[test]
+    fn new_upgrades_component_owner_to_latest_version() {
+        let entity = EntityId::from_u64(43);
+        let owner = make_component_owner(
+            entity,
+            GvmComponentIndex::specified(VmComponentIndex::new(3)),
+            ContractVersion::specific(9),
+        );
+        let info = InstalledAccountInfo::new(owner, ComponentInstallationStatus::Ready, entity);
+
+        assert!(matches!(
+            info.owner(),
+            ComponentOwner::Component(component_id)
+                if component_id.header().version() == &ContractVersion::LATEST
+        ));
+    }
+
+    #[test]
     fn from_account_component_info_succeeds_with_defaults() {
+        let owner = make_test_owner();
+        let entity = EntityId::from_u64(7);
+        let full_info = InstalledComponentInfo::builder()
+            .gvm_contract(GvmContract::default())
+            .component_code_id(GvmComponentCodeId::default())
+            .owner(owner.clone())
+            .status(ComponentInstallationStatus::Ready)
+            .installed_version(ContractVersion::INITIAL_CODE_VERSION)
+            .build();
+
+        let result = InstalledAccountInfo::from_account_component_info(&full_info, entity);
+
+        assert!(result.is_ok());
+        let compact = result.unwrap();
+        assert_eq!(compact.owner(), &owner);
+        assert_eq!(compact.status(), ComponentInstallationStatus::Ready);
+    }
+
+    #[test]
+    fn from_account_component_info_canonicalizes_matching_signer_owner() {
+        let entity = EntityId::from_u64(42);
         let owner = make_test_owner();
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
@@ -421,12 +481,10 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_account_component_info(&full_info);
+        let compact = InstalledAccountInfo::from_account_component_info(&full_info, entity)
+            .expect("account conversion should succeed");
 
-        assert!(result.is_ok());
-        let compact = result.unwrap();
-        assert_eq!(compact.owner(), &owner);
-        assert_eq!(compact.status(), ComponentInstallationStatus::Ready);
+        assert_eq!(compact.owner(), &ComponentOwner::Canonical);
     }
 
     #[test]
@@ -445,12 +503,12 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let compact = InstalledAccountInfo::from_account_component_info(&full_info)
+        let compact = InstalledAccountInfo::from_account_component_info(&full_info, entity)
             .expect("account conversion should succeed");
 
         assert!(matches!(
             compact.owner(),
-            DefaultGvmOrigin::Component(component_id)
+            ComponentOwner::Component(component_id)
                 if component_id.header().version() == &ContractVersion::LATEST
         ));
     }
@@ -458,9 +516,12 @@ mod tests {
     #[test]
     fn from_account_component_info_fails_with_non_default_gvm_contract() {
         let owner = make_test_owner();
-        let entity = EntityId::from_u64(99);
-        let non_default_contract =
-            GvmContract::new(entity, GvmComponentIndex::from(VmComponentIndex::new(5)));
+        let entity = EntityId::from_u64(7);
+        let contract_entity = EntityId::from_u64(99);
+        let non_default_contract = GvmContract::new(
+            contract_entity,
+            GvmComponentIndex::from(VmComponentIndex::new(5)),
+        );
 
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(non_default_contract)
@@ -470,7 +531,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_account_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info, entity);
 
         assert!(matches!(
             result,
@@ -483,9 +544,13 @@ mod tests {
     #[test]
     fn from_account_component_info_fails_with_non_default_component_code_id() {
         let owner = make_test_owner();
-        let entity = EntityId::from_u64(99);
-        let non_default_code_id =
-            GvmComponentCodeId::new(entity, GvmPushIndex::new(1), ComponentTypeIndex::new(0));
+        let entity = EntityId::from_u64(7);
+        let code_entity = EntityId::from_u64(99);
+        let non_default_code_id = GvmComponentCodeId::new(
+            code_entity,
+            GvmPushIndex::new(1),
+            ComponentTypeIndex::new(0),
+        );
 
         let full_info = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
@@ -495,7 +560,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let result = InstalledAccountInfo::from_account_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info, entity);
 
         assert!(matches!(
             result,
@@ -506,6 +571,7 @@ mod tests {
     #[test]
     fn from_account_component_info_fails_with_non_required_version() {
         let owner = make_test_owner();
+        let entity = EntityId::from_u64(7);
         let non_required_version = ContractVersion::specific(100);
 
         let full_info = InstalledComponentInfo::builder()
@@ -516,7 +582,7 @@ mod tests {
             .installed_version(non_required_version)
             .build();
 
-        let result = InstalledAccountInfo::from_account_component_info(&full_info);
+        let result = InstalledAccountInfo::from_account_component_info(&full_info, entity);
 
         assert!(matches!(
             result,
@@ -527,7 +593,11 @@ mod tests {
     #[test]
     fn to_account_component_info_reconstructs_defaults() {
         let owner = make_test_owner();
-        let compact = InstalledAccountInfo::new(owner, ComponentInstallationStatus::Ready);
+        let compact = InstalledAccountInfo::new(
+            owner.clone(),
+            ComponentInstallationStatus::Ready,
+            EntityId::from_u64(7),
+        );
 
         let full_info = compact.to_account_component_info();
 
@@ -544,6 +614,7 @@ mod tests {
     #[test]
     fn roundtrip_conversion_preserves_data() {
         let owner = make_test_owner();
+        let entity = EntityId::from_u64(7);
         let original = InstalledComponentInfo::builder()
             .gvm_contract(GvmContract::default())
             .component_code_id(GvmComponentCodeId::default())
@@ -552,7 +623,7 @@ mod tests {
             .installed_version(ContractVersion::INITIAL_CODE_VERSION)
             .build();
 
-        let compact = InstalledAccountInfo::from_account_component_info(&original).unwrap();
+        let compact = InstalledAccountInfo::from_account_component_info(&original, entity).unwrap();
         let reconstructed = compact.to_account_component_info();
 
         assert_eq!(original, reconstructed);
@@ -561,7 +632,11 @@ mod tests {
     #[test]
     fn borsh_roundtrip() {
         let owner = make_test_owner();
-        let original = InstalledAccountInfo::new(owner, ComponentInstallationStatus::Ready);
+        let original = InstalledAccountInfo::new(
+            owner,
+            ComponentInstallationStatus::Ready,
+            EntityId::from_u64(7),
+        );
 
         let bytes = borsh::to_vec(&original).expect("serialization should succeed");
         let decoded =
@@ -702,7 +777,7 @@ mod tests {
         assert_eq!(reconstructed.component_code_id, compact.component_code_id());
         assert_eq!(
             reconstructed.owner,
-            DefaultGvmOrigin::Component(owner_component_id)
+            ComponentOwner::component(owner_component_id)
         );
         assert_eq!(reconstructed.status, compact.status());
         assert_eq!(reconstructed.installed_version, compact.installed_version());

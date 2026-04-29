@@ -54,11 +54,14 @@ pub(crate) mod tests {
                     format!("({})", parts.join(", "))
                 }
             }
-            AbiValueType::Map { key, value } => {
+            AbiValueType::Map {
+                key,
+                value: map_val,
+            } => {
                 format!(
                     "Map<{}, {}>",
                     abi_value_type_to_string(key),
-                    abi_value_type_to_string(value)
+                    abi_value_type_to_string(map_val)
                 )
             }
             AbiValueType::Set(inner) => {
@@ -106,11 +109,14 @@ pub(crate) mod tests {
                     format!("({})", parts.join(", "))
                 }
             }
-            AbiMethodValueType::Map { key, value } => {
+            AbiMethodValueType::Map {
+                key,
+                value: map_val,
+            } => {
                 format!(
                     "Map<{}, {}>",
                     abi_method_type_to_string(key),
-                    abi_method_type_to_string(value)
+                    abi_method_type_to_string(map_val)
                 )
             }
             AbiMethodValueType::Set(inner) => {
@@ -242,15 +248,15 @@ pub(crate) mod tests {
         }
 
         fn assert_variant_has_named_u64_fields(variant: &AbiVariant, expected_names: &[&str]) {
-            let fields = variant
+            let variant_fields = variant
                 .fields
                 .as_ref()
                 .expect("variant should have a payload");
 
-            match fields {
-                AbiVariantFields::Named(fields) => {
-                    assert_eq!(fields.len(), expected_names.len());
-                    for (field, expected_name) in fields.iter().zip(expected_names) {
+            match variant_fields {
+                AbiVariantFields::Named(named_fields) => {
+                    assert_eq!(named_fields.len(), expected_names.len());
+                    for (field, expected_name) in named_fields.iter().zip(expected_names) {
                         assert_eq!(field.name, *expected_name);
                         assert_is_primitive_u64(&field.r#type);
                     }
@@ -260,13 +266,13 @@ pub(crate) mod tests {
         }
 
         fn assert_variant_has_single_u64_tuple_payload(variant: &AbiVariant) {
-            let fields = variant
+            let variant_fields = variant
                 .fields
                 .as_ref()
                 .expect("variant should have a payload");
 
-            match fields {
-                AbiVariantFields::Tuple(fields) => match fields.as_slice() {
+            match variant_fields {
+                AbiVariantFields::Tuple(tuple_fields) => match tuple_fields.as_slice() {
                     [value] => assert_is_primitive_u64(value),
                     other => panic!("expected a single tuple payload, got len={}", other.len()),
                 },
@@ -1854,10 +1860,10 @@ pub(crate) mod tests {
         );
 
         let lifetime_with_type: Type = parse_quote! { Bar<'a, String> };
-        let result = type_to_string(&lifetime_with_type);
-        assert!(result.is_err());
+        let result_mixed = type_to_string(&lifetime_with_type);
+        assert!(result_mixed.is_err());
         assert!(
-            result
+            result_mixed
                 .expect_err("Expected error for mixed lifetime and type generic")
                 .to_string()
                 .contains("Lifetimes and const generics are not supported")
@@ -2270,44 +2276,49 @@ pub(crate) mod tests {
         let result_type: ReturnType = parse_quote! { -> Result<String> };
         let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
             .expect("empty imports");
-        let ty = extract_return_type(&result_type, "test_fn", Span::call_site(), &mut collector)
-            .expect("Failed to extract Result<String>");
-        assert_eq!(return_type_strings(&ty), vec!["String"]);
+        let extracted_ty =
+            extract_return_type(&result_type, "test_fn", Span::call_site(), &mut collector)
+                .expect("Failed to extract Result<String>");
+        assert_eq!(return_type_strings(&extracted_ty), vec!["String"]);
 
         // Test that Result<()> is correctly unwrapped to unit (empty vector)
         let result_unit_type: ReturnType = parse_quote! { -> Result<()> };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
+        let mut collector2 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
         let ty = extract_return_type(
             &result_unit_type,
             "test_fn",
             Span::call_site(),
-            &mut collector,
+            &mut collector2,
         )
         .expect("Failed to extract Result<()> (unit)");
         assert!(return_type_strings(&ty).is_empty());
 
         // Test that Result<T, E> is correctly unwrapped to T (ignoring E)
         let result_with_error: ReturnType = parse_quote! { -> Result<u64, String> };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let ty = extract_return_type(
+        let mut collector3 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let ty2 = extract_return_type(
             &result_with_error,
             "test_fn",
             Span::call_site(),
-            &mut collector,
+            &mut collector3,
         )
         .expect("Failed to extract Result<u64, String>");
-        assert_eq!(return_type_strings(&ty), vec!["u64"]);
+        assert_eq!(return_type_strings(&ty2), vec!["u64"]);
 
         // Test that non-Result types produce an error
         let non_result: ReturnType = parse_quote! { -> String };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let result = extract_return_type(&non_result, "test_fn", Span::call_site(), &mut collector);
-        assert!(result.is_err());
+        let mut collector4 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let non_result_extract =
+            extract_return_type(&non_result, "test_fn", Span::call_site(), &mut collector4);
+        assert!(non_result_extract.is_err());
         assert!(
-            result
+            non_result_extract
                 .expect_err("Expected error for non-Result type")
                 .to_string()
                 .contains("Contract methods must return Result<T>")
@@ -2315,12 +2326,14 @@ pub(crate) mod tests {
 
         // Test that bare unit type produces an error
         let unit_type: ReturnType = parse_quote! { -> () };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let result = extract_return_type(&unit_type, "test_fn", Span::call_site(), &mut collector);
-        assert!(result.is_err());
+        let mut collector5 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let unit_result =
+            extract_return_type(&unit_type, "test_fn", Span::call_site(), &mut collector5);
+        assert!(unit_result.is_err());
         assert!(
-            result
+            unit_result
                 .expect_err("Expected error for bare () type")
                 .to_string()
                 .contains("Contract methods must return Result<T>")
@@ -2328,33 +2341,36 @@ pub(crate) mod tests {
 
         // Test that Result<()> is valid and returns empty array
         let result_unit: ReturnType = parse_quote! { -> Result<()> };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let ty = extract_return_type(&result_unit, "test_fn", Span::call_site(), &mut collector)
+        let mut collector6 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let ty3 = extract_return_type(&result_unit, "test_fn", Span::call_site(), &mut collector6)
             .expect("Failed to extract Result<()> (duplicate)");
-        assert!(return_type_strings(&ty).is_empty());
+        assert!(return_type_strings(&ty3).is_empty());
 
         // Test that Result with tuple is correctly unwrapped
         let result_tuple: ReturnType = parse_quote! { -> Result<(u32, String, bool)> };
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let ty = extract_return_type(&result_tuple, "test_fn", Span::call_site(), &mut collector)
+        let mut collector7 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let ty4 = extract_return_type(&result_tuple, "test_fn", Span::call_site(), &mut collector7)
             .expect("Failed to extract Result<(u32, String, bool)>");
-        assert_eq!(return_type_strings(&ty), vec!["u32", "String", "bool"]);
+        assert_eq!(return_type_strings(&ty4), vec!["u32", "String", "bool"]);
 
         // Test that methods with no return type (default) produce an error
         let default_return: ReturnType = ReturnType::Default;
-        let mut collector = TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
-            .expect("empty imports");
-        let result = extract_return_type(
+        let mut collector8 =
+            TypeCollector::new(&struct_map, &enum_map, &[], &component_types, None)
+                .expect("empty imports");
+        let default_result = extract_return_type(
             &default_return,
             "test_fn",
             Span::call_site(),
-            &mut collector,
+            &mut collector8,
         );
-        assert!(result.is_err());
+        assert!(default_result.is_err());
         assert!(
-            result
+            default_result
                 .expect_err("Expected error for default return type")
                 .to_string()
                 .contains("Contract methods must have an explicit return type")
@@ -2537,10 +2553,12 @@ pub(crate) mod tests {
             method_impls.push(method_code);
         }
 
-        let struct_definitions: String = struct_names
-            .iter()
-            .map(|name| format!("        pub struct {name} {{}}\n"))
-            .collect();
+        let struct_definitions: String =
+            struct_names.iter().fold(String::new(), |mut acc, name| {
+                use std::fmt::Write as _;
+                let _ = writeln!(acc, "        pub struct {name} {{}}");
+                acc
+            });
 
         let contract = format!(
             r#"pub mod random_contract {{

@@ -2,9 +2,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use digest::Digest;
 use ecalls::types::{ComponentCall, FunctionCall};
 use gen_digest::HashDigest;
-use vm_primitives::{UserOperationMetadata, gvm::GvmComponentId};
-
-use super::component_call_to_target_and_payload;
+use vm_primitives::{UserOperationMetadata, gvm::GvmComponentHeader};
 
 /// Shared GVM external payload bytes for canonical activation wire operations.
 ///
@@ -48,6 +46,10 @@ impl GvmExternal {
         self.function_call
     }
 
+    pub fn into_parts(self) -> (FunctionCall, Option<UserOperationMetadata>) {
+        (self.function_call, self.metadata)
+    }
+
     /// Returns delegated-access metadata when present.
     pub fn metadata(&self) -> Option<&UserOperationMetadata> {
         self.metadata.as_ref()
@@ -71,14 +73,15 @@ impl HashDigest for GvmExternal {
 
 /// Shared GVM external-scope wire operation.
 ///
-/// The `target` carries the canonical component identity needed to rebuild the
-/// execution-side operation header later without depending on execution crates.
+/// The `target_header` carries the canonical component header. The activation
+/// target entity is stored once at the activation level, so external
+/// operations do not duplicate it here.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
 pub struct GvmWireExternalOperation {
-    /// Canonical target component for this operation.
-    target: GvmComponentId,
     /// Canonical GVM external payload bytes.
     payload: GvmExternal,
+    /// Canonical target component header for this operation.
+    target_header: GvmComponentHeader,
 }
 
 impl GvmWireExternalOperation {
@@ -86,14 +89,17 @@ impl GvmWireExternalOperation {
     ///
     /// # Arguments
     ///
-    /// * `target` - Canonical component target for the operation
+    /// * `target_header` - Canonical component header for the operation
     /// * `payload` - Canonical GVM external payload
     ///
     /// # Returns
     ///
     /// Returns the shared external-scope GVM wire operation.
-    pub fn new(target: GvmComponentId, payload: GvmExternal) -> Self {
-        Self { target, payload }
+    pub fn new(target_header: GvmComponentHeader, payload: GvmExternal) -> Self {
+        Self {
+            payload,
+            target_header,
+        }
     }
 
     /// Creates a GVM external-scope wire operation from a `ComponentCall`.
@@ -107,13 +113,13 @@ impl GvmWireExternalOperation {
     ///
     /// Returns the shared external-scope GVM wire operation.
     pub fn from_component_call(component_call: ComponentCall) -> Self {
-        let (target, payload) = component_call_to_target_and_payload(component_call);
-        Self::new(target, payload)
+        let (target_header, payload) = super::component_call_to_header_and_payload(component_call);
+        Self::new(target_header, payload)
     }
 
-    /// Returns the canonical target component.
-    pub const fn target(&self) -> GvmComponentId {
-        self.target
+    /// Returns the canonical target component header.
+    pub const fn target_header(&self) -> GvmComponentHeader {
+        self.target_header
     }
 
     /// Returns the canonical GVM payload.
@@ -121,9 +127,9 @@ impl GvmWireExternalOperation {
         &self.payload
     }
 
-    /// Consumes the wire operation and returns its target and payload.
-    pub fn into_parts(self) -> (GvmComponentId, GvmExternal) {
-        (self.target, self.payload)
+    /// Consumes the wire operation and returns its target header and payload.
+    pub fn into_parts(self) -> (GvmComponentHeader, GvmExternal) {
+        (self.target_header, self.payload)
     }
 }
 

@@ -24,7 +24,6 @@ use genie::contract;
 /// Implementation of the fungible token contract.
 #[contract]
 pub mod fungible_token {
-
     // =========================================================================
     // ROOT COMPONENT
     // =========================================================================
@@ -57,7 +56,7 @@ pub mod fungible_token {
         // ---------------------------------------------------------------------
 
         /// Default maximum supply when none is specified (effectively unlimited).
-        const DEFAULT_MAX_SUPPLY: AmountInSubunits = AmountInSubunits(u128::MAX);
+        const DEFAULT_MAX_SUPPLY: AmountInSubunits = AmountInSubunits::new(u128::MAX);
 
         // ---------------------------------------------------------------------
         // Component Struct
@@ -133,7 +132,10 @@ pub mod fungible_token {
             ) -> Result<()> {
                 match component_type {
                     FungibleTokenComponents::Issuer => self.handle_issuer_installation(),
-                    FungibleTokenComponents::Holder => self.handle_holder_installation(),
+                    FungibleTokenComponents::Holder => {
+                        self.handle_holder_installation();
+                        Ok(())
+                    }
                 }
             }
 
@@ -168,9 +170,7 @@ pub mod fungible_token {
             }
 
             /// Processes holder component installation (always approved).
-            fn handle_holder_installation(&self) -> Result<()> {
-                Ok(())
-            }
+            fn handle_holder_installation(&self) {}
         }
 
         // ---------------------------------------------------------------------
@@ -261,7 +261,11 @@ pub mod fungible_token {
                 // Update supply
                 self.metadata.current_supply = new_supply;
 
-                let result = destination.remote.receive(amount).await;
+                let result = destination
+                    .remote
+                    .receive(amount)
+                    .with_entity_auto_creation()
+                    .await;
                 if let Err(e) = result {
                     return self.handle_mint_receive_failure(e, amount);
                 }
@@ -396,7 +400,6 @@ pub mod fungible_token {
                     amount > 0,
                     FungibleTokenError::AmountMustBeGreaterThanZero { amount }
                 );
-                // Delegate to root component and wait for the result
                 Self::root_client()
                     .remote
                     .root_mint(amount, destination)
@@ -445,7 +448,11 @@ pub mod fungible_token {
         use crate::token_store::Metadata;
         use crate::token_store::TokenStore;
         use alloc::format;
-        use genie::{AmountInSubunits, GvmError, Result, install, owner, private, view};
+        use genie::prelude::Component;
+        use genie::{
+            AmountInSubunits, CallerIdentity, GvmError, GvmResult, Result, ensure, install, owner,
+            private, view,
+        };
 
         // ---------------------------------------------------------------------
         // Component Struct
@@ -573,7 +580,42 @@ pub mod fungible_token {
                 Ok(())
             }
 
-            /// Transfers tokens to another holder on a DIFFERENT entity (asynchronous).
+            /// Transfers tokens to another holder without waiting for confirmation.
+            ///
+            /// This is a fire-and-forget transfer that allows same-entity callers
+            /// to enqueue multiple transfers in the current activation.
+            ///
+            /// Unlike `transfer_with_confirmation()`, this method does not use
+            /// `.with_entity_auto_creation()` on the spawned call. If the destination
+            /// entity is undefined, the error callback creates it inline and retries
+            /// the transfer once.
+            ///
+            /// # Arguments
+            ///
+            /// * `amount` - The amount of tokens to transfer (must be > 0)
+            /// * `destination` - The recipient holder component
+            #[owner]
+            pub fn transfer(
+                &mut self,
+                amount: AmountInSubunits,
+                destination: Holder,
+            ) -> Result<()> {
+                self.token_store.debit(amount)?;
+
+                TransferInitiatedEvent {
+                    amount,
+                    from: Self::context().to,
+                    to: *destination,
+                }
+                .emit();
+
+                genie::spawn(destination.remote.receive(amount))
+                    .on_error(Self::callbacks().handle_receive_failure_retry_callback);
+
+                Ok(())
+            }
+
+            /// Transfers tokens to another holder and waits for confirmation.
             ///
             /// This method uses optimistic debit: tokens are deducted immediately,
             /// and refunded if the transfer fails.
@@ -581,50 +623,44 @@ pub mod fungible_token {
             /// # Arguments
             ///
             /// * `amount` - The amount of tokens to transfer (must be > 0)
-            /// * `send_to` - The recipient holder component
-            /// * `with_confirmation` - If true, waits for transfer confirmation;
-            ///   if false, uses fire-and-forget with automatic refund on failure
+            /// * `destination` - The recipient holder component
             #[owner]
-            pub async fn transfer(
+            pub async fn transfer_with_confirmation(
                 &mut self,
                 amount: AmountInSubunits,
                 destination: Holder,
-                with_confirmation: bool,
             ) -> Result<()> {
-                let from = Self::context().to;
-
                 self.token_store.debit(amount)?;
 
                 TransferInitiatedEvent {
                     amount,
-                    from,
+                    from: Self::context().to,
                     to: *destination,
                 }
                 .emit();
 
-                let receive_future = destination.remote.receive(amount);
-
-                if with_confirmation {
-                    if let Err(delivery_error) = receive_future.await {
-                        return self.handle_receive_failure(delivery_error, amount);
-                    }
-
-                    TransferCompletedEvent {
-                        amount,
-                        from,
-                        to: *destination,
-                    }
-                    .emit();
-                } else {
-                    genie::spawn(receive_future).on_error(Self::callbacks().handle_receive_failure);
+                if let Err(delivery_error) = destination
+                    .remote
+                    .receive(amount)
+                    .with_entity_auto_creation()
+                    .await
+                {
+                    return self.handle_receive_failure(delivery_error, amount);
                 }
+
+                TransferCompletedEvent {
+                    amount,
+                    from: Self::context().to,
+                    to: *destination,
+                }
+                .emit();
 
                 Ok(())
             }
         }
 
         // ---------------------------------------------------------------------
-        // Internal Contract Methods (Cross-Component Coordination)
+        // Internal Contract Methods (Cross-Component Coordination, Callbacks)
         // ---------------------------------------------------------------------
 
         impl FungibleTokenHolder {
@@ -678,6 +714,87 @@ pub mod fungible_token {
                 }
 
                 Err(delivery_error.into())
+            }
+
+            /// Handles fire-and-forget transfer retry callbacks.
+            ///
+            /// This is the first error callback for fire-and-forget transfers.
+            /// For `UndefinedEntity`, it creates the missing entity inline and then
+            /// re-spawns the original destination holder call. All other errors,
+            /// recovery validation failures, and entity-creation failures fall back
+            /// to `handle_receive_failure`, which refunds the debited amount.
+            #[private]
+            pub async fn handle_receive_failure_retry_callback(
+                &mut self,
+                delivery_error: GvmError,
+                amount: AmountInSubunits,
+            ) -> Result<()> {
+                let destination =
+                    match Self::recover_retry_callback_destination(delivery_error).await {
+                        Ok(destination) => destination,
+                        Err(recovery_error) => {
+                            return self.handle_receive_failure(recovery_error, amount);
+                        }
+                    };
+
+                genie::spawn(destination.remote.receive(amount))
+                    .on_error(Self::callbacks().handle_receive_failure);
+                Ok(())
+            }
+
+            async fn recover_retry_callback_destination(
+                delivery_error: GvmError,
+            ) -> GvmResult<Holder> {
+                let maybe_destination = Self::undefined_entity_destination_holder(&delivery_error)
+                    .map_err(GvmError::from)?;
+                let Some(destination) = maybe_destination else {
+                    return Err(delivery_error);
+                };
+
+                Component::create_undefined_entity_if_needed(
+                    delivery_error,
+                    *destination.component_entity_id(),
+                )
+                .await?;
+                Ok(destination)
+            }
+
+            /// Resolves the failed spawned transfer target from the callback origin.
+            ///
+            /// Spawn error callbacks preserve the failed destination component as the
+            /// callback caller, so we recover the exact `Holder` from `from`.
+            fn callback_destination_holder() -> Result<Holder> {
+                let callback_from = Component::current_operation_context().from;
+                let CallerIdentity::Component(destination_component_id) = callback_from else {
+                    return Err(FungibleTokenError::CallerMustBeComponent {
+                        caller: callback_from,
+                    }
+                    .into());
+                };
+                Ok(Holder::new(destination_component_id)?)
+            }
+
+            /// Returns the failed destination holder for `UndefinedEntity` spawn errors.
+            ///
+            /// The callback origin and the `UndefinedEntity` payload must point at the
+            /// same entity. This guards against retrying a transfer against a component
+            /// unrelated to the failure we are recovering from.
+            fn undefined_entity_destination_holder(
+                delivery_error: &GvmError,
+            ) -> Result<Option<Holder>> {
+                let Some(error_entity_id) = Component::undefined_entity_id(delivery_error) else {
+                    return Ok(None);
+                };
+                let destination = Self::callback_destination_holder()?;
+                let callback_entity_id = *destination.component_entity_id();
+                ensure!(
+                    callback_entity_id == error_entity_id,
+                    FungibleTokenError::UndefinedEntityDidNotMatchCallbackTarget {
+                        error_entity_id,
+                        callback_entity_id,
+                    }
+                );
+                Ok(Some(destination))
             }
 
             /// Handles failed burn supply updates by refunding the debited amount.

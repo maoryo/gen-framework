@@ -1,14 +1,16 @@
-//! Test context providing RPC client and entity factory.
+//! Test context providing RPC client and signer factory.
 
 use bon::Builder;
 use client_sdk::types::EntityId;
-use client_sdk::{Client, HttpTransport, TokioSleepStrategy};
-use gen_rpc_client::{ActivationId, HttpClient, ValidatorRpcApiClient};
-use rpc_types::EntityFaucetRequest;
+use client_sdk::{GenClient, GenSigner};
+use gen_rpc_client::{ActivationId, HttpClient};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use std::time::Instant;
+use zeroize::Zeroizing;
 
-use crate::entity_factory::EntityFactory;
+use crate::signer_factory::TestSignerFactory;
 use crate::validator_container::ValidatorContainer;
 use crate::validator_subprocess::ValidatorSubprocess;
 
@@ -20,13 +22,15 @@ pub const VALIDATOR_RPC_URL_ENV_VAR: &str = "VALIDATOR_RPC_URL";
 pub struct TestContext {
     rpc_url: String,
     http_client: HttpClient,
-    entity_factory: EntityFactory,
+    signer_factory: TestSignerFactory,
     ready_at: Instant,
     /// Optional container handle - kept alive so the container is dropped when the test ends.
     /// Wrapped in Arc for sharing with CLI executors.
     container: Option<Arc<ValidatorContainer>>,
     /// Optional subprocess handle - kept alive so the subprocess is terminated when the test ends.
     subprocess: Option<ValidatorSubprocess>,
+    #[builder(skip = AtomicBool::new(false))]
+    faucet_ready: AtomicBool,
 }
 
 impl TestContext {
@@ -40,9 +44,9 @@ impl TestContext {
         &self.http_client
     }
 
-    /// Returns the entity factory for generating unique entity IDs.
-    pub fn entity_factory(&self) -> &EntityFactory {
-        &self.entity_factory
+    /// Returns the signer factory for generating unique test signers.
+    pub fn signer_factory(&self) -> &TestSignerFactory {
+        &self.signer_factory
     }
 
     /// Returns the instant when the validator became ready.
@@ -66,37 +70,63 @@ impl TestContext {
         self.subprocess.as_ref()
     }
 
-    /// Creates an SDK client for the given entity.
-    pub fn sdk_client(&self, entity_id: EntityId) -> Client<HttpTransport> {
-        let transport = self.transport(entity_id);
-        Client::builder()
-            .transport(transport)
-            .wait_strategy(Arc::new(TokioSleepStrategy))
-            .build()
+    /// Generates a new unique signer.
+    pub fn new_signer(&self) -> GenSigner {
+        self.signer_factory.new_signer()
     }
 
-    /// Creates an HTTP transport for the given entity.
-    pub fn transport(&self, entity_id: EntityId) -> HttpTransport {
-        HttpTransport::new(&self.rpc_url, entity_id).expect("transport creation should succeed")
+    /// Generates a new unique signer together with its hex-encoded private key.
+    pub fn new_signer_with_private_key_hex(&self) -> (GenSigner, Zeroizing<String>) {
+        self.signer_factory.new_signer_with_private_key_hex()
     }
 
-    /// Generates a new unique entity ID.
-    pub fn new_entity(&self) -> EntityId {
-        self.entity_factory.new_entity()
+    /// Generates a new signer whose entity ID lands in the specified shard.
+    pub fn new_signer_in_shard(&self, target_shard: u64, shard_count: u64) -> GenSigner {
+        self.signer_factory
+            .new_signer_in_shard(target_shard, shard_count)
     }
 
-    /// Generates a new entity ID in the specified shard.
-    pub fn new_entity_in_shard(&self, target_shard: u64, shard_count: u64) -> EntityId {
-        self.entity_factory
-            .new_entity_in_shard(target_shard, shard_count)
-    }
-
-    /// Bootstraps an entity by calling the entity_faucet RPC (server builds and submits the genesis activation).
+    /// Bootstraps an entity by sending a `create_entity_with_id` activation
+    /// to the faucet entity and waiting for it to be committed.
+    ///
+    /// On the first call, waits for genesis migrations (block 2) to complete
+    /// so the faucet entity is initialized.
     pub async fn bootstrap_entity(&self, entity_id: EntityId) -> Result<ActivationId, String> {
-        self.http_client
-            .entity_faucet(EntityFaucetRequest::new(entity_id))
+        self.wait_for_faucet_ready().await?;
+
+        let gc = self.gen_client()?;
+        let activation_id = gc
+            .faucet(entity_id)
             .await
-            .map_err(|e| format!("failed to run entity faucet: {e}"))
+            .map_err(|e| format!("failed to run faucet: {e}"))?;
+
+        crate::activations::poll_activation_completed(&self.http_client, activation_id)
+            .await
+            .map_err(|e| format!("bootstrap activation did not complete: {e}"))?;
+
+        Ok(activation_id)
+    }
+
+    /// Waits for genesis migrations to be applied (block index > 2) so the
+    /// faucet entity is available. Only polls on the first call; subsequent
+    /// calls return immediately.
+    pub async fn wait_for_faucet_ready(&self) -> Result<(), String> {
+        if self.faucet_ready.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+
+        crate::wait_for_genesis_migrations_with_timeout(
+            &self.http_client,
+            Duration::from_secs(120),
+        )
+        .await?;
+        self.faucet_ready.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Creates a `GenClient` connected to this context's RPC endpoint.
+    pub fn gen_client(&self) -> Result<GenClient, String> {
+        GenClient::new_http(&self.rpc_url).map_err(|e| format!("failed to create gen client: {e}"))
     }
 
     /// Bootstraps multiple entities in sequence.
@@ -112,21 +142,23 @@ impl TestContext {
         Ok(activation_ids)
     }
 
-    /// Generates a new entity and bootstraps it.
-    pub async fn new_bootstrapped_entity(&self) -> Result<(EntityId, ActivationId), String> {
-        let entity_id = self.new_entity();
+    /// Generates a new signer and bootstraps its entity.
+    pub async fn new_bootstrapped_signer(&self) -> Result<(GenSigner, ActivationId), String> {
+        let signer = self.new_signer();
+        let entity_id = signer.entity_id();
         let activation_id = self.bootstrap_entity(entity_id).await?;
-        Ok((entity_id, activation_id))
+        Ok((signer, activation_id))
     }
 
-    /// Generates a new entity in the specified shard and bootstraps it.
-    pub async fn new_bootstrapped_entity_in_shard(
+    /// Generates a new signer in the specified shard and bootstraps its entity.
+    pub async fn new_bootstrapped_signer_in_shard(
         &self,
         target_shard: u64,
         shard_count: u64,
-    ) -> Result<(EntityId, ActivationId), String> {
-        let entity_id = self.new_entity_in_shard(target_shard, shard_count);
+    ) -> Result<(GenSigner, ActivationId), String> {
+        let signer = self.new_signer_in_shard(target_shard, shard_count);
+        let entity_id = signer.entity_id();
         let activation_id = self.bootstrap_entity(entity_id).await?;
-        Ok((entity_id, activation_id))
+        Ok((signer, activation_id))
     }
 }

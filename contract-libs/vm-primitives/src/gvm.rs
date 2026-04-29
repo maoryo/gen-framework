@@ -5,7 +5,7 @@ use crate::{ComponentId, EntityComponentId, EntityId, U32Le, VmComponentIndex, V
 #[cfg(not(feature = "std"))]
 use alloc::format;
 #[cfg(not(feature = "std"))]
-use alloc::{string::String, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use borsh::{BorshDeserialize, BorshSerialize};
 use bytes::Bytes;
 use core::{fmt, str::FromStr};
@@ -24,24 +24,44 @@ pub use storage_types::{
     InstalledAccountInfo, InstalledAccountInfoConversionError, InstalledCompactComponentInfo,
     InstalledCompactComponentInfoConversionError, InstalledCompactComponentInfoReconstructionError,
 };
+mod packed_vm_bytes;
+pub use packed_vm_bytes::PackedVmBytes;
 mod vm_bytes;
-pub use vm_bytes::{VmBytes, VmBytesWireError};
+pub use vm_bytes::VmBytes;
 
 /// HRP for bech32m encoding of GVM component IDs (Display format).
 ///
-/// Encoded as four comma-separated bech32m parts:
-/// `{entity_id+header_index},{ContractCodeId},{GvmContract},{component_type_index}`.
+/// Encoded as two or four comma-separated bech32m parts:
+/// `{entity_id+component_index},{GvmContract}` or
+/// `{entity_id+component_index},{GvmContract},{ContractCodeId},{component_type_index}`.
 /// Each part uses this HRP (`grd@`). Use [`GvmComponentId::from_str`] to parse that format.
 const GVM_COMPONENT_ID_HRP: &str = "grd@";
-
 /// Error when parsing `GvmComponentId` from a string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum GvmComponentIdParseError {
-    /// Invalid format: expected four bech32m (HRP grd@) parts separated by comma.
+    /// Invalid format: expected two or four bech32m (HRP grd@) parts separated by comma.
     #[error(
-        "Invalid GvmComponentId format: expected four bech32m (HRP grd@) parts separated by comma"
+        "Invalid GvmComponentId format: expected 2 or 4 bech32m (HRP grd@) parts separated by comma, got {actual}"
     )]
-    InvalidFormat,
+    InvalidPartCount { actual: u8 },
+    /// Invalid entity/index part.
+    #[error(
+        "Invalid GvmComponentId entity/index part: expected bech32m (HRP grd@) encoding 36 bytes"
+    )]
+    InvalidEntityAndComponentIndexPart,
+    /// Invalid contract part.
+    #[error("Invalid GvmComponentId contract part: expected bech32m (HRP grd@) encoding 36 bytes")]
+    InvalidContractPart,
+    /// Invalid contract code ID part.
+    #[error(
+        "Invalid GvmComponentId contract code ID part: expected bech32m (HRP grd@) encoding 36 bytes"
+    )]
+    InvalidContractCodeIdPart,
+    /// Invalid component type index part.
+    #[error(
+        "Invalid GvmComponentId component type index part: expected bech32m (HRP grd@) encoding 4 bytes"
+    )]
+    InvalidComponentTypeIndexPart,
 }
 
 /// Truncation marker for oversized event data.
@@ -626,9 +646,13 @@ impl GvmContract {
         let component_entity = self.deployer();
         let index = self.component_index();
         // Use root role variant of the component_code_id
-        let component_code_id = component_code_id.root_component_code_id();
-        let header =
-            GvmComponentHeader::new(ContractVersion::LATEST, index, *self, component_code_id);
+        let root_component_code_id = component_code_id.root_component_code_id();
+        let header = GvmComponentHeader::new(
+            ContractVersion::LATEST,
+            index,
+            *self,
+            root_component_code_id,
+        );
         GvmComponentId {
             component_entity_id: component_entity,
             header,
@@ -1029,6 +1053,26 @@ impl GvmComponentHeader {
         &self.index
     }
 
+    /// Returns a new header with the index replaced.
+    pub fn with_index(&self, index: GvmComponentIndex) -> Self {
+        Self {
+            version: self.version,
+            index,
+            contract: self.contract,
+            component_code_id: self.component_code_id,
+        }
+    }
+
+    /// Returns a new header with the contract replaced.
+    pub fn with_contract(&self, contract: GvmContract) -> Self {
+        Self {
+            version: self.version,
+            index: self.index,
+            contract,
+            component_code_id: self.component_code_id,
+        }
+    }
+
     /// Returns a new header with the component_code_id replaced.
     pub fn with_code_id(&self, component_code_id: GvmComponentCodeId) -> Self {
         Self {
@@ -1070,8 +1114,10 @@ impl HashDigest for GvmComponentHeader {
 /// Identifies a specific applicative GVM component instance (component entity + header).
 /// Contains the storage key plus applicative information for validations and orientation in the GVM.
 ///
-/// **Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single
-/// bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.
+/// Serde/JSON uses the structured `component_entity_id` + `header` representation of this type.
+///
+/// For human-readable CLI input/output, [`fmt::Display`] and [`FromStr`] use two or four
+/// comma-separated bech32m parts (HRP `grd@`), not a single bech32m string.
 ///
 /// # Equality and Hashing Semantics
 ///
@@ -1220,6 +1266,22 @@ impl GvmComponentId {
         }
     }
 
+    /// Returns a new GvmComponentId with the index in the header replaced.
+    pub fn with_index(&self, index: GvmComponentIndex) -> Self {
+        Self {
+            component_entity_id: self.component_entity_id,
+            header: self.header.with_index(index),
+        }
+    }
+
+    /// Returns a new GvmComponentId with the contract in the header replaced.
+    pub fn with_contract(&self, contract: GvmContract) -> Self {
+        Self {
+            component_entity_id: self.component_entity_id,
+            header: self.header.with_contract(contract),
+        }
+    }
+
     /// Returns a new GvmComponentId with the version set to `ContractVersion::LATEST`.
     ///
     /// This is used when storing owners in `InstalledComponentInfo` to ensure that
@@ -1232,8 +1294,8 @@ impl GvmComponentId {
         }
     }
 
-    /// First part of Display format: bech32m (HRP grd@) of entity_id (32 bytes) + header index (4 bytes LE).
-    fn entity_and_header_index_part(&self) -> Result<String, Bech32AddressError> {
+    /// First part of Display format: bech32m (HRP grd@) of entity_id (32 bytes) + component index (4 bytes LE).
+    fn entity_and_index_part(&self) -> Result<String, Bech32AddressError> {
         let mut part1_bytes = [0u8; GVM_ROOT_BYTES_LEN];
         part1_bytes[0..32].copy_from_slice(self.component_entity_id.as_array());
         let index_value: u32 = (*self.header.index()).into();
@@ -1271,15 +1333,18 @@ impl TryFrom<&GvmComponentId> for String {
     type Error = Bech32AddressError;
 
     fn try_from(g: &GvmComponentId) -> Result<Self, Self::Error> {
-        let p1 = g.entity_and_header_index_part()?;
-        let p2 = String::try_from(&g.header.component_code_id().contract_code_id())?;
-        let p3 = String::try_from(g.header.contract())?;
+        let p1 = g.entity_and_index_part()?;
+        let p2 = String::try_from(g.header.contract())?;
+        if *g.header.component_code_id() == GvmComponentCodeId::default() {
+            return Ok(format!("{p1},{p2}"));
+        }
+        let p3 = String::try_from(&g.header.component_code_id().contract_code_id())?;
         let p4 = String::try_from(&g.header.component_code_id().component_type_index())?;
         Ok(format!("{p1},{p2},{p3},{p4}"))
     }
 }
 
-/// Renders as four comma-separated bech32m parts (HRP `grd@`)
+/// Renders as two or four comma-separated bech32m parts (HRP `grd@`)
 impl fmt::Display for GvmComponentId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = String::try_from(self).map_err(|_| fmt::Error)?;
@@ -1287,63 +1352,90 @@ impl fmt::Display for GvmComponentId {
     }
 }
 
-/// Parses the first part of [`GvmComponentId`] Display format: bech32m (HRP grd@) of entity_id (32 bytes) + header index (4 bytes LE).
-fn parse_entity_and_header_index_part(
+/// Parses the first part of [`GvmComponentId`] Display format: bech32m (HRP grd@) of entity_id (32 bytes) + component index (4 bytes LE).
+fn parse_entity_and_index_part(
     s: &str,
 ) -> Result<(EntityId, GvmComponentIndex), GvmComponentIdParseError> {
     let part1 = decode_bech32m(GVM_COMPONENT_ID_HRP, s)
-        .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
+        .map_err(|_| GvmComponentIdParseError::InvalidEntityAndComponentIndexPart)?;
     if part1.len() != GVM_ROOT_BYTES_LEN {
-        return Err(GvmComponentIdParseError::InvalidFormat);
+        return Err(GvmComponentIdParseError::InvalidEntityAndComponentIndexPart);
     }
     let mut entity_bytes = [0u8; 32];
     entity_bytes.copy_from_slice(&part1[0..32]);
     let component_entity_id = EntityId::from_bytes(entity_bytes);
     let index_value = u32::from_le_bytes([part1[32], part1[33], part1[34], part1[35]]);
-    let header_index = GvmComponentIndex::from(VmComponentIndex::new(index_value));
-    Ok((component_entity_id, header_index))
+    let component_index = GvmComponentIndex::from(VmComponentIndex::new(index_value));
+    Ok((component_entity_id, component_index))
+}
+
+fn parse_entity_index_and_contract_parts(
+    entity_and_index_part: &str,
+    contract_part: &str,
+) -> Result<(EntityId, GvmComponentIndex, GvmContract), GvmComponentIdParseError> {
+    let (component_entity_id, component_index) =
+        parse_entity_and_index_part(entity_and_index_part)?;
+    let contract = GvmContract::from_str(contract_part)
+        .map_err(|_| GvmComponentIdParseError::InvalidContractPart)?;
+    Ok((component_entity_id, component_index, contract))
+}
+
+fn parse_short_form(
+    entity_and_index_part: &str,
+    contract_part: &str,
+) -> Result<GvmComponentId, GvmComponentIdParseError> {
+    let (component_entity_id, header_index, contract) =
+        parse_entity_index_and_contract_parts(entity_and_index_part, contract_part)?;
+    let header = GvmComponentHeader::new(
+        ContractVersion::LATEST,
+        header_index,
+        contract,
+        GvmComponentCodeId::default(),
+    );
+    Ok(GvmComponentId::new(component_entity_id, header))
+}
+fn parse_full_form(
+    entity_and_index_part: &str,
+    contract_part: &str,
+    contract_code_id_part: &str,
+    component_type_index_part: &str,
+) -> Result<GvmComponentId, GvmComponentIdParseError> {
+    let (component_entity_id, header_index, contract) =
+        parse_entity_index_and_contract_parts(entity_and_index_part, contract_part)?;
+    let contract_code_id = GvmContractCodeId::from_str(contract_code_id_part)
+        .map_err(|_| GvmComponentIdParseError::InvalidContractCodeIdPart)?;
+    let component_type_index = ComponentTypeIndex::from_str(component_type_index_part)
+        .map_err(|_| GvmComponentIdParseError::InvalidComponentTypeIndexPart)?;
+    let component_code_id = GvmComponentCodeId::new(
+        contract_code_id.pusher_entity,
+        contract_code_id.push_index,
+        component_type_index,
+    );
+    let header = GvmComponentHeader::new(
+        ContractVersion::LATEST,
+        header_index,
+        contract,
+        component_code_id,
+    );
+    Ok(GvmComponentId::new(component_entity_id, header))
 }
 
 impl FromStr for GvmComponentId {
     type Err = GvmComponentIdParseError;
-
-    /// Parses from Display format: four bech32m (HRP grd@) parts separated by comma.
+    /// Parses from Display format: two or four bech32m (HRP grd@) parts separated by comma.
     ///
     /// **Note:** The Display format does not encode [`ContractVersion`]. Parsed values
     /// always have `ContractVersion::LATEST`; version information is ignored when
     /// parsing.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = s.split(',').collect();
-        if parts.len() != 4 {
-            return Err(GvmComponentIdParseError::InvalidFormat);
+        match parts.as_slice() {
+            [p1, p2] => parse_short_form(p1, p2),
+            [p1, p2, p3, p4] => parse_full_form(p1, p2, p3, p4),
+            _ => Err(GvmComponentIdParseError::InvalidPartCount {
+                actual: u8::try_from(parts.len()).unwrap_or(u8::MAX),
+            }),
         }
-
-        let (component_entity_id, header_index) = parse_entity_and_header_index_part(parts[0])?;
-
-        // Part 2: ContractCodeId
-        let contract_code_id = GvmContractCodeId::from_str(parts[1])
-            .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
-
-        // Part 3: GvmContract
-        let contract =
-            GvmContract::from_str(parts[2]).map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
-
-        // Part 4: component_type_index (bech32m, 4 bytes LE)
-        let component_type_index = ComponentTypeIndex::from_str(parts[3])
-            .map_err(|_| GvmComponentIdParseError::InvalidFormat)?;
-
-        let component_code_id = GvmComponentCodeId::new(
-            contract_code_id.pusher_entity,
-            contract_code_id.push_index,
-            component_type_index,
-        );
-        let header = GvmComponentHeader::new(
-            ContractVersion::LATEST,
-            header_index,
-            contract,
-            component_code_id,
-        );
-        Ok(GvmComponentId::new(component_entity_id, header))
     }
 }
 
@@ -1356,11 +1448,11 @@ impl From<GvmComponentId> for ComponentId {
     }
 }
 
-/// The owner of a component in GVM context.
+/// The caller/origin of an operation in GVM context.
 #[derive(
     Clone,
-    Debug,
     Copy,
+    Debug,
     PartialEq,
     Eq,
     Hash,
@@ -1397,6 +1489,13 @@ impl<S: Signer> GvmOrigin<S> {
         matches!(self, GvmOrigin::Signer(_))
     }
 
+    pub fn is_account(&self) -> bool {
+        matches!(
+            self,
+            GvmOrigin::Component(component_id) if component_id.header().is_account()
+        )
+    }
+
     pub fn entity_id(&self) -> &EntityId
     where
         S: Signer<Identity = EntityId>,
@@ -1413,11 +1512,18 @@ impl<S: Signer> GvmOrigin<S> {
             GvmOrigin::Component(component_id) => Some(component_id),
         }
     }
+}
+
+impl GvmOrigin<EntityIdSigner> {
+    pub fn is_canonical(&self, entity_id: EntityId) -> bool {
+        matches!(self, GvmOrigin::Signer(signer) if EntityId::from(*signer) == entity_id)
+    }
 
     /// Derives an EntityId for an entity owned by this origin.
     ///
     /// The derivation is deterministic and depends on the owner type:
-    /// - For `Signer`: `EntityId = hash(signer_pubkey)` - deterministic, one entity per signer
+    /// - For `Signer`: `EntityId = sha256("Grid entity ID" + key_type + signer_pubkey)` -
+    ///   deterministic, one entity per signer
     /// - For `Component`: `EntityId = hash(component_id + sequence_number + operation_index)` - unique per sequence and operation index
     ///
     /// This allows:
@@ -1430,17 +1536,17 @@ impl<S: Signer> GvmOrigin<S> {
     /// * `operation_index` - For component-owned entities, this provides uniqueness.
     ///   For signer-owned entities, this parameters are ignored (signers derive exactly one
     ///   deterministic entity ID regardless of the values passed).
-    pub fn derive_entity_id(&self, sequence_number: u128, operation_index: u32) -> EntityId {
+    pub fn derive_new_entity_id(&self, sequence_number: u64, operation_index: u32) -> EntityId {
         let mut hasher = Sha256::new();
-        match (self, sequence_number, operation_index) {
-            (GvmOrigin::Signer(signer), _ignored_sequence_number, _ignored_operation_index) => {
-                // Signer-owned: deterministic, one entity per signer
-                // sequence_number is intentionally ignored - signers have exactly one entity
-                // Prefix with 1 to distinguish from component derivation
-                hasher.update([1u8]);
-                signer.hash_digest(&mut hasher);
+        match self {
+            GvmOrigin::Signer(signer) => {
+                // We are only allowing a canonical entity for a signer upon creation
+                // in case we want to add multiple entities per signer in the future, we need to
+                // use the sequence number to derive the entity id like for the component flow below.
+                let entity_id = (*signer).into();
+                return entity_id;
             }
-            (GvmOrigin::Component(component_id), sequence_number, operation_index) => {
+            GvmOrigin::Component(component_id) => {
                 // Component-owned: unique per sequence number
                 // Prefix with 2 to distinguish from signer derivation
                 hasher.update([2u8]);
@@ -1450,22 +1556,6 @@ impl<S: Signer> GvmOrigin<S> {
             }
         }
         EntityId::from_slice(&hasher.finalize())
-    }
-
-    /// Returns a new GvmOrigin with version set to `ContractVersion::LATEST` (for Component variant).
-    ///
-    /// For `Signer` variant, returns it unchanged (signers don't have versions).
-    /// For `Component` variant, returns a new origin with the component's version set to `Latest`.
-    ///
-    /// This is used when storing owners in `InstalledComponentInfo` to ensure that
-    /// owner checks are version-agnostic.
-    pub fn with_latest_version(self) -> Self {
-        match self {
-            GvmOrigin::Signer(signer) => GvmOrigin::Signer(signer),
-            GvmOrigin::Component(component_id) => {
-                GvmOrigin::Component(component_id.with_latest_version())
-            }
-        }
     }
 }
 
@@ -1480,6 +1570,158 @@ impl<S: Signer> HashDigest for GvmOrigin<S> {
 }
 
 pub type DefaultGvmOrigin = GvmOrigin<EntityIdSigner>;
+
+/// The owner of a component in GVM context.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    BorshSerialize,
+    BorshDeserialize,
+    EnumDiscriminants,
+    DescribeAbi,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
+#[repr(u8)]
+#[borsh(use_discriminant = true)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum ComponentOwner {
+    Signer(Box<EntityIdSigner>) = 0,
+    Component(Box<GvmComponentId>) = 1,
+    Canonical = 2,
+}
+
+impl From<GvmComponentId> for ComponentOwner {
+    fn from(component_id: GvmComponentId) -> Self {
+        ComponentOwner::component(component_id)
+    }
+}
+
+impl From<DefaultGvmOrigin> for ComponentOwner {
+    fn from(origin: DefaultGvmOrigin) -> Self {
+        match origin {
+            DefaultGvmOrigin::Signer(signer) => ComponentOwner::signer(signer),
+            DefaultGvmOrigin::Component(component_id) => ComponentOwner::component(component_id),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum ComponentOwnerFromOriginError {
+    #[error("Component owner origin must be a component")]
+    NotAComponent,
+}
+
+impl ComponentOwner {
+    pub const fn canonical() -> Self {
+        Self::Canonical
+    }
+
+    pub fn signer(signer: impl Into<EntityIdSigner>) -> Self {
+        Self::Signer(Box::new(signer.into()))
+    }
+
+    pub fn component(component_id: GvmComponentId) -> Self {
+        Self::Component(Box::new(component_id))
+    }
+
+    /// Returns `true` when ownership is not delegated to another component.
+    ///
+    /// Both `Signer` and `Canonical` satisfy this: neither variant points at a
+    /// component owner, even when canonical ownership still refers to the same
+    /// entity as the owned component.
+    pub fn is_external(&self) -> bool {
+        matches!(self, ComponentOwner::Signer(_) | ComponentOwner::Canonical)
+    }
+
+    pub fn is_canonical(&self) -> bool {
+        matches!(self, ComponentOwner::Canonical)
+    }
+
+    pub fn component_id(&self) -> Option<&GvmComponentId> {
+        match self {
+            ComponentOwner::Signer(_) | ComponentOwner::Canonical => None,
+            ComponentOwner::Component(component_id) => Some(component_id),
+        }
+    }
+
+    /// Resolves this owner into a caller origin for the owning entity.
+    ///
+    /// `Canonical` stores no signer payload, so it resolves to the signer of
+    /// `component_entity_id`.
+    pub fn origin(&self, component_entity_id: EntityId) -> DefaultGvmOrigin {
+        match self {
+            ComponentOwner::Signer(signer) => GvmOrigin::Signer(**signer),
+            ComponentOwner::Component(component_id) => GvmOrigin::Component(**component_id),
+            ComponentOwner::Canonical => GvmOrigin::from(component_entity_id),
+        }
+    }
+
+    /// Applies storage normalization for ownership within the given entity.
+    ///
+    /// This upgrades component owners to `ContractVersion::LATEST` and
+    /// canonicalizes same-entity signer ownership.
+    pub fn normalize_for_entity(self, component_entity_id: EntityId) -> Self {
+        self.with_latest_version()
+            .canonicalize_for_entity(component_entity_id)
+    }
+
+    /// Converts an account-owner origin into the normalized stored representation.
+    ///
+    /// This upgrades component owners to `ContractVersion::LATEST` and canonicalizes
+    /// same-entity signer ownership.
+    pub fn account_owner_from_origin(origin: DefaultGvmOrigin, entity_id: EntityId) -> Self {
+        Self::from(origin).normalize_for_entity(entity_id)
+    }
+
+    pub fn component_owner_from_origin(
+        origin: DefaultGvmOrigin,
+    ) -> Result<Self, ComponentOwnerFromOriginError> {
+        let owner = Self::from(origin).with_latest_version();
+        match owner.component_id() {
+            Some(_) => Ok(owner),
+            None => Err(ComponentOwnerFromOriginError::NotAComponent),
+        }
+    }
+
+    /// Returns a new component owner with version set to `ContractVersion::LATEST`
+    /// for the `Component` variant.
+    pub fn with_latest_version(self) -> Self {
+        match self {
+            ComponentOwner::Signer(signer) => ComponentOwner::Signer(signer),
+            ComponentOwner::Component(component_id) => {
+                ComponentOwner::Component(Box::new(component_id.with_latest_version()))
+            }
+            ComponentOwner::Canonical => ComponentOwner::Canonical,
+        }
+    }
+
+    /// Replaces explicit signer ownership with canonical ownership when the
+    /// signer's entity matches the owned entity.
+    pub fn canonicalize_for_entity(self, component_entity_id: EntityId) -> Self {
+        match self {
+            ComponentOwner::Signer(signer) if EntityId::from(*signer) == component_entity_id => {
+                ComponentOwner::Canonical
+            }
+            other => other,
+        }
+    }
+}
+
+impl HashDigest for ComponentOwner {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        state.update((self.discriminant() as u8).to_le_bytes());
+        match self {
+            ComponentOwner::Signer(signer) => signer.hash_digest(state),
+            ComponentOwner::Component(component_id) => component_id.hash_digest(state),
+            ComponentOwner::Canonical => {}
+        }
+    }
+}
 
 /// Status of a component installation.
 ///
@@ -1520,14 +1762,14 @@ impl HashDigest for ComponentInstallationStatus {
 /// - `gvm_contract`: The GvmContract this component belongs to. For root components (role 0),
 ///   this equals the component's own identity. For role components, this is the parent root.
 /// - `component_code_id`: The unique identifier for the code running in this component.
-/// - `owner`: The origin that owns/controls this component.
+/// - `owner`: The owner that owns/controls this component.
 /// - `status`: The installation status of the component.
 /// - `installed_version`: The contract version at which this component was installed.
 #[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize, bon::Builder)]
 pub struct InstalledComponentInfo {
     pub gvm_contract: GvmContract,
     pub component_code_id: GvmComponentCodeId,
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
     pub status: ComponentInstallationStatus,
     pub installed_version: ContractVersion,
 }
@@ -1572,25 +1814,58 @@ mod tests {
     #[cfg(not(feature = "std"))]
     use alloc::format;
     use borsh::{from_slice, to_vec};
+    use core::cmp::Ordering;
+
+    const GVM_COMPONENT_ID_SHORT_PART_COUNT: usize = 2;
+    const GVM_COMPONENT_ID_FULL_PART_COUNT: usize = 4;
+
+    fn fixture_component_entity_id() -> EntityId {
+        EntityId::from_u64(0xdeadbeefcafebabe)
+    }
+
+    fn fixture_component_index() -> GvmComponentIndex {
+        GvmComponentIndex::specified(VmComponentIndex::new(7))
+    }
+
+    fn fixture_contract() -> GvmContract {
+        GvmContract::new(
+            EntityId::from_u64(0x1234567890abcdef),
+            GvmComponentIndex::specified(VmComponentIndex::new(3)),
+        )
+    }
+
+    fn fixture_contract_code_id() -> GvmContractCodeId {
+        GvmContractCodeId::new(EntityId::from_u64(0x0badf00d), GvmPushIndex::new(11))
+    }
+
+    fn fixture_component_id(component_code_id: GvmComponentCodeId) -> GvmComponentId {
+        let header = GvmComponentHeader::builder()
+            .version(ContractVersion::LATEST)
+            .index(fixture_component_index())
+            .contract(fixture_contract())
+            .component_code_id(component_code_id)
+            .build();
+        GvmComponentId::new(fixture_component_entity_id(), header)
+    }
 
     #[test]
     fn gvm_component_index_serialization_roundtrip() {
         // Account variant
         let original_unspecified = GvmComponentIndex::ACCOUNT;
-        let serialized =
+        let serialized_unspecified =
             to_vec(&original_unspecified).expect("Failed to serialize Account variant");
-        let deserialized: GvmComponentIndex =
-            from_slice(&serialized).expect("Failed to deserialize Account variant");
-        assert_eq!(original_unspecified, deserialized);
+        let deserialized_unspecified: GvmComponentIndex =
+            from_slice(&serialized_unspecified).expect("Failed to deserialize Account variant");
+        assert_eq!(original_unspecified, deserialized_unspecified);
 
         // Specified variant
         let component_index = VmComponentIndex::new(42);
         let original_specified = GvmComponentIndex::specified(component_index);
-        let serialized =
+        let serialized_specified =
             to_vec(&original_specified).expect("Failed to serialize Specified variant");
-        let deserialized: GvmComponentIndex =
-            from_slice(&serialized).expect("Failed to deserialize Specified variant");
-        assert_eq!(original_specified, deserialized);
+        let deserialized_specified: GvmComponentIndex =
+            from_slice(&serialized_specified).expect("Failed to deserialize Specified variant");
+        assert_eq!(original_specified, deserialized_specified);
     }
 
     #[test]
@@ -1688,9 +1963,9 @@ mod tests {
         let signer_origin = GvmOrigin::from(signer_entity);
 
         // Signer derivation ignores sequence_number - always produces the same EntityId
-        let entity_0 = signer_origin.derive_entity_id(0, 0);
-        let entity_1 = signer_origin.derive_entity_id(1, 0);
-        let entity_999 = signer_origin.derive_entity_id(999, 0);
+        let entity_0 = signer_origin.derive_new_entity_id(0, 0);
+        let entity_1 = signer_origin.derive_new_entity_id(1, 0);
+        let entity_999 = signer_origin.derive_new_entity_id(999, 0);
 
         assert_eq!(entity_0, entity_1);
         assert_eq!(entity_1, entity_999);
@@ -1716,9 +1991,9 @@ mod tests {
         let component_origin = DefaultGvmOrigin::Component(component_id);
 
         // Component derivation uses sequence_number - different numbers produce different EntityIds
-        let entity_0 = component_origin.derive_entity_id(0, 0);
-        let entity_1 = component_origin.derive_entity_id(1, 0);
-        let entity_2 = component_origin.derive_entity_id(2, 0);
+        let entity_0 = component_origin.derive_new_entity_id(0, 0);
+        let entity_1 = component_origin.derive_new_entity_id(1, 0);
+        let entity_2 = component_origin.derive_new_entity_id(2, 0);
 
         assert_ne!(entity_0, entity_1);
         assert_ne!(entity_1, entity_2);
@@ -1745,8 +2020,8 @@ mod tests {
         let component_origin = DefaultGvmOrigin::Component(component_id);
 
         // Same origin + same sequence number = same EntityId (deterministic)
-        let first_call = component_origin.derive_entity_id(42, 0);
-        let second_call = component_origin.derive_entity_id(42, 0);
+        let first_call = component_origin.derive_new_entity_id(42, 0);
+        let second_call = component_origin.derive_new_entity_id(42, 0);
 
         assert_eq!(first_call, second_call);
     }
@@ -1773,8 +2048,8 @@ mod tests {
         let component_origin = DefaultGvmOrigin::Component(component_id);
 
         // Signer and component origins produce different EntityIds (prefix distinguishes them)
-        let signer_derived = signer_origin.derive_entity_id(0, 0);
-        let component_derived = component_origin.derive_entity_id(0, 0);
+        let signer_derived = signer_origin.derive_new_entity_id(0, 0);
+        let component_derived = component_origin.derive_new_entity_id(0, 0);
 
         assert_ne!(signer_derived, component_derived);
     }
@@ -1809,7 +2084,6 @@ mod tests {
         assert!(component_id_b >= component_id_a);
 
         // Test Ord::cmp
-        use core::cmp::Ordering;
         assert_eq!(component_id_a.cmp(&component_id_b), Ordering::Less);
         assert_eq!(component_id_b.cmp(&component_id_a), Ordering::Greater);
         assert_eq!(component_id_a.cmp(&component_id_a), Ordering::Equal);
@@ -1848,57 +2122,401 @@ mod tests {
 
         // Equal values compare equal
         let component_id_a_copy = GvmComponentId::new(entity_a, header);
-        assert_eq!(
-            component_id_a.cmp(&component_id_a_copy),
-            core::cmp::Ordering::Equal
-        );
+        assert_eq!(component_id_a.cmp(&component_id_a_copy), Ordering::Equal);
     }
 
     #[test]
-    fn gvm_component_id_display_roundtrip() {
-        use core::str::FromStr;
+    fn test_parse_2_part_format() {
+        let entity_and_index_part_result =
+            fixture_component_id(GvmComponentCodeId::default()).entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/index part should encode");
+        let contract = format!("{}", fixture_contract());
+        let input = format!("{entity_and_index_part},{contract}");
 
-        let entity = EntityId::from_u64(0xdeadbeefcafebabe);
-        let contract_code_id =
-            GvmContractCodeId::new(EntityId::from_u64(789), GvmPushIndex::new(1));
-        let component_code_id = GvmComponentCodeId::new(
+        let parsed = GvmComponentId::from_str(&input).expect("2-part format should parse");
+
+        assert_eq!(parsed.component_entity_id(), &fixture_component_entity_id());
+        assert_eq!(parsed.header().index(), &fixture_component_index());
+        assert_eq!(parsed.header().contract(), &fixture_contract());
+        assert_eq!(
+            parsed.header().component_code_id(),
+            &GvmComponentCodeId::default()
+        );
+        assert_eq!(parsed.header().version(), &ContractVersion::LATEST);
+    }
+
+    #[test]
+    fn test_parse_4_part_format() {
+        let contract_code_id = fixture_contract_code_id();
+        let component_type_index = ComponentTypeIndex::new(5);
+        let entity_and_index_part_result =
+            fixture_component_id(GvmComponentCodeId::default()).entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/index part should encode");
+        let input = format!(
+            "{},{},{},{}",
+            entity_and_index_part,
+            fixture_contract(),
+            contract_code_id,
+            component_type_index
+        );
+
+        let parsed = GvmComponentId::from_str(&input).expect("4-part format should parse");
+
+        assert_eq!(parsed.component_entity_id(), &fixture_component_entity_id());
+        assert_eq!(parsed.header().index(), &fixture_component_index());
+        assert_eq!(parsed.header().contract(), &fixture_contract());
+        assert_eq!(
+            parsed.header().component_code_id(),
+            &GvmComponentCodeId::new(
+                contract_code_id.pusher_entity,
+                contract_code_id.push_index,
+                component_type_index,
+            )
+        );
+        assert_eq!(parsed.header().version(), &ContractVersion::LATEST);
+    }
+
+    #[test]
+    fn test_display_picks_shortest_format() {
+        let short = format!("{}", fixture_component_id(GvmComponentCodeId::default()));
+        let full_component_id = fixture_component_id(GvmComponentCodeId::new(
+            fixture_contract_code_id().pusher_entity,
+            fixture_contract_code_id().push_index,
+            ComponentTypeIndex::new(5),
+        ));
+        let full = format!("{full_component_id}");
+
+        assert_eq!(short.split(',').count(), GVM_COMPONENT_ID_SHORT_PART_COUNT);
+        assert_eq!(full.split(',').count(), GVM_COMPONENT_ID_FULL_PART_COUNT);
+    }
+
+    #[test]
+    fn test_display_uses_required_ordering() {
+        let contract_code_id = fixture_contract_code_id();
+        let component_id = fixture_component_id(GvmComponentCodeId::new(
             contract_code_id.pusher_entity,
             contract_code_id.push_index,
-            ComponentTypeIndex::new(0),
-        );
-        let contract = GvmContract::new(
-            entity,
-            GvmComponentIndex::specified(VmComponentIndex::new(1)),
-        );
-        let header = GvmComponentHeader::builder()
-            .version(ContractVersion::LATEST)
-            .index(GvmComponentIndex::specified(VmComponentIndex::new(1)))
-            .contract(contract)
-            .component_code_id(component_code_id)
-            .build();
-        let original = GvmComponentId::new(entity, header);
+            ComponentTypeIndex::new(5),
+        ));
+        let entity_and_index_part_result = component_id.entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/component index part should encode");
+        let rendered = format!("{component_id}");
+        let parts: Vec<&str> = rendered.split(',').collect();
 
-        let s = format!("{original}");
-        let parsed = GvmComponentId::from_str(&s).expect("Display roundtrip should parse");
+        assert_eq!(parts.len(), GVM_COMPONENT_ID_FULL_PART_COUNT);
+        assert_eq!(parts[0], entity_and_index_part);
+        assert_eq!(parts[1], format!("{}", fixture_contract()));
+        assert_eq!(parts[2], format!("{contract_code_id}"));
+        assert_eq!(parts[3], format!("{}", ComponentTypeIndex::new(5)));
+    }
+
+    #[test]
+    fn test_full_form_component_id_short_form_matches_expected_prefix() {
+        let contract_code_id = fixture_contract_code_id();
+        let full_form_component_id = fixture_component_id(GvmComponentCodeId::new(
+            contract_code_id.pusher_entity,
+            contract_code_id.push_index,
+            ComponentTypeIndex::new(5),
+        ));
+        let full_form = format!("{full_form_component_id}");
+        let short_form_component_id =
+            full_form_component_id.with_code_id(GvmComponentCodeId::default());
+        let short_form = format!("{short_form_component_id}");
+        let full_parts: Vec<&str> = full_form.split(',').collect();
+
+        assert_eq!(full_parts.len(), GVM_COMPONENT_ID_FULL_PART_COUNT);
+        assert_eq!(short_form, format!("{},{}", full_parts[0], full_parts[1]));
+    }
+
+    #[test]
+    fn test_roundtrip_2_part() {
+        let original = fixture_component_id(GvmComponentCodeId::default());
+        let rendered = format!("{original}");
+        let parsed = GvmComponentId::from_str(&rendered).expect("2-part roundtrip should parse");
+
         assert_eq!(parsed, original);
     }
 
     #[test]
-    fn gvm_component_id_from_str_rejects_invalid_format() {
-        use core::str::FromStr;
+    fn test_roundtrip_4_part() {
+        let contract_code_id = fixture_contract_code_id();
+        let original = fixture_component_id(GvmComponentCodeId::new(
+            contract_code_id.pusher_entity,
+            contract_code_id.push_index,
+            ComponentTypeIndex::new(5),
+        ));
+        let rendered = format!("{original}");
+        let parsed = GvmComponentId::from_str(&rendered).expect("4-part roundtrip should parse");
 
-        // Wrong number of parts
-        assert!(GvmComponentId::from_str("grd@1abc").is_err());
-        assert!(GvmComponentId::from_str("grd@1a,grd@1b").is_err());
+        assert_eq!(parsed, original);
+    }
 
-        // Empty string
-        assert!(GvmComponentId::from_str("").is_err());
+    #[test]
+    fn test_invalid_part_counts() {
+        assert_eq!(
+            GvmComponentId::from_str(""),
+            Err(GvmComponentIdParseError::InvalidPartCount { actual: 1 })
+        );
+        assert_eq!(
+            GvmComponentId::from_str("grd@1abc"),
+            Err(GvmComponentIdParseError::InvalidPartCount { actual: 1 })
+        );
+        assert_eq!(
+            GvmComponentId::from_str("a,b,c"),
+            Err(GvmComponentIdParseError::InvalidPartCount { actual: 3 })
+        );
+        assert_eq!(
+            GvmComponentId::from_str("a,b,c,d,e"),
+            Err(GvmComponentIdParseError::InvalidPartCount { actual: 5 })
+        );
+    }
+
+    #[test]
+    fn test_invalid_entity_and_index_part_error() {
+        let input = format!("not-bech32,{}", fixture_contract());
+
+        assert_eq!(
+            GvmComponentId::from_str(&input),
+            Err(GvmComponentIdParseError::InvalidEntityAndComponentIndexPart)
+        );
+    }
+
+    #[test]
+    fn test_invalid_contract_part_error() {
+        let entity_and_index_part_result =
+            fixture_component_id(GvmComponentCodeId::default()).entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/index part should encode");
+        let input = format!("{entity_and_index_part},not-bech32");
+
+        assert_eq!(
+            GvmComponentId::from_str(&input),
+            Err(GvmComponentIdParseError::InvalidContractPart)
+        );
+    }
+
+    #[test]
+    fn test_invalid_contract_code_id_part_error() {
+        let entity_and_index_part_result =
+            fixture_component_id(GvmComponentCodeId::default()).entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/index part should encode");
+        let input = format!(
+            "{},{},not-bech32,{}",
+            entity_and_index_part,
+            fixture_contract(),
+            ComponentTypeIndex::new(5)
+        );
+
+        assert_eq!(
+            GvmComponentId::from_str(&input),
+            Err(GvmComponentIdParseError::InvalidContractCodeIdPart)
+        );
+    }
+
+    #[test]
+    fn test_invalid_component_type_index_part_error() {
+        let contract_code_id = fixture_contract_code_id();
+        let entity_and_index_part_result =
+            fixture_component_id(GvmComponentCodeId::default()).entity_and_index_part();
+        let entity_and_index_part =
+            entity_and_index_part_result.expect("entity/index part should encode");
+        let input = format!(
+            "{},{},{},not-bech32",
+            entity_and_index_part,
+            fixture_contract(),
+            contract_code_id
+        );
+
+        assert_eq!(
+            GvmComponentId::from_str(&input),
+            Err(GvmComponentIdParseError::InvalidComponentTypeIndexPart)
+        );
+    }
+
+    #[test]
+    fn account_owner_from_origin_canonicalizes_same_entity_signer() {
+        let entity_id = EntityId::from_u64(7);
+        let owner = ComponentOwner::account_owner_from_origin(
+            DefaultGvmOrigin::Signer(EntityIdSigner::from(entity_id)),
+            entity_id,
+        );
+
+        assert_eq!(owner, ComponentOwner::Canonical);
+    }
+
+    #[test]
+    fn component_owner_origin_reifies_canonical_as_same_entity_signer() {
+        let entity_id = EntityId::from_u64(7);
+        let owner = ComponentOwner::canonical();
+
+        assert_eq!(owner.origin(entity_id), DefaultGvmOrigin::from(entity_id));
+    }
+
+    #[test]
+    fn component_owner_origin_preserves_explicit_signer() {
+        let owner_entity_id = EntityId::from_u64(7);
+        let explicit_signer_entity_id = EntityId::from_u64(8);
+        let owner = ComponentOwner::signer(explicit_signer_entity_id);
+
+        assert_eq!(
+            owner.origin(owner_entity_id),
+            DefaultGvmOrigin::from(explicit_signer_entity_id)
+        );
+    }
+
+    #[test]
+    fn account_owner_from_origin_preserves_external_signer() {
+        let account_entity_id = EntityId::from_u64(7);
+        let signer_entity_id = EntityId::from_u64(8);
+        let owner = ComponentOwner::account_owner_from_origin(
+            DefaultGvmOrigin::Signer(EntityIdSigner::from(signer_entity_id)),
+            account_entity_id,
+        );
+
+        assert_eq!(
+            owner,
+            ComponentOwner::signer(EntityIdSigner::from(signer_entity_id))
+        );
+    }
+
+    #[test]
+    fn account_owner_from_origin_sets_component_version_to_latest() {
+        let entity_id = EntityId::from_u64(7);
+        let component_id = GvmComponentId::new(
+            entity_id,
+            GvmComponentHeader::builder()
+                .version(ContractVersion::INITIAL_CODE_VERSION)
+                .index(GvmComponentIndex::ACCOUNT)
+                .contract(GvmContract::default())
+                .component_code_id(GvmComponentCodeId::default())
+                .build(),
+        );
+
+        let owner = ComponentOwner::account_owner_from_origin(
+            DefaultGvmOrigin::Component(component_id),
+            entity_id,
+        );
+
+        assert_eq!(
+            owner,
+            ComponentOwner::component(component_id.with_latest_version())
+        );
+    }
+
+    #[test]
+    fn gvm_component_header_with_helpers_replace_only_target_field() {
+        let original = GvmComponentHeader::builder()
+            .version(ContractVersion::INITIAL_CODE_VERSION)
+            .index(fixture_component_index())
+            .contract(fixture_contract())
+            .component_code_id(GvmComponentCodeId::new(
+                fixture_contract_code_id().pusher_entity,
+                fixture_contract_code_id().push_index,
+                ComponentTypeIndex::new(5),
+            ))
+            .build();
+
+        let replacement_index = GvmComponentIndex::specified(VmComponentIndex::new(9));
+        let replaced_index = original.with_index(replacement_index);
+        assert_eq!(replaced_index.index(), &replacement_index);
+        assert_eq!(replaced_index.contract(), original.contract());
+        assert_eq!(replaced_index.version(), original.version());
+        assert_eq!(
+            replaced_index.component_code_id(),
+            original.component_code_id()
+        );
+
+        let replacement_contract = GvmContract::new(
+            EntityId::from_u64(999),
+            GvmComponentIndex::specified(VmComponentIndex::new(3)),
+        );
+        let replaced_contract = original.with_contract(replacement_contract);
+        assert_eq!(replaced_contract.contract(), &replacement_contract);
+        assert_eq!(replaced_contract.index(), original.index());
+        assert_eq!(replaced_contract.version(), original.version());
+        assert_eq!(
+            replaced_contract.component_code_id(),
+            original.component_code_id()
+        );
+    }
+
+    #[test]
+    fn gvm_component_id_with_helpers_preserve_component_entity_id() {
+        let original = fixture_component_id(GvmComponentCodeId::default());
+
+        let replacement_index = GvmComponentIndex::specified(VmComponentIndex::new(11));
+        let changed_index = original.with_index(replacement_index);
+        assert_eq!(
+            changed_index.component_entity_id(),
+            original.component_entity_id()
+        );
+        assert_eq!(changed_index.header().index(), &replacement_index);
+
+        let replacement_contract = GvmContract::new(
+            EntityId::from_u64(111),
+            GvmComponentIndex::specified(VmComponentIndex::new(2)),
+        );
+        let changed_contract = original.with_contract(replacement_contract);
+        assert_eq!(
+            changed_contract.component_entity_id(),
+            original.component_entity_id()
+        );
+        assert_eq!(changed_contract.header().contract(), &replacement_contract);
+    }
+
+    #[test]
+    fn component_owner_from_origin_accepts_component() {
+        let entity_id = EntityId::from_u64(7);
+        let component_id = GvmComponentId::new(
+            entity_id,
+            GvmComponentHeader::builder()
+                .version(ContractVersion::INITIAL_CODE_VERSION)
+                .index(GvmComponentIndex::ACCOUNT)
+                .contract(GvmContract::default())
+                .component_code_id(GvmComponentCodeId::default())
+                .build(),
+        );
+
+        let owner =
+            ComponentOwner::component_owner_from_origin(DefaultGvmOrigin::Component(component_id))
+                .expect("component origin should convert to component owner");
+
+        assert_eq!(
+            owner,
+            ComponentOwner::component(component_id.with_latest_version())
+        );
+    }
+
+    #[test]
+    fn component_owner_from_origin_rejects_signer() {
+        let entity_id = EntityId::from_u64(7);
+
+        let err = ComponentOwner::component_owner_from_origin(DefaultGvmOrigin::Signer(
+            EntityIdSigner::from(entity_id),
+        ))
+        .expect_err("signer origin should be rejected");
+
+        assert_eq!(err, ComponentOwnerFromOriginError::NotAComponent);
+    }
+
+    #[test]
+    fn default_gvm_origin_is_canonical_only_for_same_entity_signer() {
+        let entity_id = EntityId::from_u64(7);
+        let other_entity_id = EntityId::from_u64(8);
+        let signer_origin = DefaultGvmOrigin::Signer(EntityIdSigner::from(entity_id));
+        let component_origin = DefaultGvmOrigin::Component(GvmComponentId::account_for(entity_id));
+
+        assert!(signer_origin.is_canonical(entity_id));
+        assert!(!signer_origin.is_canonical(other_entity_id));
+        assert!(!component_origin.is_canonical(entity_id));
     }
 
     #[test]
     fn gvm_contract_code_id_from_str_valid() {
-        use core::str::FromStr;
-
         let expected = GvmContractCodeId::new(
             EntityId::from_u64(0x1234567890abcdef),
             GvmPushIndex::new(42),
@@ -1910,53 +2528,71 @@ mod tests {
 
     #[test]
     fn gvm_contract_code_id_from_str_invalid() {
-        use core::str::FromStr;
-
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef42";
+        let invalid_no_colon =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef42";
         assert_eq!(
-            GvmContractCodeId::from_str(invalid_str),
+            GvmContractCodeId::from_str(invalid_no_colon),
             Err(DecodeGvmRootPayloadError::InvalidFormat)
         );
 
-        let invalid_str =
+        let invalid_extra_colon =
             "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:42:extra";
         assert_eq!(
-            GvmContractCodeId::from_str(invalid_str),
+            GvmContractCodeId::from_str(invalid_extra_colon),
             Err(DecodeGvmRootPayloadError::InvalidFormat)
         );
 
         // Non-numeric push index
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:abc";
-        let result = GvmContractCodeId::from_str(invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let invalid_non_numeric =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:abc";
+        let result_non_numeric = GvmContractCodeId::from_str(invalid_non_numeric);
+        assert_eq!(
+            result_non_numeric,
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
 
         // Empty push index
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:";
-        let result = GvmContractCodeId::from_str(invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let invalid_empty = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:";
+        let result_empty = GvmContractCodeId::from_str(invalid_empty);
+        assert_eq!(result_empty, Err(DecodeGvmRootPayloadError::InvalidFormat));
 
         // Push index with leading whitespace (parse::<u32> does not trim whitespace)
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef: 42";
-        let result = GvmContractCodeId::from_str(invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let invalid_leading_ws =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef: 42";
+        let result_leading_ws = GvmContractCodeId::from_str(invalid_leading_ws);
+        assert_eq!(
+            result_leading_ws,
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
 
         // Push index with trailing whitespace (parse::<u32> does not trim whitespace)
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:42 ";
-        let result = GvmContractCodeId::from_str(invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let invalid_trailing_ws =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:42 ";
+        let result_trailing_ws = GvmContractCodeId::from_str(invalid_trailing_ws);
+        assert_eq!(
+            result_trailing_ws,
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
 
         // Negative number (u32::parse doesn't accept negatives)
-        let invalid_str = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:-1";
-        let result = GvmContractCodeId::from_str(invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let invalid_negative =
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:-1";
+        let result_negative = GvmContractCodeId::from_str(invalid_negative);
+        assert_eq!(
+            result_negative,
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
 
         // u32 overflow (value larger than u32::MAX)
-        let invalid_str = format!(
+        let invalid_overflow = format!(
             "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef:{}",
             u64::from(u32::MAX) + 1
         );
-        let result = GvmContractCodeId::from_str(&invalid_str);
-        assert_eq!(result, Err(DecodeGvmRootPayloadError::InvalidFormat));
+        let result_overflow = GvmContractCodeId::from_str(&invalid_overflow);
+        assert_eq!(
+            result_overflow,
+            Err(DecodeGvmRootPayloadError::InvalidFormat)
+        );
 
         assert_eq!(
             GvmContractCodeId::from_str(""),
@@ -1966,8 +2602,6 @@ mod tests {
 
     #[test]
     fn gvm_contract_code_id_from_str_roundtrip() {
-        use core::str::FromStr;
-
         let entity_id = EntityId::from_u64(12345);
         let push_index = GvmPushIndex::new(42);
         let original = GvmContractCodeId::new(entity_id, push_index);

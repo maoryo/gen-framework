@@ -27,8 +27,8 @@ pub(crate) fn type_to_string(ty: &Type) -> Result<String, syn::Error> {
                 let mut has_non_type_args = false;
 
                 for arg in &args.args {
-                    if let GenericArgument::Type(ty) = arg {
-                        inner_types.push(type_to_string(ty)?);
+                    if let GenericArgument::Type(inner_ty) = arg {
+                        inner_types.push(type_to_string(inner_ty)?);
                     } else {
                         has_non_type_args = true;
                     }
@@ -57,9 +57,9 @@ pub(crate) fn type_to_string(ty: &Type) -> Result<String, syn::Error> {
         }
         Type::Reference(type_ref) => type_to_string(&type_ref.elem),
         Type::Tuple(type_tuple) => {
-            let inner_types: Result<Vec<String>, syn::Error> =
+            let inner_types_result: Result<Vec<String>, syn::Error> =
                 type_tuple.elems.iter().map(type_to_string).collect();
-            let inner_types = inner_types?;
+            let inner_types = inner_types_result?;
 
             if inner_types.is_empty() {
                 Ok(RUST_DEFAULT_RESULT_TYPE.to_string())

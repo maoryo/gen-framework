@@ -26,12 +26,6 @@
       "component_type_index": 3,
       "object_path": "default_route_test_3_component_route.o",
       "abi_path": "default_route_test_3_component_route.abi.json"
-    },
-    {
-      "name": "explicit_target_route",
-      "component_type_index": 4,
-      "object_path": "default_route_test_4_explicit_target_route.o",
-      "abi_path": "default_route_test_4_explicit_target_route.abi.json"
     }
   ]
 }

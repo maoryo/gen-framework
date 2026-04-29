@@ -9,7 +9,7 @@ use gen_contract_metadata::abi::Abi;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vm_primitives::EntityId;
-use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
+use vm_primitives::gvm::{ComponentOwner, GvmComponentId};
 
 /// Request for the GetComponent RPC.
 ///
@@ -57,12 +57,12 @@ pub struct GetComponentResponse {
     /// Resolved component identifier (includes index when resolved via default route).
     pub component_id: GvmComponentId,
     /// Owner of the component.
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
 }
 
 impl GetComponentResponse {
     /// Creates a new GetComponent response.
-    pub fn new(abi: Abi, component_id: GvmComponentId, owner: DefaultGvmOrigin) -> Self {
+    pub fn new(abi: Abi, component_id: GvmComponentId, owner: ComponentOwner) -> Self {
         Self {
             abi,
             component_id,

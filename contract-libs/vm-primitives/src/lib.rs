@@ -9,8 +9,11 @@ use borsh::{BorshDeserialize, BorshSerialize};
 mod abac;
 mod activation_id;
 pub mod address;
+mod amount;
 mod block_index;
+mod borsh_bytes;
 mod borsh_collections;
+mod call;
 mod component;
 mod delegated_access;
 mod entity_id;
@@ -25,8 +28,12 @@ mod shard_id;
 mod signer;
 mod storage;
 mod transaction_id;
+#[cfg(feature = "std")]
+mod u128_string;
 mod u256;
 mod u32_le;
+#[cfg(feature = "std")]
+mod u64_string;
 mod unique_execution_id;
 mod vm_id;
 
@@ -63,7 +70,12 @@ pub use activation_id::{
     ActivationIdParseError,
 };
 pub use address::{Bech32AddressError, decode_bech32m, encode_bech32m};
+pub use amount::Amount;
 pub use block_index::{BlockIndex, BlockIndexOverflow, INVALID_BLOCK_INDEX};
+pub use borsh_bytes::{BorshBytes, BorshBytesWireError};
+pub use call::{
+    CallOptions, ComponentCall, DelegatedAccessScopeTarget, FunctionCall, SameEntityComponentCall,
+};
 pub use component::{
     COMPONENT_ID_BYTES_LEN, ComponentId, ComponentIdBytesError, ComponentIdParseError,
     ComponentIndexOverflow, EMPTY_COMPONENT_INDEX, ENTITY_ROOT_COMPONENT_ID, EmptyComponentIndex,
@@ -88,6 +100,10 @@ pub use signer::{EddsaPublicKey, EddsaSignature, EntityIdSigner, Signer};
 pub use storage::{StorageKeyType, string_to_storage_key};
 pub use transaction_id::TransactionId;
 pub use u32_le::U32Le;
+#[cfg(feature = "std")]
+pub use u64_string::U64String;
+#[cfg(feature = "std")]
+pub use u128_string::U128String;
 pub use u256::U256;
 pub use unique_execution_id::UniqueExecutionId;
 pub use vm_id::{VmId, VmIdConversionError};

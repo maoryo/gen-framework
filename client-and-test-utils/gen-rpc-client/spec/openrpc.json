@@ -2,7 +2,7 @@
   "openrpc": "1.2.6",
   "info": {
     "title": "Gen Validator RPC API",
-    "description": "JSON-RPC API for the Gen blockchain validator. Provides methods for sending activations, querying blockchain state, and managing entities.",
+    "description": "JSON-RPC API for the Gen blockchain validator. Provides methods for sending activations, querying blockchain state, and managing entities.\n\n## Protocol Version Header\n\nClients may include an `X-Gen-Protocol-Version` HTTP header with their RPC protocol version (e.g. `0.1.0`). When present, the server validates it against its own protocol version and rejects mismatches with error code `-32001`. When absent, no validation occurs.",
     "contact": {
       "name": "Gen Team",
       "url": "https://github.com/gen-bc",
@@ -12,67 +12,15 @@
       "name": "Apache-2.0",
       "url": "https://www.apache.org/licenses/LICENSE-2.0"
     },
-    "version": "1.0.0"
+    "version": "0.1.0"
   },
   "methods": [
-    {
-      "name": "gen_entityFaucet",
-      "description": "Create an entity which eventually, will have an initialized balance to test your smart contracts, apps, and blockchain integrations.",
-      "params": [
-        {
-          "name": "request",
-          "summary": "EntityFaucetRequest containing the entity ID to create",
-          "description": "EntityFaucetRequest containing the entity ID to create",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/EntityFaucetRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "Activation ID of the submitted activation",
-        "description": "Activation ID of the submitted activation",
-        "schema": {
-          "$ref": "#/components/schemas/ActivationId"
-        }
-      }
-    },
-    {
-      "name": "gen_fundAccount",
-      "tags": [
-        {
-          "name": "Test"
-        }
-      ],
-      "description": "[Test] Funds an account with a specific amount.",
-      "params": [
-        {
-          "name": "request",
-          "summary": "FundAccountRequest containing the entity ID and amount",
-          "description": "FundAccountRequest containing the entity ID and amount",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/FundAccountRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "summary": "Success",
-        "description": "true on success",
-        "schema": {
-          "type": "boolean"
-        }
-      }
-    },
     {
       "name": "gen_getAbiByContractCodeId",
       "description": "Returns contract ABIs by contract code ID.",
       "params": [
         {
           "name": "request",
-          "summary": "GetAbiByContractCodeIdRequest containing the GVM contract code identifier",
           "description": "GetAbiByContractCodeIdRequest containing the GVM contract code identifier",
           "required": true,
           "schema": {
@@ -82,8 +30,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
         "description": "GetAbiByContractCodeIdResponse containing the ABIs for all contract components",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetAbiByContractCodeIdResponse"
         }
@@ -95,7 +43,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetAbiByContractIdRequest containing the GVM contract root identifier",
           "description": "GetAbiByContractIdRequest containing the GVM contract root identifier",
           "required": true,
           "schema": {
@@ -105,8 +52,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetAbiByContractIdResponse containing the ABIs for all contract components",
         "description": "GetAbiByContractIdResponse containing the ABIs for all contract components",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetAbiByContractIdResponse"
         }
@@ -114,11 +61,10 @@
     },
     {
       "name": "gen_getActivation",
-      "description": "Returns activation details by id.",
+      "description": "Returns activation details by id. Returns JSON-RPC NOT_FOUND if the activation does not exist.",
       "params": [
         {
           "name": "request",
-          "summary": "GetActivationRequest containing the activation ID",
           "description": "GetActivationRequest containing the activation ID",
           "required": true,
           "schema": {
@@ -128,17 +74,54 @@
       ],
       "result": {
         "name": "result",
-        "summary": "ActivationInfo",
-        "description": "Activation details if found, null otherwise",
+        "description": "GetActivationResponse containing activation details.",
+        "required": true,
         "schema": {
-          "anyOf": [
-            {
-              "$ref": "#/components/schemas/ActivationInfo"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/components/schemas/GetActivationResponse"
+        }
+      }
+    },
+    {
+      "name": "gen_getBalance",
+      "description": "Returns the routed fungible balance for an entity.",
+      "params": [
+        {
+          "name": "request",
+          "description": "GetBalanceRequest containing the entity ID and an optional contract override",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GetBalanceRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "description": "Balance amount for the requested contract, or the configured GEN contract when omitted",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Amount"
+        }
+      }
+    },
+    {
+      "name": "gen_getBalances",
+      "description": "Returns all configured fungible balances for an entity.",
+      "params": [
+        {
+          "name": "request",
+          "description": "GetBalancesRequest containing the entity ID",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GetBalancesRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "description": "GetBalancesResponse containing balances keyed by contract",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/GetBalancesResponse"
         }
       }
     },
@@ -148,7 +131,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetBlockRequest containing the block index",
           "description": "GetBlockRequest containing the block index",
           "required": true,
           "schema": {
@@ -158,10 +140,10 @@
       ],
       "result": {
         "name": "result",
-        "summary": "ClosedBlock aggregated from all shards",
-        "description": "ClosedBlock aggregated from all shards",
+        "description": "GetBlockResponse containing the aggregated closed block fields",
+        "required": true,
         "schema": {
-          "$ref": "#/components/schemas/ClosedBlock"
+          "$ref": "#/components/schemas/GetBlockResponse"
         }
       }
     },
@@ -171,7 +153,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetComponentRequest containing the GVM component identifier",
           "description": "GetComponentRequest containing the GVM component identifier",
           "required": true,
           "schema": {
@@ -181,8 +162,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetComponentResponse",
         "description": "Component metadata and ABI",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetComponentResponse"
         }
@@ -194,7 +175,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetContractRequest containing the GVM contract root identifier",
           "description": "GetContractRequest containing the GVM contract root identifier",
           "required": true,
           "schema": {
@@ -204,8 +184,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetContractResponse",
         "description": "Contract metadata and ABI",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetContractResponse"
         }
@@ -217,7 +197,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetCurrentBlockIndexRequest",
           "description": "GetCurrentBlockIndexRequest",
           "required": true,
           "schema": {
@@ -227,8 +206,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetCurrentBlockIndexResponse containing the current finalized block index",
         "description": "GetCurrentBlockIndexResponse containing the current finalized block index",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetCurrentBlockIndexResponse"
         }
@@ -240,7 +219,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetEntityRequest containing the entity ID",
           "description": "GetEntityRequest containing the entity ID",
           "required": true,
           "schema": {
@@ -250,8 +228,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "GetEntityResponse",
         "description": "Entity details including owner and components",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetEntityResponse"
         }
@@ -263,7 +241,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetStorageAtRequest containing the component ID and storage key",
           "description": "GetStorageAtRequest containing the component ID and storage key",
           "required": true,
           "schema": {
@@ -273,8 +250,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "Base64Bytes or `null` if the key is missing",
         "description": "Base64Bytes or `null` if the key is missing",
+        "required": true,
         "schema": {
           "anyOf": [
             {
@@ -293,7 +270,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "GetTraceRequest containing the trace/transaction ID",
           "description": "GetTraceRequest containing the trace/transaction ID",
           "required": true,
           "schema": {
@@ -303,28 +279,32 @@
       ],
       "result": {
         "name": "result",
-        "summary": "TraceInfo",
-        "description": "Trace details including activation IDs",
+        "description": "GetTraceResponse containing activation IDs",
+        "required": true,
         "schema": {
-          "$ref": "#/components/schemas/TraceInfo"
+          "$ref": "#/components/schemas/GetTraceResponse"
         }
       }
     },
     {
-      "name": "gen_resetState",
-      "tags": [
+      "name": "gen_getVersion",
+      "description": "Returns the artifact release version and developer-owned RPC protocol version.",
+      "params": [
         {
-          "name": "Test"
+          "name": "request",
+          "description": "GetVersionRequest",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GetVersionRequest"
+          }
         }
       ],
-      "description": "[Test] Resets the blockchain state to genesis.",
-      "params": [],
       "result": {
         "name": "result",
-        "summary": "Success",
-        "description": "true on success",
+        "description": "GetVersionResponse containing the running artifact release version and RPC protocol version",
+        "required": true,
         "schema": {
-          "type": "boolean"
+          "$ref": "#/components/schemas/GetVersionResponse"
         }
       }
     },
@@ -334,7 +314,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "SimulateActivationRequest containing the base64-encoded activation payload and optional block height",
           "description": "SimulateActivationRequest containing the base64-encoded activation payload and optional block height",
           "required": true,
           "schema": {
@@ -344,8 +323,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "JSON response with per-activation results",
-        "description": "outcome, operation_results, activation bytes",
+        "description": "Simulation results for the root activation and any continuations it spawns during local execution; repeated because one simulated activation can expand into multiple executed activations",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/SimulateActivationResponse"
         }
@@ -357,7 +336,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "SubmitActivationRequest containing the base64-encoded activation payload",
           "description": "SubmitActivationRequest containing the base64-encoded activation payload",
           "required": true,
           "schema": {
@@ -367,8 +345,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "Activation ID assigned to the submitted activation",
         "description": "Activation ID assigned to the submitted activation",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/ActivationId"
         }
@@ -380,7 +358,6 @@
       "params": [
         {
           "name": "request",
-          "summary": "ViewRequest containing the base64-encoded read-only activation payload",
           "description": "ViewRequest containing the base64-encoded read-only activation payload",
           "required": true,
           "schema": {
@@ -390,8 +367,8 @@
       ],
       "result": {
         "name": "result",
-        "summary": "Execution result bytes",
         "description": "opaque bytes, encoded as base64 on the wire",
+        "required": true,
         "schema": {
           "$ref": "#/components/schemas/ViewResult"
         }
@@ -401,7 +378,7 @@
   "components": {
     "schemas": {
       "Abi": {
-        "description": "Versioned ABI enum that can represent different ABI versions The version is determined from the binary header, not from the JSON itself",
+        "description": "Versioned ABI enum that can represent different ABI versions. The version is determined from the binary header, not from the JSON itself.",
         "oneOf": [
           {
             "description": "ABI version 1",
@@ -419,13 +396,13 @@
         ]
       },
       "AbiComponentTypeIndex": {
-        "description": "Newtype for role index",
+        "description": "Component type index (unsigned 32-bit integer).",
         "type": "integer",
         "format": "uint32",
         "minimum": 0.0
       },
       "AbiContract": {
-        "description": "ABI representation of a complete contract module",
+        "description": "ABI representation of a complete contract module.",
         "type": "object",
         "required": [
           "component_type_index",
@@ -486,7 +463,7 @@
             ]
           },
           "storage": {
-            "description": "Self-storage schema for this component. Describes the layout of the component struct stored under the self-storage key. `None` for unit structs (components with no fields).",
+            "description": "Self-storage schema for this component. Describes the layout of the component struct stored under the self-storage key. Null for components with no fields.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AbiSelfStorageSchema"
@@ -497,7 +474,7 @@
             ]
           },
           "types": {
-            "description": "List of user-defined/imported types referenced by entry points",
+            "description": "List of user-defined or imported types referenced by entry points.",
             "default": [],
             "type": "array",
             "items": {
@@ -638,14 +615,14 @@
         ]
       },
       "AbiEncoding": {
-        "description": "Encoding scheme used by the contract",
+        "description": "Encoding scheme used by the contract.",
         "type": "string",
         "enum": [
           "Borsh"
         ]
       },
       "AbiEnumDef": {
-        "description": "Named enum definition with strongly typed variants.\n\nThe wire format discriminant is derived from the variant's position in the [`variants`](Self::variants) vector (0, 1, 2, ...). This matches Borsh's default wire format, which writes the variant's position as a `u8` byte.\n\n**Note:** Explicit Rust discriminant values (e.g., `Foo = 100`) do not affect the ABI. Only the declaration order matters.\n\nMaximum 256 variants (Borsh uses `u8` for the index).",
+        "description": "Named enum definition with strongly typed variants.\n\nThe wire-format discriminant is derived from the variant's position in the variants array (0, 1, 2, ...). This matches Borsh's default wire format, which writes the variant's position as a u8 byte.\n\nExplicit discriminant values do not affect the ABI; only the declaration order matters. Maximum 256 variants (Borsh uses u8 for the index).",
         "type": "object",
         "required": [
           "variants"
@@ -661,7 +638,7 @@
         }
       },
       "AbiImportedDef": {
-        "description": "Imported type definition metadata",
+        "description": "Imported type definition metadata.",
         "type": "object",
         "required": [
           "layout",
@@ -694,7 +671,7 @@
         }
       },
       "AbiMethod": {
-        "description": "ABI representation of a single method",
+        "description": "ABI representation of a single method.",
         "type": "object",
         "required": [
           "access_modifier",
@@ -717,7 +694,7 @@
             "type": "boolean"
           },
           "max_gas": {
-            "description": "Maximum gas limit for this method (omitted from JSON if None)",
+            "description": "Maximum gas limit for this method, or null if unset.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GasLimit"
@@ -728,7 +705,7 @@
             ]
           },
           "min_gas": {
-            "description": "Minimum gas limit for this method (omitted from JSON if None)",
+            "description": "Minimum gas limit for this method, or null if unset.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GasLimit"
@@ -915,7 +892,7 @@
             "additionalProperties": false
           },
           {
-            "description": "Imported type (opaque, referenced via path)",
+            "description": "Imported type (opaque, referenced via path).",
             "type": "object",
             "required": [
               "imported"
@@ -943,7 +920,7 @@
         ]
       },
       "AbiParam": {
-        "description": "ABI representation of a parameter",
+        "description": "ABI representation of a parameter.",
         "type": "object",
         "required": [
           "name",
@@ -995,7 +972,7 @@
         }
       },
       "AbiStructDef": {
-        "description": "Named struct definition.\n\nNote: Rust **tuple structs** (unnamed-field structs) are represented via [`AbiValueType::Tuple`] rather than [`AbiStructDef`], because there are no stable field names to carry in the ABI.",
+        "description": "Named struct definition.\n\nTuple structs (unnamed-field structs) are represented as Tuple value types rather than AbiStructDef, because there are no stable field names to carry in the ABI.",
         "type": "object",
         "required": [
           "fields"
@@ -1045,7 +1022,7 @@
         }
       },
       "AbiTypeDefinition": {
-        "description": "Definition of all user-defined or imported types referenced by ABI methods",
+        "description": "A user-defined or imported type definition referenced by ABI methods.",
         "type": "object",
         "required": [
           "def",
@@ -1079,7 +1056,7 @@
         }
       },
       "AbiValueType": {
-        "description": "Structured representation for any value type used by ABI elements or type definitions.\n\n## Rust mapping notes (structs and tuples)\n\n- **Named-field structs** (e.g. `struct S { a: u32 }`) are represented as [`AbiValueType::Struct`] with [`AbiStructDef`] fields. - **Unnamed-field structs / tuple structs** (e.g. `struct S(u32, bool)`) are represented as [`AbiValueType::Tuple`] with one entry per field, in declaration order.\n\n### Single unnamed field (newtype) is **not** ABI-transparent\n\nA tuple struct with exactly one field (e.g. `struct Amount(u64)`) is represented as a **1-element tuple** in the ABI. It is **not** treated as equivalent to the inner type (`u64`) at the ABI level.\n\nThis is intentional: the ABI describes the **shape** of the value, and a 1-element tuple is a distinct ABI type from the inner element type.\n\n### Encoding note: serialization *may* be wire-transparent (e.g. Borsh)\n\nSome encodings/serializers (including Borsh) serialize a 1-field tuple struct identically to its inner field (i.e., no wrapper bytes on the wire). That wire-format transparency does **not** change the ABI type: consumers should still treat the type as a 1-element tuple in the ABI.",
+        "description": "Structured representation for any value type used by ABI elements or type definitions.\n\nNamed-field structs are represented as Struct variants with AbiStructDef fields. Unnamed-field (tuple) structs are represented as Tuple variants, one entry per field.\n\nA single-field tuple struct (newtype) is **not** ABI-transparent: it appears as a 1-element tuple, distinct from its inner type. Borsh may serialize it identically to the inner field on the wire, but the ABI type remains a 1-element tuple.",
         "oneOf": [
           {
             "description": "Primitive Rust types such as `u64` or `bool`",
@@ -1154,7 +1131,7 @@
             "additionalProperties": false
           },
           {
-            "description": "Ordered tuple value (`(A, B, ...)`).\n\nThis is also used to represent Rust **tuple structs** (unnamed-field structs), including 1-field new-types (which become a 1-element tuple rather than being ABI-transparent).",
+            "description": "Ordered tuple value (`(A, B, ...)`).\n\nAlso used to represent tuple structs (unnamed-field structs), including single-field newtypes (which become a 1-element tuple rather than being ABI-transparent).",
             "type": "object",
             "required": [
               "tuple"
@@ -1231,7 +1208,7 @@
             "additionalProperties": false
           },
           {
-            "description": "Imported type (opaque, referenced via path)",
+            "description": "Imported type (opaque, referenced via path).",
             "type": "object",
             "required": [
               "imported"
@@ -1285,7 +1262,7 @@
         ]
       },
       "AbiVariant": {
-        "description": "Physical representation of a single enum variant.\n\nThe wire format discriminant is derived from the variant's position in the parent [`AbiEnumDef::variants`] vector (0, 1, 2, ...). This matches Borsh's default serialization which writes the variant index as a `u8` byte.",
+        "description": "Physical representation of a single enum variant.\n\nThe wire-format discriminant is derived from the variant's position in the parent variants array (0, 1, 2, ...). This matches Borsh's default serialization, which writes the variant index as a u8 byte.",
         "type": "object",
         "required": [
           "name"
@@ -1321,7 +1298,7 @@
         }
       },
       "AbiVariantFields": {
-        "description": "Enum variant payload layout.\n\nRepresents the data carried by an enum variant beyond its discriminant.\n\n# Example\n\nGiven this Rust enum:\n\n```ignore enum Message { Quit,                           // Unit variant  -> fields: None Move { x: i32, y: i32 },        // Named variant -> fields: Some(Named([...])) Write(String),                  // Tuple variant -> fields: Some(Tuple([...])) ChangeColor(u8, u8, u8),        // Tuple variant -> fields: Some(Tuple([...])) } ```\n\nThe ABI represents each variant's payload as: - `Quit`: `fields: None` - `Move`: `fields: Some(Named([AbiStructField { name: \"x\", .. }, AbiStructField { name: \"y\", .. }]))` - `Write`: `fields: Some(Tuple([AbiValueType::Primitive(String)]))` - `ChangeColor`: `fields: Some(Tuple([AbiValueType::Primitive(U8), ...]))`",
+        "description": "Enum variant payload layout.\n\nRepresents the data carried by an enum variant beyond its discriminant. Unit variants have no fields. Named variants use named fields. Tuple variants list positional field types.",
         "oneOf": [
           {
             "type": "object",
@@ -1356,6 +1333,7 @@
         ]
       },
       "AccessModifier": {
+        "description": "Visibility level for a contract method: public, view, owner, private, or runtime_only.",
         "type": "string",
         "enum": [
           "public",
@@ -1429,7 +1407,7 @@
             "type": "string"
           },
           "continuations": {
-            "description": "Continuation activation ids, if any.",
+            "description": "Continuation activation IDs, if any.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ActivationId"
@@ -1439,7 +1417,7 @@
             "description": "Block index where the activation ended.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/U128String"
+                "$ref": "#/components/schemas/U64String"
               }
             ]
           },
@@ -1459,7 +1437,7 @@
             ]
           },
           "gas_used": {
-            "description": "Gas used as strings to preserve precision (implementation dependent).",
+            "description": "Gas consumed by this activation, broken down by resource type.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ConsumedGas"
@@ -1467,7 +1445,7 @@
             ]
           },
           "parent_activation": {
-            "description": "Parent activation id, if any.",
+            "description": "Parent activation ID, if any.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ActivationId"
@@ -1481,7 +1459,7 @@
             "description": "Block index where the activation started.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/U128String"
+                "$ref": "#/components/schemas/U64String"
               }
             ]
           },
@@ -1519,18 +1497,26 @@
             "description": "Entity sequence number for ordering within the entity.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/U128String"
+                "$ref": "#/components/schemas/U64String"
               }
             ]
           }
         }
       },
+      "Amount": {
+        "title": "Amount",
+        "description": "An amount value serialized as a decimal string to preserve precision.",
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[0-9]+$"
+      },
       "Base64Bytes": {
+        "description": "Arbitrary binary data encoded as a base64 string.",
         "type": "string",
         "format": "byte"
       },
       "BlockOrderEvent": {
-        "description": "A block-level order event including its activation id, entity id, timestamp, and payload.",
+        "description": "A block-level order event including its activation ID, entity ID, timestamp, and payload.",
         "type": "object",
         "required": [
           "activation_id",
@@ -1540,7 +1526,7 @@
         ],
         "properties": {
           "activation_id": {
-            "description": "Activation id for which this event is recorded.",
+            "description": "Activation ID for which this event is recorded.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ActivationId"
@@ -1548,7 +1534,7 @@
             ]
           },
           "entity": {
-            "description": "Entity id on which this activation was executed.",
+            "description": "Entity ID on which this activation was executed.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/EntityId"
@@ -1567,7 +1553,7 @@
             "description": "Lamport timestamp associated with this event.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/U128String"
+                "$ref": "#/components/schemas/U64String"
               }
             ]
           }
@@ -1602,33 +1588,8 @@
           }
         ]
       },
-      "ClosedBlock": {
-        "description": "Aggregated closed block returned by the RPC unit.\n\nThis is produced by fanning out `GetBlock` to all shards and collecting the per-shard results. Each shard may return `null` if it does not have the requested block index.\n\nThe primary purpose of this response is to expose the **block order events** required by block verification / proof generation.",
-        "type": "object",
-        "required": [
-          "block_index",
-          "order_events"
-        ],
-        "properties": {
-          "block_index": {
-            "description": "The block index (a monotonically increasing block number).",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/U128String"
-              }
-            ]
-          },
-          "order_events": {
-            "description": "Block-level order events, aggregated across all shards.\n\nNotes: - This may be empty if the block was not found on any shard. - The server attempts to keep the output order deterministic by shard.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BlockOrderEvent"
-            }
-          }
-        }
-      },
       "ComponentCodeName": {
-        "description": "Component code name for contract references (e.g., \"token-mock\")",
+        "description": "Component code name for contract references (e.g., \"token-mock\").",
         "type": "string"
       },
       "ComponentId": {
@@ -1639,8 +1600,43 @@
         "pattern": "^0x[0-9a-fA-F]{74}$"
       },
       "ComponentName": {
-        "description": "Component name within a contract (e.g., \"root\", \"holder\", \"issuer\")",
+        "description": "Component name within a contract (e.g., \"root\", \"holder\", \"issuer\").",
         "type": "string"
+      },
+      "ComponentOwner": {
+        "description": "The owner of a component in GVM context.",
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Canonical"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "Signer"
+            ],
+            "properties": {
+              "Signer": {
+                "$ref": "#/components/schemas/EntityIdSigner"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "Component"
+            ],
+            "properties": {
+              "Component": {
+                "$ref": "#/components/schemas/GvmComponentId"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
       },
       "ComponentTypeIndex": {
         "description": "Index of a role within a GVM system.",
@@ -1688,18 +1684,18 @@
             "description": "The owner of the contract.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/GvmOrigin_for_EntityIdSigner"
+                "$ref": "#/components/schemas/ComponentOwner"
               }
             ]
           }
         }
       },
       "ContractInstanceName": {
-        "description": "Contract instance name within a contract (e.g., \"alpha\", \"beta\")",
+        "description": "Contract instance name (e.g., \"alpha\", \"beta\").",
         "type": "string"
       },
       "ContractName": {
-        "description": "Newtype for contract names",
+        "description": "Human-readable contract name.",
         "type": "string"
       },
       "ContractVersion": {
@@ -1708,20 +1704,8 @@
         "format": "uint32",
         "minimum": 0.0
       },
-      "EntityFaucetRequest": {
-        "description": "Request for the EntityFaucet RPC.\n\nContains the entity to create via the faucet.",
-        "type": "object",
-        "required": [
-          "entity_id"
-        ],
-        "properties": {
-          "entity_id": {
-            "$ref": "#/components/schemas/EntityId"
-          }
-        }
-      },
       "EntityId": {
-        "description": "Unique identifier for entities inside the Gen VM.\n\nThe type is a thin wrapper around [`H256`] that adds helpers contract authors rely on (`from_str_id`, hashing helpers, and deref to `H256`) while remaining `no_std`.",
+        "description": "Unique 256-bit identifier for an entity in the Gen VM.\n\nEncoded as a 0x-prefixed, 64-character hex string on the JSON-RPC wire.",
         "allOf": [
           {
             "$ref": "#/components/schemas/H256"
@@ -1729,7 +1713,7 @@
         ]
       },
       "EntityIdSigner": {
-        "description": "A Signer implementation that wraps an EntityId",
+        "description": "A signer identified by its entity ID.",
         "allOf": [
           {
             "$ref": "#/components/schemas/EntityId"
@@ -1737,7 +1721,7 @@
         ]
       },
       "Event": {
-        "description": "Domain-specific event emitted during activation execution.\n\n`payload` is the base64-encoded Borsh bytes of the *concrete* payload type for the event's `event_type`: - `Gvm` / `GvmKernel`: `borsh(GvmEventPayload)` - `Gss`: `borsh(GssCodeData)`\n\n# Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { \"Gvm\" | \"GvmKernel\" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } \"Gss\" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!(\"unsupported event_type {other}\"), } ```",
+        "description": "Domain-specific event emitted during activation execution.\n\nThe `payload` field contains base64-encoded Borsh bytes whose concrete type depends on `event_type`: \"Gvm\"/\"GvmKernel\" events carry a GvmEventPayload, and \"Gss\" events carry a GssCodeData.",
         "type": "object",
         "required": [
           "event_name",
@@ -1815,27 +1799,11 @@
         ]
       },
       "FieldName": {
-        "description": "Name of a struct field",
+        "description": "Struct field name.",
         "type": "string"
       },
-      "FundAccountRequest": {
-        "description": "Request for the FundAccount RPC.\n\nContains the entity to fund and the amount.",
-        "type": "object",
-        "required": [
-          "amount",
-          "entity_id"
-        ],
-        "properties": {
-          "amount": {
-            "$ref": "#/components/schemas/U128String"
-          },
-          "entity_id": {
-            "$ref": "#/components/schemas/EntityId"
-          }
-        }
-      },
       "GasLimit": {
-        "description": "Newtype for gas limit Serializes as a string to support u128 in JSON",
+        "description": "Gas limit. Serialized as a string to preserve u128 precision in JSON.",
         "type": "integer",
         "format": "uint128",
         "minimum": 0.0
@@ -1908,6 +1876,67 @@
           }
         }
       },
+      "GetActivationResponse": {
+        "description": "Transport response returned by `gen_getActivation`.",
+        "type": "object",
+        "required": [
+          "activation"
+        ],
+        "properties": {
+          "activation": {
+            "$ref": "#/components/schemas/ActivationInfo"
+          }
+        }
+      },
+      "GetBalanceRequest": {
+        "description": "Request for the GetBalance RPC.\n\nContains the entity identifier being queried and an optional contract override.",
+        "type": "object",
+        "required": [
+          "entity_id"
+        ],
+        "properties": {
+          "entity_id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "gvm_contract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GvmContract"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "GetBalancesRequest": {
+        "description": "Request for the GetBalances RPC.\n\nContains the entity identifier whose balances are being queried.",
+        "type": "object",
+        "required": [
+          "entity_id"
+        ],
+        "properties": {
+          "entity_id": {
+            "$ref": "#/components/schemas/EntityId"
+          }
+        }
+      },
+      "GetBalancesResponse": {
+        "description": "Response payload returned by the GetBalances RPC.\n\nContains the balances keyed by contract.\n\nA `BTreeMap` is used so responses have a stable key order across runs and serialization formats.",
+        "type": "object",
+        "required": [
+          "balances"
+        ],
+        "properties": {
+          "balances": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          }
+        }
+      },
       "GetBlockRequest": {
         "description": "Request for the GetBlock RPC.\n\nContains the block index to query.",
         "type": "object",
@@ -1916,7 +1945,26 @@
         ],
         "properties": {
           "block_index": {
-            "$ref": "#/components/schemas/U128String"
+            "$ref": "#/components/schemas/U64String"
+          }
+        }
+      },
+      "GetBlockResponse": {
+        "description": "Transport response returned by `gen_getBlock`.",
+        "type": "object",
+        "required": [
+          "block_index",
+          "order_events"
+        ],
+        "properties": {
+          "block_index": {
+            "$ref": "#/components/schemas/U64String"
+          },
+          "order_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockOrderEvent"
+            }
           }
         }
       },
@@ -1961,7 +2009,7 @@
             "description": "Owner of the component.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/GvmOrigin_for_EntityIdSigner"
+                "$ref": "#/components/schemas/ComponentOwner"
               }
             ]
           }
@@ -2016,7 +2064,7 @@
         ],
         "properties": {
           "block_index": {
-            "$ref": "#/components/schemas/U128String"
+            "$ref": "#/components/schemas/U64String"
           }
         }
       },
@@ -2051,7 +2099,7 @@
             "description": "Owner of the entity.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/GvmOrigin_for_EntityIdSigner"
+                "$ref": "#/components/schemas/ComponentOwner"
               }
             ]
           }
@@ -2082,6 +2130,41 @@
         "properties": {
           "trace_id": {
             "$ref": "#/components/schemas/TransactionId"
+          }
+        }
+      },
+      "GetTraceResponse": {
+        "description": "Transport response returned by `gen_getTrace`.",
+        "type": "object",
+        "required": [
+          "activations"
+        ],
+        "properties": {
+          "activations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivationId"
+            }
+          }
+        }
+      },
+      "GetVersionRequest": {
+        "description": "Request for the GetVersion RPC.",
+        "type": "object"
+      },
+      "GetVersionResponse": {
+        "description": "Response payload returned by the GetVersion RPC.",
+        "type": "object",
+        "required": [
+          "release_version",
+          "rpc_protocol_version"
+        ],
+        "properties": {
+          "release_version": {
+            "type": "string"
+          },
+          "rpc_protocol_version": {
+            "type": "string"
           }
         }
       },
@@ -2126,7 +2209,7 @@
         }
       },
       "GvmComponentId": {
-        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\n**Display format:** Uses four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string. See [`GVM_COMPONENT_ID_HRP`] and the Display impl for the exact layout.\n\n# Equality and Hashing Semantics\n\n`GvmComponentId` uses custom equality, hashing, and ordering: if either component has `ContractVersion::LATEST`, the version comparison is skipped. This allows latest-version matching to act as a wildcard that matches any version, which is useful for checks where the exact version shouldn't matter.\n\n**Important**: The version field is NOT included in hashing or equality comparisons when `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.",
+        "description": "Identifies a specific applicative GVM component instance (component entity + header). Contains the storage key plus applicative information for validations and orientation in the GVM.\n\nSerde/JSON uses the structured `component_entity_id` + `header` representation of this type.\n\nFor human-readable CLI input/output, [`fmt::Display`] and [`FromStr`] use two or four comma-separated bech32m parts (HRP `grd@`), not a single bech32m string.\n\n# Equality and Hashing Semantics\n\n`GvmComponentId` uses custom equality, hashing, and ordering: if either component has `ContractVersion::LATEST`, the version comparison is skipped. This allows latest-version matching to act as a wildcard that matches any version, which is useful for checks where the exact version shouldn't matter.\n\n**Important**: The version field is NOT included in hashing or equality comparisons when `Latest` is involved, ensuring consistent behavior with HashMap/HashSet lookups.",
         "type": "object",
         "required": [
           "component_entity_id",
@@ -2161,46 +2244,18 @@
         "minLength": 74,
         "pattern": "^0x[0-9a-fA-F]{72}$"
       },
-      "GvmOrigin_for_EntityIdSigner": {
-        "description": "The owner of a component in GVM context.",
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "Signer"
-            ],
-            "properties": {
-              "Signer": {
-                "$ref": "#/components/schemas/EntityIdSigner"
-              }
-            },
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "required": [
-              "Component"
-            ],
-            "properties": {
-              "Component": {
-                "$ref": "#/components/schemas/GvmComponentId"
-              }
-            },
-            "additionalProperties": false
-          }
-        ]
-      },
       "H256": {
+        "description": "256-bit hash value. Encoded as a 0x-prefixed, 64-character hex string.",
         "type": "string",
         "format": "hex",
         "pattern": "^(0x)?[0-9a-fA-F]{64}$"
       },
       "MethodName": {
-        "description": "Newtype for method names",
+        "description": "Method name string.",
         "type": "string"
       },
       "ModuleName": {
-        "description": "Newtype for module names",
+        "description": "Module name (e.g., \"root\", \"issuer\", \"holder\").",
         "type": "string"
       },
       "OperationResult": {
@@ -2221,7 +2276,7 @@
             }
           },
           "continuations": {
-            "description": "Continuations (internal activation ids) created by this operation.",
+            "description": "Continuations (internal activation IDs) created by this operation.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ActivationId"
@@ -2245,7 +2300,7 @@
         }
       },
       "ParamName": {
-        "description": "Newtype for parameter names",
+        "description": "Parameter name string.",
         "type": "string"
       },
       "PrimitiveType": {
@@ -2276,7 +2331,7 @@
           "block_index": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/U128String"
+                "$ref": "#/components/schemas/U64String"
               },
               {
                 "type": "null"
@@ -2395,24 +2450,8 @@
         }
       },
       "SystemPath": {
-        "description": "Fully-qualified path for imported system types (e.g. \"sys::Address\")",
+        "description": "Fully-qualified path for imported system types (e.g., \"sys::Address\").",
         "type": "string"
-      },
-      "TraceInfo": {
-        "description": "Trace metadata returned by the API.",
-        "type": "object",
-        "required": [
-          "activations"
-        ],
-        "properties": {
-          "activations": {
-            "description": "Activation ids included in this trace.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ActivationId"
-            }
-          }
-        }
       },
       "TransactionId": {
         "title": "TransactionId",
@@ -2422,7 +2461,7 @@
         "pattern": "^0x[0-9a-fA-F]{128}$"
       },
       "TypeName": {
-        "description": "Newtype for type names",
+        "description": "Type name string.",
         "type": "string"
       },
       "U128String": {
@@ -2432,8 +2471,15 @@
         "minLength": 1,
         "pattern": "^[0-9]+$"
       },
+      "U64String": {
+        "title": "U64String",
+        "description": "A u64 value serialized as a decimal string to preserve precision.",
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[0-9]+$"
+      },
       "VariantName": {
-        "description": "Name of an enum variant",
+        "description": "Enum variant name.",
         "type": "string"
       },
       "ViewRequest": {

@@ -64,8 +64,9 @@ pub fn encode_args_from_object(
 /// Wrapper for pre-encoded Borsh bytes that implements `BorshSerialize` as a pass-through.
 ///
 /// When using dynamic-codecs' `encode_args_from_object` or `encode_args`, the result is
-/// already Borsh-encoded. Wrapping in `PreEncodedArgs` prevents double-encoding when
-/// passing through the `Transport` trait's `send_call` / `send_view` methods.
+/// already Borsh-encoded. Wrapping in `PreEncodedArgs` prevents double-encoding when those
+/// bytes are forwarded into payload builders or other helpers that expect a `BorshSerialize`
+/// input.
 pub struct PreEncodedArgs(Vec<u8>);
 
 impl PreEncodedArgs {

@@ -472,23 +472,23 @@ pub(crate) fn generate_component_type_names(
 pub(crate) fn generate_contract_infrastructure(
     contract_name: &str,
     component_infos: &[ComponentInfo],
-) -> Result<TokenStream2, syn::Error> {
-    let client = generate_contract_client(contract_name, component_infos)?;
-    let installer = generate_contract_installer(contract_name, component_infos)?;
+) -> TokenStream2 {
+    let client = generate_contract_client(contract_name, component_infos);
+    let installer = generate_contract_installer(contract_name, component_infos);
     let interface_traits = generate_contract_interface_traits(contract_name, component_infos);
 
-    Ok(quote! {
+    quote! {
         #client
         #installer
         #interface_traits
-    })
+    }
 }
 
 /// Generate unified contract client that includes all component routers.
 pub(crate) fn generate_contract_client(
     contract_name: &str,
     component_infos: &[ComponentInfo],
-) -> Result<TokenStream2, syn::Error> {
+) -> TokenStream2 {
     let client_name = pascal_ident_with_suffix(contract_name, CLIENT_SUFFIX);
 
     let mut component_fields = Vec::new();
@@ -529,7 +529,7 @@ pub(crate) fn generate_contract_client(
         quote! {}
     };
 
-    Ok(quote! {
+    quote! {
         /// Auto-generated contract-level client
         #[derive(Clone, Debug, borsh::BorshSerialize, borsh::BorshDeserialize)]
         pub struct #client_name {
@@ -554,7 +554,7 @@ pub(crate) fn generate_contract_client(
 
             #installer_method
         }
-    })
+    }
 }
 
 /// Generate deploy methods for the Installer struct.
@@ -576,9 +576,9 @@ pub(crate) fn generate_root_deployer(
         (vec![], vec![])
     };
 
-    let deployer_error_msg =
+    let deployer_error_msg_str =
         format!("failed to serialize {contract_name} deploy parameters: {{:?}}");
-    let deployer_error_msg = syn::LitStr::new(&deployer_error_msg, Span::call_site());
+    let deployer_error_msg = syn::LitStr::new(&deployer_error_msg_str, Span::call_site());
 
     let deploy_method_simple = quote! {
         /// Deploy the contract on the current caller's entity.
@@ -669,7 +669,7 @@ pub(crate) fn generate_root_deployer(
 pub(crate) fn generate_contract_installer(
     contract_name: &str,
     component_infos: &[ComponentInfo],
-) -> Result<TokenStream2, syn::Error> {
+) -> TokenStream2 {
     let installer_name = pascal_ident_with_suffix(contract_name, "Installer");
     let contract_pascal = AsPascalCase(contract_name).to_string();
     let deployment_result_name = format_ident!("{}DeploymentResult", contract_pascal);
@@ -705,7 +705,7 @@ pub(crate) fn generate_contract_installer(
     let has_non_root = !installer_fields.is_empty();
 
     if !has_root && !has_non_root {
-        return Ok(quote! {});
+        return quote! {};
     }
 
     let deployment_result_struct = if has_root {
@@ -733,7 +733,7 @@ pub(crate) fn generate_contract_installer(
         quote! {}
     };
 
-    Ok(quote! {
+    quote! {
         #deployment_result_struct
 
         /// Auto-generated installer for all contract components
@@ -755,5 +755,5 @@ pub(crate) fn generate_contract_installer(
                 Self::new()
             }
         }
-    })
+    }
 }

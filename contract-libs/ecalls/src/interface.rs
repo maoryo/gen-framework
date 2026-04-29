@@ -32,6 +32,7 @@ impl TryFrom<u32> for EcallError {
             3 => Ok(EcallError::InternalError),
             4 => Ok(EcallError::NoCallResult),
             5 => Ok(EcallError::NextComponentCallAlreadySet),
+            6 => Ok(EcallError::UnsupportedEcallCode),
             _ => Err(()),
         }
     }

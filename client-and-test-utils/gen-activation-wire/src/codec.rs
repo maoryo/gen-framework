@@ -1,6 +1,9 @@
 use thiserror::Error;
 
-use crate::SerializedOperation;
+use crate::{
+    GenWireExternalOperation, GenWireReadOnlyOperation, GvmWireExternalOperation,
+    GvmWireReadOnlyOperation, SerializedOperation,
+};
 
 pub(crate) const OPERATION_COUNT_LEN_IN_BYTES: usize = size_of::<u8>();
 pub(crate) const OPERATION_LENGTH_LEN_IN_BYTES: usize = size_of::<u32>();
@@ -74,6 +77,34 @@ pub enum WireOperationsPayloadCodecError {
     },
 }
 
+/// Errors returned while encoding or decoding strict canonical GVM wire
+/// operations inside opaque `operations_payload` bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Error)]
+pub enum GvmWirePayloadError {
+    #[error(transparent)]
+    PayloadCodec(#[from] WireOperationsPayloadCodecError),
+    #[error("failed to serialize {scope} GVM wire operation at index {operation_index}: {error}")]
+    OperationSerialization {
+        scope: &'static str,
+        operation_index: usize,
+        error: String,
+    },
+    #[error(
+        "{scope} operation at index {operation_index} uses unsupported vm_id {vm_id}; only GVM wire operations are allowed"
+    )]
+    UnsupportedVmId {
+        scope: &'static str,
+        operation_index: usize,
+        vm_id: vm_primitives::VmId,
+    },
+    #[error("failed to decode {scope} GVM wire operation at index {operation_index}: {error}")]
+    OperationDecode {
+        scope: &'static str,
+        operation_index: usize,
+        error: String,
+    },
+}
+
 /// Encodes opaque operations into canonical `operations_payload` bytes.
 ///
 /// The canonical framing is:
@@ -122,6 +153,22 @@ pub fn encode_operations_payload(
     Ok(payload)
 }
 
+/// Encodes strict canonical external-scope GVM wire operations into opaque
+/// `operations_payload` bytes.
+pub fn encode_gvm_external_operations_payload(
+    operations: &[GvmWireExternalOperation],
+) -> Result<Vec<u8>, GvmWirePayloadError> {
+    let serialized_operations = operations
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(operation_index, operation)| {
+            serialize_external_gvm_wire_operation(operation_index, operation)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    encode_operations_payload(&serialized_operations).map_err(GvmWirePayloadError::from)
+}
+
 /// Decodes canonical `operations_payload` bytes into opaque external-scope
 /// operations.
 ///
@@ -142,6 +189,20 @@ pub fn decode_external_operations_payload(
     operations_payload: &[u8],
 ) -> Result<Vec<SerializedOperation>, WireOperationsPayloadCodecError> {
     decode_operations_payload(operations_payload, "external")
+}
+
+/// Decodes opaque `operations_payload` bytes into strict canonical external-scope
+/// GVM wire operations.
+pub fn decode_gvm_external_operations_payload(
+    operations_payload: &[u8],
+) -> Result<Vec<GvmWireExternalOperation>, GvmWirePayloadError> {
+    decode_external_operations_payload(operations_payload)?
+        .into_iter()
+        .enumerate()
+        .map(|(operation_index, serialized_operation)| {
+            deserialize_external_gvm_wire_operation(operation_index, serialized_operation)
+        })
+        .collect()
 }
 
 /// Decodes canonical `operations_payload` bytes into opaque read-only-scope
@@ -166,6 +227,106 @@ pub fn decode_read_only_operations_payload(
     decode_operations_payload(operations_payload, "read-only")
 }
 
+/// Encodes strict canonical read-only-scope GVM wire operations into opaque
+/// `operations_payload` bytes.
+pub fn encode_gvm_read_only_operations_payload(
+    operations: &[GvmWireReadOnlyOperation],
+) -> Result<Vec<u8>, GvmWirePayloadError> {
+    let serialized_operations = operations
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(operation_index, operation)| {
+            serialize_read_only_gvm_wire_operation(operation_index, operation)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    encode_operations_payload(&serialized_operations).map_err(GvmWirePayloadError::from)
+}
+
+/// Decodes opaque `operations_payload` bytes into strict canonical read-only-scope
+/// GVM wire operations.
+pub fn decode_gvm_read_only_operations_payload(
+    operations_payload: &[u8],
+) -> Result<Vec<GvmWireReadOnlyOperation>, GvmWirePayloadError> {
+    decode_read_only_operations_payload(operations_payload)?
+        .into_iter()
+        .enumerate()
+        .map(|(operation_index, serialized_operation)| {
+            deserialize_read_only_gvm_wire_operation(operation_index, serialized_operation)
+        })
+        .collect()
+}
+
+fn serialize_external_gvm_wire_operation(
+    operation_index: usize,
+    operation: GvmWireExternalOperation,
+) -> Result<SerializedOperation, GvmWirePayloadError> {
+    borsh::to_vec(&GenWireExternalOperation::GvmOperation(Box::new(operation)))
+        .map(|operation_bytes| SerializedOperation::new(vm_primitives::VmId::Gvm, operation_bytes))
+        .map_err(|error| GvmWirePayloadError::OperationSerialization {
+            scope: "external",
+            operation_index,
+            error: error.to_string(),
+        })
+}
+
+fn deserialize_external_gvm_wire_operation(
+    operation_index: usize,
+    serialized_operation: SerializedOperation,
+) -> Result<GvmWireExternalOperation, GvmWirePayloadError> {
+    if serialized_operation.vm_id() != vm_primitives::VmId::Gvm {
+        return Err(GvmWirePayloadError::UnsupportedVmId {
+            scope: "external",
+            operation_index,
+            vm_id: serialized_operation.vm_id(),
+        });
+    }
+
+    match borsh::from_slice::<GenWireExternalOperation>(serialized_operation.operation_bytes())
+        .map_err(|error| GvmWirePayloadError::OperationDecode {
+            scope: "external",
+            operation_index,
+            error: error.to_string(),
+        })? {
+        GenWireExternalOperation::GvmOperation(gvm_operation) => Ok(*gvm_operation),
+    }
+}
+
+fn serialize_read_only_gvm_wire_operation(
+    operation_index: usize,
+    operation: GvmWireReadOnlyOperation,
+) -> Result<SerializedOperation, GvmWirePayloadError> {
+    borsh::to_vec(&GenWireReadOnlyOperation::GvmOperation(Box::new(operation)))
+        .map(|operation_bytes| SerializedOperation::new(vm_primitives::VmId::Gvm, operation_bytes))
+        .map_err(|error| GvmWirePayloadError::OperationSerialization {
+            scope: "read-only",
+            operation_index,
+            error: error.to_string(),
+        })
+}
+
+fn deserialize_read_only_gvm_wire_operation(
+    operation_index: usize,
+    serialized_operation: SerializedOperation,
+) -> Result<GvmWireReadOnlyOperation, GvmWirePayloadError> {
+    if serialized_operation.vm_id() != vm_primitives::VmId::Gvm {
+        return Err(GvmWirePayloadError::UnsupportedVmId {
+            scope: "read-only",
+            operation_index,
+            vm_id: serialized_operation.vm_id(),
+        });
+    }
+
+    match borsh::from_slice::<GenWireReadOnlyOperation>(serialized_operation.operation_bytes())
+        .map_err(|error| GvmWirePayloadError::OperationDecode {
+            scope: "read-only",
+            operation_index,
+            error: error.to_string(),
+        })? {
+        GenWireReadOnlyOperation::GvmOperation(gvm_operation) => Ok(*gvm_operation),
+    }
+}
+
 fn decode_operations_payload(
     operations_payload: &[u8],
     scope: &'static str,
@@ -186,12 +347,12 @@ fn decode_operations_payload(
             OPERATION_LENGTH_LEN_IN_BYTES,
             "operation length",
         )?;
-        let operation_len_in_bytes =
+        let operation_len_as_u32 =
             u32::from_le_bytes([len_bytes[0], len_bytes[1], len_bytes[2], len_bytes[3]]);
-        let operation_len_in_bytes = usize::try_from(operation_len_in_bytes).map_err(|_| {
+        let operation_len_in_bytes = usize::try_from(operation_len_as_u32).map_err(|_| {
             WireOperationsPayloadCodecError::OperationLengthTooLargeForUsize {
                 operation_index,
-                length_in_bytes: operation_len_in_bytes,
+                length_in_bytes: operation_len_as_u32,
             }
         })?;
 

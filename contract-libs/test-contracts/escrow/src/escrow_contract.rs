@@ -7,9 +7,8 @@ use genie::contract;
 #[contract]
 pub mod escrow {
     pub mod root {
-        use fungible_token::fungible_token_contract::instance::GenToken;
         use genie::prelude::Storage;
-        use genie::{Result, deploy, installation_request};
+        use genie::{GvmContract, Result, deploy, installation_request};
 
         /// Escrow system implementation
         pub struct EscrowRoot;
@@ -21,7 +20,7 @@ pub mod escrow {
             ///
             /// Returns error if storage operations fail
             #[deploy]
-            pub async fn deploy(holder_system: GenToken) -> Result<Self> {
+            pub async fn deploy(holder_system: GvmContract) -> Result<Self> {
                 Storage::save(holder_system)?;
                 Ok(Self)
             }
@@ -33,8 +32,8 @@ pub mod escrow {
             pub async fn installation_request(
                 &mut self,
                 _component_type: EscrowComponents,
-            ) -> Result<GenToken> {
-                let holder_system = Storage::load::<GenToken>()?;
+            ) -> Result<GvmContract> {
+                let holder_system = Storage::load::<GvmContract>()?;
                 Ok(holder_system)
             }
         }
@@ -43,9 +42,9 @@ pub mod escrow {
     /// Local escrow implementation for same-context operations
     pub mod local_escrow {
         use crate::escrow_utils::{EscrowCommon, EscrowConfig};
-        use fungible_token::fungible_token_contract::instance::GenToken;
-        use fungible_token::fungible_token_contract::instance::gen_token::Holder;
-        use genie::{AmountInSubunits, GvmContract, Result, install, owner, view};
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
+        use genie::prelude::Component;
+        use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, view};
 
         /// Local escrow implementation struct
         pub struct LocalEscrow;
@@ -69,8 +68,8 @@ pub mod escrow {
                     .local
                     .transfer_same_entity(amount, funding_source)?;
 
-                if let Some(burn) = burn {
-                    my_holder.local.burn(burn)?;
+                if let Some(unwrapped_burn) = burn {
+                    my_holder.local.burn(unwrapped_burn)?;
                 }
                 Ok(())
             }
@@ -81,7 +80,7 @@ pub mod escrow {
             }
 
             #[owner]
-            pub fn set_funding_source(funding_source: Holder) -> Result<()> {
+            pub fn set_funding_source(funding_source: ft_impl::Holder) -> Result<()> {
                 EscrowCommon::set_funding_source(funding_source, true)
             }
 
@@ -95,6 +94,16 @@ pub mod escrow {
                 EscrowCommon::my_holders_system()
             }
 
+            #[owner]
+            pub async fn set_custom_route(route_to: GvmComponentId) -> Result<()> {
+                Component::set_default_route(route_to).await
+            }
+
+            #[owner]
+            pub async fn clear_custom_route() -> Result<()> {
+                Component::remove_default_route(EscrowCommon::my_holders_system()?).await
+            }
+
             /// Installs the local escrow component
             ///
             /// # Errors
@@ -104,7 +113,7 @@ pub mod escrow {
             /// - Funding source validation fails
             /// - Component installation fails
             #[install]
-            pub async fn install(holder_system: GenToken) -> Result<Self> {
+            pub async fn install(holder_system: GvmContract) -> Result<Self> {
                 EscrowCommon::install(holder_system).await?;
                 Ok(Self)
             }
@@ -114,8 +123,7 @@ pub mod escrow {
     /// Remote escrow implementation for cross-context operations
     pub mod remote_escrow {
         use crate::escrow_utils::{EscrowCommon, EscrowConfig};
-        use fungible_token::fungible_token_contract::instance::GenToken;
-        use fungible_token::fungible_token_contract::instance::gen_token::Holder;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::{AmountInSubunits, GvmContract, Result, install, owner, view};
 
         /// Remote escrow implementation struct
@@ -127,7 +135,7 @@ pub mod escrow {
                 let (my_holder, funding_source) = EscrowConfig::get_holder_and_funding_source()?;
                 funding_source
                     .remote
-                    .transfer(amount, my_holder, true)
+                    .transfer_with_confirmation(amount, my_holder)
                     .await?;
                 Ok(())
             }
@@ -140,13 +148,10 @@ pub mod escrow {
                 let (my_holder, funding_source) = EscrowConfig::get_holder_and_funding_source()?;
                 EscrowCommon::validate_rebate_balance(amount, burn, &my_holder)?;
 
-                my_holder
-                    .remote
-                    .transfer(amount, funding_source, false)
-                    .spawn();
+                my_holder.remote.transfer(amount, funding_source).spawn();
 
-                if let Some(burn) = burn {
-                    my_holder.local.burn(burn)?;
+                if let Some(unwrapped_burn) = burn {
+                    my_holder.local.burn(unwrapped_burn)?;
                 }
 
                 Ok(())
@@ -158,7 +163,7 @@ pub mod escrow {
             }
 
             #[owner]
-            pub fn set_funding_source(funding_source: Holder) -> Result<()> {
+            pub fn set_funding_source(funding_source: ft_impl::Holder) -> Result<()> {
                 EscrowCommon::set_funding_source(funding_source, false)
             }
 
@@ -181,7 +186,7 @@ pub mod escrow {
             /// - Funding source validation fails
             /// - Component installation fails
             #[install]
-            pub async fn install(holder_system: GenToken) -> Result<Self> {
+            pub async fn install(holder_system: GvmContract) -> Result<Self> {
                 EscrowCommon::install(holder_system).await?;
                 Ok(Self)
             }

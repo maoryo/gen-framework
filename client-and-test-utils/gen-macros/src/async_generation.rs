@@ -112,29 +112,23 @@ fn generate_default_trait_implementation(
 /// Generic function to add semantic attributes without the triggering macro attribute to prevent recursion
 fn add_semantic_attributes_generic(attrs: &mut Vec<Attribute>, attribute_name: &str) {
     match attribute_name {
-        OWNER => {
-            // Add entry(Owner) instead of owner to prevent recursion
-            if !has_entry_attribute(attrs) {
-                let entry_attr = parse_quote! { #[entry(Owner)] };
-                attrs.push(entry_attr);
-            }
+        // Add entry(Owner) instead of owner to prevent recursion
+        OWNER if !has_entry_attribute(attrs) => {
+            let entry_attr = parse_quote! { #[entry(Owner)] };
+            attrs.push(entry_attr);
         }
-        PUBLIC => {
-            if !has_entry_attribute(attrs) {
-                let entry_attr = parse_quote! { #[entry(None)] };
-                attrs.push(entry_attr);
-            }
+        PUBLIC if !has_entry_attribute(attrs) => {
+            let entry_attr = parse_quote! { #[entry(None)] };
+            attrs.push(entry_attr);
         }
         PRIVATE => {
             // For private, we generate entry methods directly without adding entry attribute
             // This is handled in the process_trait_methods function
         }
-        VIEW => {
-            // For view, we only add read_only since it already has the view processing
-            if !has_target_attribute(attrs, READ_ONLY) {
-                let read_only_attr = parse_quote! { #[read_only] };
-                attrs.push(read_only_attr);
-            }
+        // For view, we only add read_only since it already has the view processing
+        VIEW if !has_target_attribute(attrs, READ_ONLY) => {
+            let read_only_attr = parse_quote! { #[read_only] };
+            attrs.push(read_only_attr);
         }
         _ => {}
     }
@@ -695,17 +689,20 @@ mod tests {
                 data
             }
         };
-        let async_impl_fn = generate_async_impl_function(&custom_self_impl, VIEW)
+        let custom_async_impl_fn = generate_async_impl_function(&custom_self_impl, VIEW)
             .expect("Should generate async impl function");
-        let fn_str = quote!(#async_impl_fn).to_string();
+        let custom_fn_str = quote!(#custom_async_impl_fn).to_string();
         assert_that!(
-            fn_str.as_str(),
+            custom_fn_str.as_str(),
             contains_substring("async fn from_box_async")
         );
-        assert_that!(fn_str.as_str(), contains_substring("self : Box < Self >"));
-        assert_that!(fn_str.as_str(), contains_substring("data : u64"));
         assert_that!(
-            fn_str.as_str(),
+            custom_fn_str.as_str(),
+            contains_substring("self : Box < Self >")
+        );
+        assert_that!(custom_fn_str.as_str(), contains_substring("data : u64"));
+        assert_that!(
+            custom_fn_str.as_str(),
             contains_substring("from_box (self , data)")
         );
     }
@@ -775,14 +772,14 @@ mod tests {
                 Self { value }
             }
         };
-        let async_impl_fn = generate_async_impl_function(&static_impl_fn, PUBLIC)
+        let static_async_impl_fn = generate_async_impl_function(&static_impl_fn, PUBLIC)
             .expect("Should generate async static impl function");
-        let fn_str = quote!(#async_impl_fn).to_string();
+        let static_fn_str = quote!(#static_async_impl_fn).to_string();
         assert_that!(
-            fn_str.as_str(),
+            static_fn_str.as_str(),
             contains_substring("pub async fn new_async")
         );
-        assert_that!(fn_str.as_str(), contains_substring("value : i32"));
-        assert_that!(fn_str.as_str(), contains_substring("new (value)"));
+        assert_that!(static_fn_str.as_str(), contains_substring("value : i32"));
+        assert_that!(static_fn_str.as_str(), contains_substring("new (value)"));
     }
 }

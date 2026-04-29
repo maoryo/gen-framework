@@ -22,6 +22,9 @@
 //! - **Transfer Operations**: Both local (same-entity) and remote (cross-entity) transfers
 //! - **Burning Capability**: Token destruction with supply adjustment
 //! - **Security**: Comprehensive permission checks and arithmetic safety
+//!
+//! Integration tests may pin contract-ref metadata for this contract to explicit
+//! fixture signer keys so mocked-runtime deployments stay stable across runs.
 
 extern crate alloc;
 

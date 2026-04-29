@@ -1,6 +1,6 @@
 [package]
 name = "vm-primitives"
-version = "0.1.0"
+version = { workspace = true }
 
 authors = { workspace = true }
 edition = { workspace = true }
@@ -81,3 +81,8 @@ bytes = { workspace = true, features = ["extra-platforms"] }
 [dev-dependencies]
 rstest = { workspace = true }
 serde_json = { workspace = true }
+
+[[bench]]
+harness = false
+name = "packed_vm_bytes"
+required-features = ["std"]

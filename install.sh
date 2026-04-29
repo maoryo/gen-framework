@@ -49,7 +49,7 @@ ${BOLD}USAGE${NC}
     install.sh [OPTIONS]
 
 ${BOLD}OPTIONS${NC}
-    --version VERSION      Install a specific version (e.g. 0.1.0). Default: latest release.
+    --version VERSION      Install a specific version (e.g. 0.1.0). Falls back to .gen-framework-version in cwd.
     --install-dir PATH     Directory to install the gen binary. Default: ~/.local/bin
     --repo ORG/REPO        GitHub repo to download from. Default: gen-bc/gen-framework-preview
     --non-interactive      Skip prompts (auto-accept PATH modification).
@@ -122,6 +122,18 @@ while [[ $# -gt 0 ]]; do
 done
 
 REPO="${REPO_ORG}/${REPO_NAME}"
+
+# If no explicit --version, try .gen-framework-version in cwd.
+if [[ -z "${VERSION}" ]] && [[ -f ".gen-framework-version" ]]; then
+    VERSION="$(tr -d '\r\n' < ".gen-framework-version")"
+    info "Using version from .gen-framework-version: ${VERSION}"
+fi
+
+if [[ -z "${VERSION}" ]]; then
+    error "No version specified. Provide --version or run from a directory containing .gen-framework-version."
+    usage
+    exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # Step 1: Detect OS + architecture
@@ -222,15 +234,6 @@ check_gh_auth() {
 # Step 3: Resolve version
 # ---------------------------------------------------------------------------
 resolve_version() {
-    if [[ -z "${VERSION}" ]]; then
-        info "Resolving latest release version..."
-        VERSION="$(gh release view --repo "${REPO}" --json tagName --jq '.tagName' | sed 's/^v//')"
-        if [[ -z "${VERSION}" ]]; then
-            error "Could not determine latest release version."
-            exit 1
-        fi
-    fi
-
     TAG="v${VERSION}"
     success "Version: ${VERSION} (${TAG})"
 }

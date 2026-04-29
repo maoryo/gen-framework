@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package gen.rpc.v1;
+
+import "types.proto";
+
+// Internal Gen RPC surface.
+//
+// JSON-RPC adapters keep the existing `gen_internal_*` wire methods while gRPC
+// uses this canonical protobuf schema.
+service InternalGenRpc {
+  // JSON-RPC: gen_internal_submit_activation
+  rpc InternalSubmitActivation(InternalSubmitActivationRequest)
+      returns (InternalSubmitActivationResponse);
+  // JSON-RPC: gen_internal_view
+  rpc InternalView(InternalViewRequest) returns (InternalViewResponse);
+  // JSON-RPC: gen_internal_gci_get_balance
+  rpc GciGetBalance(GciGetBalanceRequest) returns (GciGetBalanceResponse);
+}
+
+message InternalSubmitActivationRequest {
+  bytes payload = 1;
+}
+
+message InternalSubmitActivationResponse {
+  ActivationId activation_id = 1;
+}
+
+message InternalViewRequest {
+  bytes payload = 1;
+}
+
+message InternalViewResponse {
+  ViewResult result = 1;
+}
+
+message GciGetBalanceRequest {
+  EntityId entity_id = 1;
+}
+
+message GciGetBalanceResponse {
+  Amount amount = 1;
+}

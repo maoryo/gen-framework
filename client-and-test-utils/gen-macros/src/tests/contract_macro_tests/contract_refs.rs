@@ -460,6 +460,17 @@ fn create_entry_function(
         .build()
 }
 
+fn create_install_function(inputs: Vec<FnArg>) -> FunctionInfo {
+    FunctionInfo::builder()
+        .name(syn::Ident::new("install", proc_macro2::Span::call_site()))
+        .inputs(inputs)
+        .output(parse_quote!(-> genie::Result<Self>))
+        .is_async(true)
+        .attribute_kind("install".to_string())
+        .self_kind(SelfKind::None)
+        .build()
+}
+
 #[test]
 fn self_refs_module_is_crate_visible() {
     let components = vec![
@@ -468,6 +479,7 @@ fn self_refs_module_is_crate_visible() {
             .component_type_index(0)
             .has_routers(false)
             .entry_functions(Vec::new())
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -497,6 +509,27 @@ fn outer_scope_self_refs_reexport_is_crate_visible() {
     assert!(
         !code.contains("pub use token_mock :: self_refs"),
         "self_refs must not be publicly re-exported"
+    );
+}
+
+#[test]
+fn outer_scope_reexports_do_not_publish_installer_wrapper_types() {
+    let ctx = OuterScopeReexportContext::builder()
+        .module_ident(parse_quote!(token_mock))
+        .instance_names(vec!["alpha".to_string()])
+        .has_implementation(true)
+        .component_names(vec!["root".to_string()])
+        .build();
+    let tokens = generate_outer_scope_reexports(&ctx);
+    let code = tokens.to_string();
+
+    assert!(
+        !code.contains("pub use super :: token_mock :: component_refs :: AlphaInstaller"),
+        "instance installer wrapper should not be publicly re-exported"
+    );
+    assert!(
+        !code.contains("pub use super :: token_mock :: component_refs :: ImplementationInstaller"),
+        "implementation installer wrapper should not be publicly re-exported"
     );
 }
 
@@ -532,6 +565,7 @@ fn provider_component_refs_generate_adapter_routers_with_mapped_self_ref_types()
             .component_type_index(0)
             .has_routers(true)
             .entry_functions(vec![root_mint])
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -540,6 +574,7 @@ fn provider_component_refs_generate_adapter_routers_with_mapped_self_ref_types()
             .component_type_index(1)
             .has_routers(true)
             .entry_functions(vec![transfer])
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -565,6 +600,14 @@ fn provider_component_refs_generate_adapter_routers_with_mapped_self_ref_types()
     assert!(
         code.contains("HolderContractRefRemoteRouter"),
         "holder component should generate adapter remote router"
+    );
+    assert!(
+        code.contains("HolderContractRefRemoteRouterConfigured"),
+        "holder component should generate configured adapter remote router"
+    );
+    assert!(
+        code.contains("with_delegated_owner"),
+        "adapter routers should expose delegated access builder helpers"
     );
     assert!(
         code.contains("destination : super :: Holder"),
@@ -595,6 +638,7 @@ fn provider_component_refs_do_not_rewrite_foreign_self_refs_to_local_types() {
             .component_type_index(0)
             .has_routers(true)
             .entry_functions(vec![root_call_foreign])
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -603,6 +647,7 @@ fn provider_component_refs_do_not_rewrite_foreign_self_refs_to_local_types() {
             .component_type_index(1)
             .has_routers(false)
             .entry_functions(Vec::new())
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -652,6 +697,7 @@ fn provider_component_refs_rewrite_local_self_ref_alias_to_local_type() {
             .component_type_index(0)
             .has_routers(true)
             .entry_functions(vec![root_call_local_alias])
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(local_alias_imports)
             .build(),
@@ -660,6 +706,7 @@ fn provider_component_refs_rewrite_local_self_ref_alias_to_local_type() {
             .component_type_index(1)
             .has_routers(false)
             .entry_functions(Vec::new())
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -708,6 +755,7 @@ fn provider_component_refs_do_not_rewrite_foreign_self_ref_alias_to_local_type()
             .component_type_index(0)
             .has_routers(true)
             .entry_functions(vec![root_call_foreign_alias])
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(foreign_alias_imports)
             .build(),
@@ -716,6 +764,7 @@ fn provider_component_refs_do_not_rewrite_foreign_self_ref_alias_to_local_type()
             .component_type_index(1)
             .has_routers(false)
             .entry_functions(Vec::new())
+            .install_functions(Vec::new())
             .local_type_names(Vec::new())
             .imported_type_paths(BTreeMap::new())
             .build(),
@@ -741,5 +790,76 @@ fn provider_component_refs_do_not_rewrite_foreign_self_ref_alias_to_local_type()
     assert!(
         !code.contains("destination : super :: Holder"),
         "foreign self_ref alias must not map to local self-ref type"
+    );
+}
+
+#[test]
+fn provider_component_refs_generate_installer_helpers() {
+    let install_function = create_install_function(vec![
+        parse_quote!(holder_system: genie::GvmContract),
+        parse_quote!(allowlist_enabled: bool),
+    ]);
+
+    let components = vec![
+        SelfRefComponentInfo::builder()
+            .name("root".to_string())
+            .component_type_index(0)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .install_functions(Vec::new())
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+        SelfRefComponentInfo::builder()
+            .name("holder".to_string())
+            .component_type_index(1)
+            .has_routers(false)
+            .entry_functions(Vec::new())
+            .install_functions(vec![install_function])
+            .local_type_names(Vec::new())
+            .imported_type_paths(BTreeMap::new())
+            .build(),
+    ];
+
+    let parsed_code_id = crate::contract_macro::metadata::ParsedCodeId {
+        pusher_entity: EntityId::from_str(TEST_ENTITY_HEX).expect("valid pusher"),
+        push_index: GvmPushIndex::new(1),
+    };
+    let mut instances = BTreeMap::new();
+    instances.insert(
+        "gen_token".to_string(),
+        instance_compact(&format!("{TEST_ENTITY_HEX}::7")),
+    );
+
+    let tokens = generate_provider_component_refs(&components, Some(&parsed_code_id), &instances);
+    let code = tokens.to_string();
+
+    assert!(
+        code.contains("pub fn installer () -> GenTokenInstaller"),
+        "instance refs should expose installer()"
+    );
+    assert!(
+        code.contains(
+            "pub fn installer (gvm_contract : :: genie :: GvmContract) -> ImplementationInstaller"
+        ),
+        "implementation refs should expose installer(gvm_contract)"
+    );
+    assert!(
+        code.contains(
+            "pub async fn install (allowlist_enabled : bool) -> :: genie :: Result < Holder >"
+        ),
+        "component refs should expose direct install()"
+    );
+    assert!(
+        code.contains("pub async fn install_with_options (installed_on_entity : :: genie :: EntityId , owner : :: genie :: GvmComponentId , allowlist_enabled : bool)"),
+        "instance component refs should expose install_with_options without gvm_contract"
+    );
+    assert!(
+        code.contains("pub async fn install_with_options (gvm_contract : :: genie :: GvmContract , installed_on_entity : :: genie :: EntityId , owner : :: genie :: GvmComponentId , allowlist_enabled : bool)"),
+        "implementation component refs should expose explicit-contract install_with_options"
+    );
+    assert!(
+        !code.contains("with_default_route"),
+        "installer helpers should not expose with_default_route()"
     );
 }

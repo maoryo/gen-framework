@@ -1,0 +1,23 @@
+[package]
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+name = "missing-target-errors"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+borsh = { workspace = true }
+genie = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true

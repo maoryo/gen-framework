@@ -1,10 +1,14 @@
-//! Simple demo showing how to call a contract over HTTP.
+//! Simple demo showing how to execute a typed payload client over HTTP.
 //! Run with: `cargo run -p client-sdk --features "http test-utils" --example http_counter`
 
 #[cfg(all(feature = "http", feature = "test-utils"))]
-use client_sdk::types::EntityId;
+use client_sdk::{GenClient, GenSigner, SdkError, test_utils::test_component_id};
+
 #[cfg(all(feature = "http", feature = "test-utils"))]
-use client_sdk::{Client, Contract, HttpTransport, SdkError, test_utils::test_component_id};
+#[client_sdk_macros::generate_component_client(
+    "../client-sdk-macros/tests/fixtures/counter.abi.json"
+)]
+mod counter {}
 
 #[cfg(all(feature = "http", feature = "test-utils"))]
 #[tokio::main]
@@ -13,12 +17,15 @@ async fn main() -> Result<(), SdkError> {
     // Override with `GEN_RPC_URL=http://host:port` when running locally.
     let url = std::env::var("GEN_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:5555".to_string());
 
-    // Configure the sender identity for external activations.
-    let sender = EntityId::from_bytes([0; 32]);
-    let transport = HttpTransport::new(&url, sender)?;
-    let client = Client::builder().transport(transport).build();
-    let contract = Contract::new(test_component_id(), client);
-    let value: u64 = contract.view("get", ()).await?;
+    // Configure client and signer for payload execution.
+    let gen_client = GenClient::new_http(&url)?;
+    let signer = GenSigner::from_private_key_bytes(&[13; 32])?;
+    let contract = counter::Counter::at(test_component_id());
+
+    let value: u64 = contract
+        .get(signer.entity_id())?
+        .execute(&gen_client)
+        .await?;
     println!("Counter value: {value}");
     Ok(())
 }

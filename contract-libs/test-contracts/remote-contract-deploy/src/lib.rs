@@ -91,19 +91,16 @@ pub mod remote_contract_deploy {
                 ));
 
                 // Install a holder from the deployed FT on our entity
-                let holder_result = FungibleTokenClient::installer()
+                let holder_id = FungibleTokenClient::installer()
                     .holder
                     .install(deploy_result.contract)
                     .await?;
 
-                Debug::log(format!(
-                    "Holder installed: {:?}",
-                    holder_result.installed_component
-                ));
+                Debug::log(format!("Holder installed: {holder_id:?}"));
 
                 Ok(Self {
                     deployed_ft_contract: Some(deploy_result.contract),
-                    holder_id: Some(holder_result.installed_component),
+                    holder_id: Some(holder_id),
                     ft_code_id: Some(ft_code_id),
                 })
             }
@@ -123,17 +120,14 @@ pub mod remote_contract_deploy {
             /// Install the helper component
             #[owner]
             pub async fn install_helper(&mut self) -> Result<GvmComponentId> {
-                let install_result = super::RemoteContractDeployClient::installer()
+                let helper_id = super::RemoteContractDeployClient::installer()
                     .helper
                     .install(*Self::context().to.header().contract())
                     .await?;
 
-                Debug::log(format!(
-                    "Helper installed: {:?}",
-                    install_result.installed_component
-                ));
+                Debug::log(format!("Helper installed: {helper_id:?}"));
 
-                Ok(install_result.installed_component)
+                Ok(helper_id)
             }
 
             /// Called when a component requests installation.
@@ -210,31 +204,29 @@ pub mod remote_contract_deploy {
                 ));
 
                 // 2. Install a holder from helper's deployed FT
-                let helper_holder_result = FungibleTokenClient::installer()
+                let helper_ft_holder = FungibleTokenClient::installer()
                     .holder
                     .install(helper_deploy_result.contract)
                     .await?;
 
                 Debug::log(format!(
-                    "Helper installed holder from its FT: {:?}",
-                    helper_holder_result.installed_component
+                    "Helper installed holder from its FT: {helper_ft_holder:?}"
                 ));
 
                 // 3. Install another holder from root's FT
-                let root_holder_result = FungibleTokenClient::installer()
+                let root_ft_holder = FungibleTokenClient::installer()
                     .holder
                     .install(ft_info.ft_contract)
                     .await?;
 
                 Debug::log(format!(
-                    "Helper installed holder from root's FT: {:?}",
-                    root_holder_result.installed_component
+                    "Helper installed holder from root's FT: {root_ft_holder:?}"
                 ));
 
                 Ok(Self {
                     helper_deployed_ft: Some(helper_deploy_result.contract),
-                    helper_ft_holder: Some(helper_holder_result.installed_component),
-                    root_ft_holder: Some(root_holder_result.installed_component),
+                    helper_ft_holder: Some(helper_ft_holder),
+                    root_ft_holder: Some(root_ft_holder),
                 })
             }
 

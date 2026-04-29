@@ -2,6 +2,7 @@ use crate::{H256, ShardId, errors::EntityIdParseError};
 use borsh::{BorshDeserialize, BorshSerialize};
 use core::{
     fmt,
+    num::NonZeroU64,
     ops::{Deref, DerefMut},
     str::FromStr,
 };
@@ -11,11 +12,9 @@ use gen_digest::HashDigest;
 use serde::{Deserialize, Serialize};
 use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
-/// Unique identifier for entities inside the Gen VM.
+/// Unique 256-bit identifier for an entity in the Gen VM.
 ///
-/// The type is a thin wrapper around [`H256`] that adds helpers contract
-/// authors rely on (`from_str_id`, hashing helpers, and deref to `H256`) while
-/// remaining `no_std`.
+/// Encoded as a 0x-prefixed, 64-character hex string on the JSON-RPC wire.
 #[derive(
     Clone,
     Copy,
@@ -105,9 +104,19 @@ impl EntityId {
 
     /// Returns the shard ID for this entity.
     pub fn shard(&self) -> ShardId {
-        let shard_value = self.low_u64() % ShardId::shard_count();
-        // INVARIANT: shard_count() is always > 0 and practically bounded (e.g., 8192).
-        // Therefore, shard_value is always < shard_count() and can never be u64::MAX.
+        self.shard_with_count(
+            NonZeroU64::new(ShardId::shard_count()).expect("global shard count must be non-zero"),
+        )
+    }
+
+    /// Returns the shard ID for this entity using an explicit shard count.
+    ///
+    /// This is useful in code paths that must avoid relying on the process-global
+    /// shard count used by [`EntityId::shard`].
+    pub fn shard_with_count(&self, shard_count: NonZeroU64) -> ShardId {
+        let shard_value = self.low_u64() % shard_count.get();
+        // INVARIANT: shard_count is non-zero and shard_value is a remainder, so it is always
+        // strictly less than shard_count and can never be u64::MAX.
         match ShardId::try_new(shard_value) {
             Some(id) => id,
             None => unreachable!("shard calculation cannot produce u64::MAX"),
@@ -267,5 +276,23 @@ mod tests {
         entity_id1.hash_digest(&mut hasher1);
         entity_id2.hash_digest(&mut hasher2);
         assert_ne!(hasher1.finalize().as_slice(), hasher2.finalize().as_slice());
+    }
+
+    #[test]
+    fn shard_with_count_uses_explicit_count() {
+        let entity_id = EntityId::from_u64(17);
+
+        assert_eq!(
+            entity_id
+                .shard_with_count(NonZeroU64::new(5).expect("non-zero"))
+                .as_u64(),
+            2
+        );
+        assert_eq!(
+            entity_id
+                .shard_with_count(NonZeroU64::new(7).expect("non-zero"))
+                .as_u64(),
+            3
+        );
     }
 }

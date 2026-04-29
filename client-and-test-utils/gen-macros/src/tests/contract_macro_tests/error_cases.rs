@@ -104,10 +104,10 @@ mod tests {
             }
         };
 
-        let info = extract_component_info(&view_only_module)
+        let view_info = extract_component_info(&view_only_module)
             .expect("Failed to extract view-only component");
-        assert_eq!(info.entry_functions.len(), 2);
-        assert_eq!(info.install_functions.len(), 1);
+        assert_eq!(view_info.entry_functions.len(), 2);
+        assert_eq!(view_info.install_functions.len(), 1);
 
         // Case 3: Component with mix of async and sync methods
         let mixed_async_module: ItemMod = parse_quote! {
@@ -147,25 +147,59 @@ mod tests {
             }
         };
 
-        let info = extract_component_info(&mixed_async_module)
+        let mixed_info = extract_component_info(&mixed_async_module)
             .expect("Failed to extract mixed async component");
-        assert_eq!(info.entry_functions.len(), 4);
-        assert_eq!(info.install_functions.len(), 1);
+        assert_eq!(mixed_info.entry_functions.len(), 4);
+        assert_eq!(mixed_info.install_functions.len(), 1);
 
         // Verify async flags
-        let async_query = info
+        let async_query = mixed_info
             .entry_functions
             .iter()
             .find(|f| f.name == "async_query")
             .expect("async_query not found");
         assert!(async_query.is_async);
 
-        let sync_query = info
+        let sync_query = mixed_info
             .entry_functions
             .iter()
             .find(|f| f.name == "sync_query")
             .expect("sync_query not found");
         assert!(!sync_query.is_async);
+    }
+
+    #[test]
+    fn reserved_router_builder_method_name_error() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod error_test {
+                pub mod root {
+                    use genie::{deploy, Result, view};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[view]
+                        pub fn with_options() -> Result<()> {
+                            Ok(())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains("Function name `with_options`")
+                && result_str.contains("reserved by generated router builders"),
+            "Expected reserved router builder method name error, got: {result_str}"
+        );
     }
 
     // =========================================================================

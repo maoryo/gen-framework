@@ -13,8 +13,17 @@ pub mod ecdsa;
 /// Module for Edwards-curve Digital Signature Algorithm (EdDSA)
 pub mod eddsa;
 
+/// KeyGen seed material used for wallet/root-seed derivation.
+pub mod keygen_seed;
+
+/// BIP-39 mnemonic generation and secret phrase handling.
+pub mod mnemonic;
+
 /// Module for Keccak256 hash function (SHA-3 variant)
 pub mod keccak256;
+
+/// Deterministic identity derivation from an arbitrary seed.
+pub mod seed_identity;
 
 /// Module for SHA-256 hasher that fulfils `std::hash::Hasher`
 pub mod sha256_hasher;

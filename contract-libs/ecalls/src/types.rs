@@ -9,13 +9,15 @@ use gen_types_macros::GvmErrorType;
 use serde::{Deserialize, Serialize};
 use strum_macros::EnumDiscriminants;
 use thiserror::Error;
+use vm_primitives::EntityId;
 pub use vm_primitives::VmComponentIndex;
+use vm_primitives::gvm::{ComponentOwner, DefaultGvmOrigin, GvmComponentId};
 pub use vm_primitives::gvm::{
     ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentIndex,
     GvmContract, GvmContractCodeId, GvmPushIndex, UserEvent, VmBytes,
 };
-use vm_primitives::gvm::{DefaultGvmOrigin, GvmComponentId};
 pub use vm_primitives::{
+    CallOptions, ComponentCall, DelegatedAccessScopeTarget, FunctionCall, SameEntityComponentCall,
     UserDelegatedAccessModifier, UserDelegatedAccessModifierContainer, UserOperationMetadata,
 };
 
@@ -31,128 +33,13 @@ pub enum StorageModification {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
-pub struct ComponentCall {
-    pub target: GvmComponentId,
-    pub call_data: FunctionCall,
-    pub metadata: Option<UserOperationMetadata>,
-}
-
-impl ComponentCall {
-    pub fn new(target: GvmComponentId, entry_point: &str, input: impl Into<VmBytes>) -> Self {
-        Self {
-            target,
-            call_data: FunctionCall::new(entry_point, input),
-            metadata: None,
-        }
-    }
-
-    pub fn with_metadata(mut self, metadata: UserOperationMetadata) -> Self {
-        self.metadata = Some(metadata);
-        self
-    }
-}
-
-impl HashDigest for ComponentCall {
-    fn hash_digest<D: Digest>(&self, state: &mut D) {
-        self.target.hash_digest(state);
-        self.call_data.hash_digest(state);
-        if let Some(ref metadata) = self.metadata {
-            state.update([1u8]);
-            metadata.hash_digest(state);
-        } else {
-            state.update([0u8]);
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
-pub struct SameEntityComponentCall {
-    pub component_header: GvmComponentHeader,
-    pub call_data: FunctionCall,
-    pub metadata: Option<UserOperationMetadata>,
-}
-
-impl SameEntityComponentCall {
-    pub fn new(
-        component_header: GvmComponentHeader,
-        entry_point: &str,
-        input: impl Into<VmBytes>,
-    ) -> Self {
-        Self {
-            component_header,
-            call_data: FunctionCall::new(entry_point, input),
-            metadata: None,
-        }
-    }
-
-    pub fn new_from_function_call(
-        component_header: GvmComponentHeader,
-        function_call: FunctionCall,
-    ) -> Self {
-        Self {
-            component_header,
-            call_data: function_call,
-            metadata: None,
-        }
-    }
-
-    pub fn with_metadata(mut self, metadata: UserOperationMetadata) -> Self {
-        self.metadata = Some(metadata);
-        self
-    }
-}
-
-impl HashDigest for SameEntityComponentCall {
-    fn hash_digest<D: Digest>(&self, state: &mut D) {
-        self.component_header.hash_digest(state);
-        self.call_data.hash_digest(state);
-        if let Some(ref metadata) = self.metadata {
-            state.update([1u8]);
-            metadata.hash_digest(state);
-        } else {
-            state.update([0u8]);
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
-pub struct FunctionCall {
-    pub entry_point: String,
-    pub input: VmBytes,
-}
-
-impl FunctionCall {
-    pub fn new(entry_point: &str, input: impl Into<VmBytes>) -> Self {
-        Self {
-            entry_point: entry_point.to_string(),
-            input: input.into(),
-        }
-    }
-}
-
-impl HashDigest for FunctionCall {
-    fn hash_digest<D: Digest>(&self, state: &mut D) {
-        state.update(self.entry_point.as_bytes());
-        state.update(self.input.as_ref());
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
-/// Specifies how (and whether) a callback should be scheduled once a spawned
-/// component call completes.
-///
-/// The callback entry points (when provided) refer to functions on the caller
-/// component. If no callback is specified, the spawn completes silently.
+/// Callback behavior for spawned component calls.
 pub enum SpawnCallbackSpec {
-    /// Do not schedule any callback when the spawned call completes.
+    /// Do not schedule a callback.
     None,
-    /// Always schedule the given callback entry point, regardless of whether
-    /// the spawned call completed with success or error.
+    /// Always schedule the given callback entry point.
     Simple(String),
-    /// Schedule callbacks based on the result of the spawned call.
-    ///
-    /// - `success`: callback to invoke on success (`None` means no success callback)
-    /// - `error`: callback to invoke on error (`None` means no error callback)
+    /// Schedule separate callbacks for success and error outcomes.
     ResultBased {
         success: Option<String>,
         error: Option<String>,
@@ -248,40 +135,104 @@ impl NextExecutionStep {
     }
 }
 
+/// Explains why a requested component could not be resolved or validated.
+#[derive(Error, Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize)]
+pub enum UnknownComponentReason {
+    /// Free-form context for unknown-component failures.
+    #[error("{0}")]
+    Message(String),
+    /// No default route exists for the requested contract and target component.
+    #[error(
+        "No route defined for contract {requested_contract:?} targeting component {target_component_index:?}"
+    )]
+    NoDefaultRoute {
+        requested_contract: GvmContract,
+        target_component_index: VmComponentIndex,
+    },
+    /// The installed component contract does not match the requested one.
+    #[error("Wrong contract: expected {expected:?}, got {actual:?}")]
+    WrongContract {
+        expected: GvmContract,
+        actual: GvmContract,
+    },
+    /// The installed component type index does not match the requested one.
+    #[error("Wrong component type index: expected {expected:?}, got {actual:?}")]
+    WrongComponentTypeIndex {
+        expected: ComponentTypeIndex,
+        actual: ComponentTypeIndex,
+    },
+    /// The installed component code ID does not match the requested one.
+    #[error("Wrong component code ID: expected {expected:?}, got {actual:?}")]
+    WrongComponentCodeId {
+        expected: GvmComponentCodeId,
+        actual: GvmComponentCodeId,
+    },
+}
+
+impl From<String> for UnknownComponentReason {
+    fn from(value: String) -> Self {
+        Self::Message(value)
+    }
+}
+
+impl From<&str> for UnknownComponentReason {
+    fn from(value: &str) -> Self {
+        Self::Message(value.to_string())
+    }
+}
+
 #[derive(
     Error, Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize, GvmErrorType,
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum AccountError {
+    #[error("Auto-installation queue is at max capacity: {0}")]
+    AutoInstallationAtMaxCapacity(String) = 0,
+    #[error("Auto-installation queue length overflowed: {0}")]
+    AutoInstallationQueueLengthOverflow(String) = 1,
+}
+
+#[derive(
+    Error, Debug, Clone, PartialEq, Eq, Hash, BorshDeserialize, BorshSerialize, GvmErrorType,
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum ExecutionError {
     #[error("Application error: {0}")]
-    ApplicationError(GvmErrorDetails),
+    ApplicationError(GvmErrorDetails) = 0,
     #[error("Unhandled panic: {0}")]
-    UnhandledPanic(String),
+    UnhandledPanic(String) = 1,
     #[error("Out of gas")]
-    OutOfGas,
+    OutOfGas = 2,
     #[error("Out of funds")]
-    OutOfFunds,
-    #[error("Invalid access: {0}")]
-    InvalidAccess(String),
+    OutOfFunds = 3,
+    #[error("Access denied: {0}")]
+    AccessDenied(String) = 4,
     #[error("Bad parameters: {0}")]
-    BadParameters(String),
+    BadParameters(String) = 5,
+    #[error("Undefined component: {0}")]
+    UndefinedComponent(String) = 6,
     #[error("Unknown component: {0}")]
-    UnknownComponent(String),
+    UnknownComponent(UnknownComponentReason) = 7,
     #[error("Serialization error: {0}")]
-    SerializationError(String),
+    SerializationError(String) = 8,
     #[error("Install error: {0}")]
-    InstallError(String),
+    InstallError(String) = 9,
     #[error("Unexpected user code exit with code {0}")]
-    UnexpectedUserCodeExit(i32),
+    UnexpectedUserCodeExit(i32) = 10,
     #[error("System panic")]
-    SystemPanic,
+    SystemPanic = 11,
     #[error("Account error: {0}")]
-    AccountError(String),
+    AccountError(AccountError) = 12,
     #[error("Illegal opcode")]
-    IllegalOpcode,
+    IllegalOpcode = 13,
     #[error("Application system error: {0}")]
-    ApplicationSystemError(GvmErrorDetails),
+    ApplicationSystemError(GvmErrorDetails) = 14,
     #[error("Create entity error: {0}")]
-    CreateEntityError(String),
+    CreateEntityError(String) = 15,
+    #[error("Undefined entity: {0}")]
+    UndefinedEntity(EntityId) = 16,
 }
 
 // Note: code(), name(), and From<ExecutionError> for GvmErrorDetails are generated by GvmErrorType macro
@@ -359,7 +310,7 @@ pub struct PendingChanges {
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub struct NewComponent {
     pub new_component_index: GvmComponentIndex,
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
     pub install_result: VmBytes,
     pub component_code_id: GvmComponentCodeId,
 }
@@ -369,6 +320,43 @@ mod tests {
     use super::*;
     use alloc::vec;
     use borsh::{from_slice, to_vec};
+    use vm_primitives::{AbacAttribute, AbacAttributes, GrantScope};
+
+    fn make_entity_id(byte: u8) -> EntityId {
+        let mut bytes = [0u8; 32];
+        bytes[0] = byte;
+        EntityId::from_bytes(bytes)
+    }
+
+    fn make_component_id(entity_byte: u8, index: u32) -> GvmComponentId {
+        let entity_id = make_entity_id(entity_byte);
+        let root = GvmContract::new(entity_id, GvmComponentIndex::default());
+        let code_id =
+            GvmComponentCodeId::new(entity_id, GvmPushIndex::new(0), ComponentTypeIndex::new(0));
+
+        GvmComponentId::new(
+            entity_id,
+            GvmComponentHeader::builder()
+                .version(ContractVersion::LATEST)
+                .index(GvmComponentIndex::specified(VmComponentIndex::new(index)))
+                .contract(root)
+                .component_code_id(code_id)
+                .build(),
+        )
+    }
+
+    fn delegated_owner_metadata(
+        granter: DefaultGvmOrigin,
+        scope: GvmComponentId,
+    ) -> UserOperationMetadata {
+        UserOperationMetadata::default().with_delegated_access(
+            UserDelegatedAccessModifierContainer::from_single(UserDelegatedAccessModifier::new(
+                granter,
+                GrantScope::Specific(scope),
+                AbacAttributes::from_single(AbacAttribute::Owner),
+            )),
+        )
+    }
 
     #[test]
     fn pending_changes_and_finish_step_roundtrip_with_bytes_payloads() {
@@ -408,19 +396,116 @@ mod tests {
             other => panic!("unexpected roundtrip step: {other:?}"),
         }
     }
+
+    #[test]
+    fn component_call_with_options_merges_metadata() {
+        let target = make_component_id(1, 1);
+        let scope_a = make_component_id(2, 2);
+        let scope_b = make_component_id(3, 3);
+
+        let component_call = ComponentCall::new(target, "entry", VmBytes::from_static(b"input"))
+            .with_options(
+                UserOperationMetadata::default()
+                    .with_delegated_access(UserDelegatedAccessModifierContainer::from_single(
+                        UserDelegatedAccessModifier::new(
+                            DefaultGvmOrigin::Component(target),
+                            GrantScope::Specific(scope_a),
+                            AbacAttributes::from_single(AbacAttribute::Owner),
+                        ),
+                    ))
+                    .into(),
+            );
+
+        let configured_call = component_call.with_options(
+            CallOptions::new().with_delegated_owner(DefaultGvmOrigin::Component(target), scope_b),
+        );
+
+        assert_eq!(
+            configured_call
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.delegated_access())
+                .map(|delegated_access| delegated_access.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn same_entity_component_call_with_options_merges_metadata() {
+        let target = make_component_id(1, 1);
+        let scope_a = make_component_id(2, 2);
+        let scope_b = make_component_id(3, 3);
+
+        let component_call =
+            SameEntityComponentCall::new(*target.header(), "entry", VmBytes::from_static(b"input"))
+                .with_options(
+                    UserOperationMetadata::default()
+                        .with_delegated_access(UserDelegatedAccessModifierContainer::from_single(
+                            UserDelegatedAccessModifier::new(
+                                DefaultGvmOrigin::Component(target),
+                                GrantScope::Specific(scope_a),
+                                AbacAttributes::from_single(AbacAttribute::Owner),
+                            ),
+                        ))
+                        .into(),
+                );
+
+        let configured_call = component_call.with_options(
+            CallOptions::new().with_delegated_owner(DefaultGvmOrigin::Component(target), scope_b),
+        );
+
+        assert_eq!(
+            configured_call
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.delegated_access())
+                .map(|delegated_access| delegated_access.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn call_options_with_delegated_owner_deduplicates_identical_grants() {
+        let granter = DefaultGvmOrigin::Component(make_component_id(1, 1));
+        let scope = make_component_id(2, 2);
+
+        let metadata = CallOptions::new()
+            .with_delegated_owner(granter, scope)
+            .with_delegated_owner(granter, scope)
+            .into_metadata()
+            .expect("duplicate delegated owner grants should still produce metadata");
+
+        assert_eq!(
+            metadata
+                .delegated_access()
+                .map(UserDelegatedAccessModifierContainer::len),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn call_options_with_delegated_owner_matches_manual_metadata() {
+        let granter = DefaultGvmOrigin::Component(make_component_id(1, 1));
+        let scope = make_component_id(2, 2);
+
+        let shorthand_metadata = CallOptions::new()
+            .with_delegated_owner(granter, scope)
+            .into_metadata();
+
+        let manual_metadata = Some(delegated_owner_metadata(granter, scope));
+
+        assert_eq!(shorthand_metadata, manual_metadata);
+    }
 }
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub struct ConstExecutionMetadata {
     pub gvm_component_info: GvmComponentId,
-    /// TODO(GVM-458): For any call, including synchronous calls, this is currently the origin of the *top-level*
-    /// activation (the initiator of the overall execution), not the immediate sync-call caller.
-    /// This needs to be implemented as well, but is currently waiting for a dedicated feature
-    /// in the validator `ExecutionEngine` to surface the operation origin to the VM/kernel.
+    /// The caller of the currently executing component
     pub origin: DefaultGvmOrigin,
     /// The owner of the currently executing component, if exists/known.
-    /// This is the `DefaultGvmOrigin` that owns/controls this component.
-    pub owner: Option<DefaultGvmOrigin>,
+    /// This is the `ComponentOwner` that owns/controls this component.
+    pub owner: Option<ComponentOwner>,
 }
 
 // Account entry point constants.
@@ -430,6 +515,7 @@ pub const ACCOUNT_PUSH_FUNC: &str = "push";
 pub const ACCOUNT_DEPLOY_FUNC: &str = "deploy";
 pub const ACCOUNT_INSTALL_FUNC: &str = "install";
 pub const ACCOUNT_CREATE_ENTITY_FUNC: &str = "create_entity";
+pub const ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC: &str = "create_entity_with_id";
 pub const ACCOUNT_GET_INSTALLED_COMPONENT_FUNC: &str = "get_installed_component";
 pub const ACCOUNT_SET_DEFAULT_ROUTE_FUNC: &str = "set_default_route";
 pub const ACCOUNT_GET_DEFAULT_ROUTE_FUNC: &str = "get_default_route";

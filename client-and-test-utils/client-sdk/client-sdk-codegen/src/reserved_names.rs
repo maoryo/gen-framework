@@ -9,10 +9,9 @@
 /// Add new names here when introducing new generated submodules at the component level.
 /// Names should be in snake_case (the normalized form after conversion).
 pub(crate) const RESERVED_MODULE_NAMES: &[&str] = &[
-    // Generated storage module for contract state
-    "storage", // Generated events module for contract events (future)
-    "events",  // Generated errors module for contract error types (future)
-    "errors",
+    "storage", // Generated storage module for contract state
+    "events",  // Generated events module for contract events
+    "errors",  // Generated errors module for contract error types
 ];
 
 /// Check if a module name (in snake_case) is reserved.

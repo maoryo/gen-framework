@@ -82,9 +82,9 @@ impl Parse for RiscvPayloadReaderInput {
 }
 
 pub(crate) fn riscv_payload_reader_impl(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as RiscvPayloadReaderInput);
+    let parsed_input = parse_macro_input!(input as RiscvPayloadReaderInput);
 
-    match generate_riscv_payload_reader(&input) {
+    match generate_riscv_payload_reader(&parsed_input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }

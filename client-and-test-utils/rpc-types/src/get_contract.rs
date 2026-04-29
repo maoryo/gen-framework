@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use gen_contract_metadata::abi::Abi;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use vm_primitives::gvm::{DefaultGvmOrigin, GvmContract, GvmContractCodeId};
+use vm_primitives::gvm::{ComponentOwner, GvmContract, GvmContractCodeId};
 
 /// Request for the GetContract RPC.
 ///
@@ -77,12 +77,12 @@ pub struct ContractDetails {
     /// The contract code identifier.
     pub contract_code_id: GvmContractCodeId,
     /// The owner of the contract.
-    pub owner: DefaultGvmOrigin,
+    pub owner: ComponentOwner,
 }
 
 impl ContractDetails {
     /// Creates a new ContractDetails instance.
-    pub fn new(contract_code_id: GvmContractCodeId, owner: DefaultGvmOrigin) -> Self {
+    pub fn new(contract_code_id: GvmContractCodeId, owner: ComponentOwner) -> Self {
         Self {
             contract_code_id,
             owner,

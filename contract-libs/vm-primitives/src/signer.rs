@@ -5,8 +5,16 @@ use gen_digest::HashDigest;
 #[cfg(feature = "std")]
 use schemars::{JsonSchema, SchemaGenerator, schema::Schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::Sha256;
 
 use crate::{H256, entity_id::EntityId};
+
+const GRID_ENTITY_ID_DOMAIN_SEPARATOR: &[u8; 14] = b"Grid entity ID";
+
+#[repr(u8)]
+enum PublicKeyType {
+    Eddsa = 0,
+}
 
 /// Trait representing a signer, in possession of a private key.
 ///
@@ -16,8 +24,9 @@ use crate::{H256, entity_id::EntityId};
 ///
 /// # Implementors
 ///
-/// Implementors must also implement `HashDigest`, `BorshSerialize`, and `BorshDeserialize`.
-pub trait Signer: HashDigest + BorshSerialize + BorshDeserialize
+/// Implementors must also implement `HashDigest`, `BorshSerialize`,
+/// `BorshDeserialize`, and `Into<EntityId>`.
+pub trait Signer: HashDigest + BorshSerialize + BorshDeserialize + Into<EntityId>
 where
     Self::Identity: BorshSerialize + BorshDeserialize,
 {
@@ -50,9 +59,13 @@ impl EddsaPublicKey {
         &self.0
     }
 
-    /// Derives the signer entity ID from the public key bytes.
+    /// Derives the signer entity ID from the canonical key-typed hash.
     pub fn to_entity_id(&self) -> EntityId {
-        EntityId::from_bytes(self.0)
+        let mut hasher = Sha256::new();
+        hasher.update(GRID_ENTITY_ID_DOMAIN_SEPARATOR);
+        hasher.update([PublicKeyType::Eddsa as u8]);
+        hasher.update(self.0);
+        EntityId::from_bytes(hasher.finalize().into())
     }
 }
 
@@ -94,12 +107,6 @@ impl HashDigest for EddsaPublicKey {
 impl From<[u8; 32]> for EddsaPublicKey {
     fn from(bytes: [u8; 32]) -> Self {
         Self::new(bytes)
-    }
-}
-
-impl From<EntityId> for EddsaPublicKey {
-    fn from(entity_id: EntityId) -> Self {
-        Self::new(*entity_id.as_array())
     }
 }
 
@@ -149,7 +156,7 @@ impl EddsaSignature {
     }
 }
 
-/// A Signer implementation that wraps an EntityId
+/// A signer identified by its entity ID.
 #[derive(
     Clone,
     Copy,
@@ -203,6 +210,12 @@ impl From<EntityId> for EntityIdSigner {
     }
 }
 
+impl From<EntityIdSigner> for EntityId {
+    fn from(signer: EntityIdSigner) -> Self {
+        signer.0
+    }
+}
+
 impl From<EddsaPublicKey> for EntityIdSigner {
     fn from(public_key: EddsaPublicKey) -> Self {
         Self::new(public_key.to_entity_id())
@@ -211,9 +224,12 @@ impl From<EddsaPublicKey> for EntityIdSigner {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "std"))]
+    extern crate alloc;
 
     use super::*;
-    use sha2::Sha256;
+    #[cfg(not(feature = "std"))]
+    use alloc::format;
 
     #[test]
     fn entity_id_signer_identity() {
@@ -245,21 +261,25 @@ mod tests {
     }
 
     #[test]
-    fn eddsa_public_key_round_trips_entity_id() {
-        let entity_id = EntityId::from_u64(77);
-        let public_key = EddsaPublicKey::from(entity_id);
+    fn eddsa_public_key_derives_namespaced_entity_id() {
+        let public_key_bytes = [77u8; 32];
+        let public_key = EddsaPublicKey::from(public_key_bytes);
+        let expected_entity_id_hex =
+            "0beaa1f1c03e716760c1a05b2357c5443d8af278e2f54570ab9d7622809e9e44";
 
-        assert_eq!(public_key.to_entity_id(), entity_id);
+        assert_eq!(
+            hex::encode(public_key.to_entity_id().as_array()),
+            expected_entity_id_hex
+        );
         assert_eq!(
             EntityIdSigner::from(public_key),
-            EntityIdSigner::from(entity_id)
+            EntityIdSigner::from(public_key.to_entity_id())
         );
     }
 
     #[test]
     fn eddsa_public_key_serde_uses_hex_string() {
-        let entity_id = EntityId::from_u64(77);
-        let public_key = EddsaPublicKey::from(entity_id);
+        let public_key = EddsaPublicKey::from([77u8; 32]);
         let expected_json = format!("\"0x{}\"", hex::encode(public_key.as_array()));
 
         let public_key_json =

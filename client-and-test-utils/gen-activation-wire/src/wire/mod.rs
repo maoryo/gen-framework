@@ -1,6 +1,6 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use ecalls::types::ComponentCall;
-use vm_primitives::{VmId, gvm::GvmComponentId};
+use vm_primitives::{VmId, gvm::GvmComponentHeader};
 
 mod external;
 mod read_only;
@@ -38,13 +38,13 @@ impl SerializedOperation {
     }
 }
 
-fn component_call_to_target_and_payload(
+fn component_call_to_header_and_payload(
     component_call: ComponentCall,
-) -> (GvmComponentId, GvmExternal) {
+) -> (GvmComponentHeader, GvmExternal) {
     let target = component_call.target;
     let payload = match component_call.metadata {
         Some(metadata) => GvmExternal::new(component_call.call_data).with_metadata(metadata),
         None => GvmExternal::new(component_call.call_data),
     };
-    (target, payload)
+    (*target.header(), payload)
 }

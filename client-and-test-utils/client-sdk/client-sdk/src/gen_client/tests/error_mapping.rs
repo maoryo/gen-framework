@@ -6,6 +6,8 @@ use serde_json::json;
 
 use super::*;
 use crate::errors::ServerError;
+use crate::test_utils::MOCK_SERVER_ADDRESS;
+use gen_rpc_client::activation_not_found_error_object;
 
 #[tokio::test]
 async fn rpc_call_error_maps_to_sdk_server_error() {
@@ -14,7 +16,7 @@ async fn rpc_call_error_maps_to_sdk_server_error() {
         .get_activation
         .push_response(Err(ErrorObjectOwned::owned(
             CALL_EXECUTION_FAILED_CODE,
-            "activation not found",
+            "permission denied",
             None::<()>,
         )))
         .await;
@@ -32,12 +34,32 @@ async fn rpc_call_error_maps_to_sdk_server_error() {
 }
 
 #[tokio::test]
+async fn activation_not_found_maps_to_none() {
+    let mock = start_mock().await;
+    mock.service
+        .get_activation
+        .push_response(Err(activation_not_found_error_object(format!(
+            "Activation not found: {}",
+            test_activation_id(1)
+        ))))
+        .await;
+
+    let result = mock
+        .client
+        .get_activation(test_activation_id(1))
+        .await
+        .expect("not found should map to None");
+
+    assert!(result.is_none());
+}
+
+#[tokio::test]
 async fn unqueued_method_maps_to_sdk_server_error() {
     let mock = start_mock().await;
 
     let err = mock
         .client
-        .get_block(TEST_CURRENT_BLOCK_INDEX.into())
+        .get_block(TEST_CURRENT_BLOCK_INDEX)
         .await
         .expect_err("should fail");
 

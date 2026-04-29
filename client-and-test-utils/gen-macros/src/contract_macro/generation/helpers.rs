@@ -258,7 +258,7 @@ pub(crate) fn generate_param_serialization(param_names: &[Ident]) -> TokenStream
         .map(|ident| ident.to_string())
         .collect::<Vec<_>>()
         .join(", ");
-    let error_context = format!(
+    let error_context_str = format!(
         "failed to serialize parameters ({}): {{:?}}",
         if param_names.is_empty() {
             "none".to_string()
@@ -266,7 +266,7 @@ pub(crate) fn generate_param_serialization(param_names: &[Ident]) -> TokenStream
             param_names_str
         }
     );
-    let error_context = syn::LitStr::new(&error_context, Span::call_site());
+    let error_context = syn::LitStr::new(&error_context_str, Span::call_site());
 
     quote! {
         borsh::to_vec(&(#(#param_names),*))

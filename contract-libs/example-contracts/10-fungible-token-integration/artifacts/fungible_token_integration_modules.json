@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "package_name": "fungible-token-integration-example",
+  "contract_name": "fungible_token_integration",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "fungible_token_integration_0_root.o",
+      "abi_path": "fungible_token_integration_0_root.abi.json"
+    }
+  ]
+}

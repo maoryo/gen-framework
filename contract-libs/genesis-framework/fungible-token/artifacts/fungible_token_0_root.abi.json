@@ -418,6 +418,35 @@
       }
     },
     {
+      "name": "EntityId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::EntityId",
+          "layout": {
+            "tuple": [
+              {
+                "tuple": [
+                  {
+                    "tuple": [
+                      {
+                        "array": {
+                          "inner": {
+                            "primitive": "u8"
+                          },
+                          "length": 32
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "FungibleTokenComponents",
       "docs": [],
       "def": {
@@ -944,6 +973,28 @@
                     "name": "caller",
                     "type": {
                       "named": "CallerIdentity"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "UndefinedEntityDidNotMatchCallbackTarget",
+              "fields": {
+                "named": [
+                  {
+                    "name": "error_entity_id",
+                    "type": {
+                      "named": "EntityId"
+                    },
+                    "docs": []
+                  },
+                  {
+                    "name": "callback_entity_id",
+                    "type": {
+                      "named": "EntityId"
                     },
                     "docs": []
                   }

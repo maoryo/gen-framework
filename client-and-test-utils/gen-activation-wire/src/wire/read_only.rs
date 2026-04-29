@@ -1,8 +1,8 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use ecalls::types::ComponentCall;
-use vm_primitives::gvm::GvmComponentId;
+use vm_primitives::gvm::GvmComponentHeader;
 
-use super::{GvmExternal, component_call_to_target_and_payload};
+use super::{GvmExternal, component_call_to_header_and_payload};
 
 /// Shared GVM read-only-scope wire operation.
 ///
@@ -11,10 +11,10 @@ use super::{GvmExternal, component_call_to_target_and_payload};
 /// explicit in the canonical payload codec.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
 pub struct GvmWireReadOnlyOperation {
-    /// Canonical target component for this operation.
-    target: GvmComponentId,
     /// Canonical GVM external payload bytes reused by the read-only scope.
     payload: GvmExternal,
+    /// Canonical target component header for this operation.
+    target_header: GvmComponentHeader,
 }
 
 impl GvmWireReadOnlyOperation {
@@ -22,14 +22,17 @@ impl GvmWireReadOnlyOperation {
     ///
     /// # Arguments
     ///
-    /// * `target` - Canonical component target for the operation
+    /// * `target_header` - Canonical component header for the operation
     /// * `payload` - Canonical GVM read-only payload
     ///
     /// # Returns
     ///
     /// Returns the shared read-only-scope GVM wire operation.
-    pub fn new(target: GvmComponentId, payload: GvmExternal) -> Self {
-        Self { target, payload }
+    pub fn new(target_header: GvmComponentHeader, payload: GvmExternal) -> Self {
+        Self {
+            payload,
+            target_header,
+        }
     }
 
     /// Creates a GVM read-only-scope wire operation from a `ComponentCall`.
@@ -43,13 +46,13 @@ impl GvmWireReadOnlyOperation {
     ///
     /// Returns the shared read-only-scope GVM wire operation.
     pub fn from_component_call(component_call: ComponentCall) -> Self {
-        let (target, payload) = component_call_to_target_and_payload(component_call);
-        Self::new(target, payload)
+        let (target_header, payload) = component_call_to_header_and_payload(component_call);
+        Self::new(target_header, payload)
     }
 
-    /// Returns the canonical target component.
-    pub const fn target(&self) -> GvmComponentId {
-        self.target
+    /// Returns the canonical target component header.
+    pub const fn target_header(&self) -> GvmComponentHeader {
+        self.target_header
     }
 
     /// Returns the canonical GVM payload.
@@ -57,9 +60,9 @@ impl GvmWireReadOnlyOperation {
         &self.payload
     }
 
-    /// Consumes the wire operation and returns its target and payload.
-    pub fn into_parts(self) -> (GvmComponentId, GvmExternal) {
-        (self.target, self.payload)
+    /// Consumes the wire operation and returns its target header and payload.
+    pub fn into_parts(self) -> (GvmComponentHeader, GvmExternal) {
+        (self.target_header, self.payload)
     }
 }
 

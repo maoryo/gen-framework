@@ -243,8 +243,8 @@ fn resolve_nested_types() {
 
     // Vec<Option<MyStruct>>
     match resolved {
-        ResolvedTypeTree::Vector(inner) => match *inner {
-            ResolvedTypeTree::Option(inner) => match *inner {
+        ResolvedTypeTree::Vector(inner_vec) => match *inner_vec {
+            ResolvedTypeTree::Option(inner_opt) => match *inner_opt {
                 ResolvedTypeTree::Struct { type_name, .. } => assert_eq!(type_name, "MyStruct"),
                 other => panic!("expected MyStruct inside Option, got {other:?}"),
             },

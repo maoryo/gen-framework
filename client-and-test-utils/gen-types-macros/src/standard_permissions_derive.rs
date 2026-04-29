@@ -24,16 +24,16 @@ use syn::{Data, DeriveInput, Fields, parse_macro_input};
 ///
 ///
 pub(crate) fn standard_permissions_derive_inner(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
+    let derive_input = parse_macro_input!(input as DeriveInput);
 
-    let enum_name = &input.ident;
+    let enum_name = &derive_input.ident;
 
     // Extract enum variants
-    let variants = match &input.data {
+    let variants = match &derive_input.data {
         Data::Enum(data_enum) => &data_enum.variants,
         _ => {
             return syn::Error::new_spanned(
-                &input.ident,
+                &derive_input.ident,
                 "StandardPermissions can only be applied to enums",
             )
             .to_compile_error()
@@ -58,7 +58,7 @@ pub(crate) fn standard_permissions_derive_inner(input: TokenStream) -> TokenStre
 
     if unit_variants.is_empty() {
         return syn::Error::new_spanned(
-            &input.ident,
+            &derive_input.ident,
             "Enum must have at least one unit variant to generate StandardPermissions helper",
         )
         .to_compile_error()

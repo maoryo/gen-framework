@@ -87,6 +87,26 @@
       "is_async": false
     },
     {
+      "name": "handle_receive_failure_retry_callback",
+      "access_modifier": "private",
+      "params": [
+        {
+          "name": "delivery_error",
+          "type": {
+            "named": "GvmError"
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
+    },
+    {
       "name": "install",
       "access_modifier": "runtime_only",
       "params": [],
@@ -122,16 +142,10 @@
           "type": {
             "named": "self_refs::Holder"
           }
-        },
-        {
-          "name": "with_confirmation",
-          "type": {
-            "primitive": "bool"
-          }
         }
       ],
       "returns": [],
-      "is_async": true
+      "is_async": false
     },
     {
       "name": "transfer_same_entity",
@@ -152,6 +166,26 @@
       ],
       "returns": [],
       "is_async": false
+    },
+    {
+      "name": "transfer_with_confirmation",
+      "access_modifier": "owner",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "named": "AmountInSubunits"
+          }
+        },
+        {
+          "name": "destination",
+          "type": {
+            "named": "self_refs::Holder"
+          }
+        }
+      ],
+      "returns": [],
+      "is_async": true
     }
   ],
   "types": [
@@ -412,6 +446,35 @@
             "primitive": "u8"
           }
         ]
+      }
+    },
+    {
+      "name": "EntityId",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::EntityId",
+          "layout": {
+            "tuple": [
+              {
+                "tuple": [
+                  {
+                    "tuple": [
+                      {
+                        "array": {
+                          "inner": {
+                            "primitive": "u8"
+                          },
+                          "length": 32
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
       }
     },
     {
@@ -1156,6 +1219,28 @@
                     "name": "caller",
                     "type": {
                       "named": "CallerIdentity"
+                    },
+                    "docs": []
+                  }
+                ]
+              },
+              "docs": []
+            },
+            {
+              "name": "UndefinedEntityDidNotMatchCallbackTarget",
+              "fields": {
+                "named": [
+                  {
+                    "name": "error_entity_id",
+                    "type": {
+                      "named": "EntityId"
+                    },
+                    "docs": []
+                  },
+                  {
+                    "name": "callback_entity_id",
+                    "type": {
+                      "named": "EntityId"
                     },
                     "docs": []
                   }

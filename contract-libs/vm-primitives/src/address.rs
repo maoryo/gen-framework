@@ -37,8 +37,8 @@ pub enum Bech32AddressError {
 ///
 /// Returns `Bech32AddressError::InvalidFormat` if `hrp` is invalid or encoding fails.
 pub fn encode_bech32m(hrp: &str, bytes: &[u8]) -> Result<String, Bech32AddressError> {
-    let hrp = Hrp::parse(hrp).map_err(|_| Bech32AddressError::InvalidFormat)?;
-    encode::<Bech32m>(hrp, bytes).map_err(|_| Bech32AddressError::InvalidFormat)
+    let parsed_hrp = Hrp::parse(hrp).map_err(|_| Bech32AddressError::InvalidFormat)?;
+    encode::<Bech32m>(parsed_hrp, bytes).map_err(|_| Bech32AddressError::InvalidFormat)
 }
 
 /// Decodes a bech32m string to bytes, validating that the HRP matches.

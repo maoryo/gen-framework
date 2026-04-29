@@ -6,14 +6,12 @@
 
 extern crate alloc;
 
-mod amount_in_subunits;
 mod gvm_result;
 mod storage_key;
 mod typed_callbacks;
 
 pub use storage_key::StorageKey;
 
-pub use amount_in_subunits::AmountInSubunits;
 pub use ecalls::types::CallbackResult;
 pub use gen_errors::gvm_error::GvmError;
 pub use gvm_result::{
@@ -22,7 +20,9 @@ pub use gvm_result::{
 };
 pub use typed_callbacks::{TypedOnErrorCallback, TypedOnResultCallback, TypedOnSuccessCallback};
 
+pub use vm_primitives::Amount as AmountInSubunits;
 pub use vm_primitives::EntityId;
+pub use vm_primitives::gvm::ComponentOwner;
 pub use vm_primitives::gvm::DefaultGvmOrigin as CallerIdentity;
 use vm_primitives::gvm::GvmComponentId;
 pub use vm_primitives::gvm::GvmContract;

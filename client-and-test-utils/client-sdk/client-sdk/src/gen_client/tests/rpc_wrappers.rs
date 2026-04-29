@@ -1,4 +1,59 @@
 use super::*;
+use ecalls::types::ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC;
+use gen_activation_wire::decode_gvm_external_operations_payload;
+use rpc_types::RPC_PROTOCOL_VERSION;
+use rstest::rstest;
+use vm_primitives::BlockIndex;
+use vm_primitives::external_activation::ActivationTag;
+
+#[test]
+fn client_config_builder_defaults_include_protocol_version_header() {
+    let config = ClientConfig::builder().build();
+
+    assert_eq!(
+        config
+            .headers()
+            .get(rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME),
+        Some(&RPC_PROTOCOL_VERSION.to_string())
+    );
+}
+
+#[test]
+fn caller_provided_rpc_config_can_override_protocol_version_header() {
+    let config = ClientConfig::builder()
+        .build()
+        .with_header(rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME, "99.0.0");
+
+    assert_eq!(
+        config
+            .headers()
+            .get(rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME),
+        Some(&"99.0.0".to_string())
+    );
+}
+
+#[test]
+fn new_http_rpc_config_without_default_headers_uses_header_less_rpc_config() {
+    let config = new_http_rpc_config_without_default_headers("https://devnet.example");
+
+    assert_eq!(config.server_url(), "https://devnet.example");
+    assert!(config.headers().is_empty());
+}
+
+#[tokio::test]
+async fn get_version_returns_response_and_records_request() {
+    let mock = start_mock().await;
+    let expected = GetVersionResponse::new("0.9.0".to_owned(), RPC_PROTOCOL_VERSION.to_owned());
+    mock.service
+        .get_version
+        .push_response(Ok(expected.clone()))
+        .await;
+
+    let result = mock.client.get_version().await.expect("should succeed");
+    assert_eq!(result, expected);
+
+    let _request = mock.service.get_version.take_request().await;
+}
 
 #[tokio::test]
 async fn view_returns_bytes_and_records_request() {
@@ -20,30 +75,95 @@ async fn view_returns_bytes_and_records_request() {
 #[tokio::test]
 async fn simulate_activation_returns_response_and_records_request() {
     let mock = start_mock().await;
-    let payload = test_simulation_payload(test_component_id(), test_entity_id(11));
+    let payload = test_simulation_payload(test_component_id());
+    let signer = test_signer(11);
     let expected = test_simulate_response();
     mock.service
         .simulate_activation
         .push_response(Ok(expected.clone()))
         .await;
 
+    let options = ActivationOptions::default();
     let result = mock
         .client
-        .simulate_activation(&payload, Some(TEST_SIMULATION_BLOCK_INDEX.into()))
+        .simulate_activation_with_options(
+            &payload,
+            signer.public_key(),
+            Some(TEST_SIMULATION_BLOCK_INDEX.into()),
+            &options,
+        )
         .await
         .expect("should succeed");
     assert_eq!(result, expected);
 
     let request = mock.service.simulate_activation.take_request().await;
     let (decoded, block_index) = decode_simulate_request(request);
-    assert_external_activation_matches(&decoded, &payload, mock.client.config());
+    assert_external_activation_matches(
+        &decoded,
+        &payload,
+        signer.public_key(),
+        mock.client.config(),
+        &options,
+    );
     assert_eq!(block_index, Some(TEST_SIMULATION_BLOCK_INDEX.into()));
+}
+
+#[rstest]
+#[case::all_defaults(ActivationOptions::default())]
+#[case::custom_tag(ActivationOptions::builder().tag(ActivationTag::new(42)).build())]
+#[case::custom_valid_until_block(
+    ActivationOptions::builder()
+        .valid_until_block(BlockIndex::new(4242))
+        .build()
+)]
+#[case::custom_both(
+    ActivationOptions::builder()
+        .tag(ActivationTag::new(7))
+        .valid_until_block(BlockIndex::new(999))
+        .build()
+)]
+#[tokio::test]
+async fn sign_and_submit_activation_with_options_forwards_all_fields(
+    #[case] options: ActivationOptions,
+) {
+    let mock = start_mock().await;
+    let payload = test_activation_payload(test_component_id());
+    let signer = test_signer(19);
+    let expected_id = test_activation_id(25);
+    mock.service
+        .submit_activation
+        .push_response(Ok(expected_id))
+        .await;
+
+    let result = mock
+        .client
+        .sign_and_submit_activation_with_options(&signer, &payload, &options)
+        .await
+        .expect("should succeed");
+    assert_eq!(result, expected_id);
+
+    let request = mock.service.submit_activation.take_request().await;
+    let decoded = decode_submit_request(request);
+    assert_gen_external_activation_matches(
+        &decoded,
+        &payload,
+        &signer,
+        mock.client.config(),
+        &options,
+    );
 }
 
 #[tokio::test]
 async fn submit_activation_returns_id_and_records_request() {
     let mock = start_mock().await;
-    let payload = test_activation_payload(test_component_id(), test_entity_id(12));
+    let payload = test_activation_payload(test_component_id());
+    let signer = test_signer(12);
+    let options = ActivationOptions::default();
+    let signable_activation = mock
+        .client
+        .build_signable_activation_with_options(signer.public_key(), &payload, &options)
+        .expect("build signable activation");
+    let activation = signer.sign(&signable_activation).expect("sign activation");
     let expected = test_activation_id(20);
     mock.service
         .submit_activation
@@ -52,14 +172,81 @@ async fn submit_activation_returns_id_and_records_request() {
 
     let result = mock
         .client
-        .submit_activation(&payload)
+        .submit_activation(&activation)
         .await
         .expect("should succeed");
     assert_eq!(result, expected);
 
     let request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(request);
-    assert_external_activation_matches(&decoded, &payload, mock.client.config());
+    assert_gen_external_activation_matches(
+        &decoded,
+        &payload,
+        &signer,
+        mock.client.config(),
+        &options,
+    );
+}
+
+#[tokio::test]
+async fn faucet_returns_id_and_records_request() {
+    let mock = start_mock().await;
+    let entity_id = test_entity_id(90);
+    let expected = test_activation_id(91);
+    mock.service
+        .submit_activation
+        .push_response(Ok(expected))
+        .await;
+
+    let result = mock.client.faucet(entity_id).await.expect("should succeed");
+    assert_eq!(result, expected);
+
+    let request = mock.service.submit_activation.take_request().await;
+    let decoded = decode_submit_request(request);
+    let faucet_entity = gen_reserved_entities::faucet::entity_id();
+    let faucet_signer = GenSigner::from_private_key_bytes(&crate::faucet::private_key().to_bytes())
+        .expect("valid faucet signer");
+
+    assert_eq!(decoded.to(), faucet_entity);
+    assert_eq!(
+        decoded.signer(),
+        faucet_signer.public_key().to_wire_public_key()
+    );
+    GenSigner::verify(
+        faucet_signer.public_key(),
+        decoded.signable_buffer().as_ref(),
+        decoded.signature(),
+    )
+    .expect("entity faucet activation should be signed by faucet signer");
+    let config = mock.client.config();
+    let default_options = ActivationOptions::default();
+    assert_eq!(decoded.header().version().as_u8(), config.version());
+    assert_eq!(decoded.header().chain_id().as_u32(), config.chain_id());
+    assert_eq!(
+        decoded.header().valid_until_block(),
+        default_options.valid_until_block_or_default()
+    );
+    assert_eq!(
+        decoded.header().payload_encoding_version().as_u8(),
+        config.payload_encoding_version()
+    );
+
+    let operations = decode_gvm_external_operations_payload(decoded.operations_payload())
+        .expect("decode faucet operations");
+    assert_eq!(operations.len(), 1);
+    let operation = &operations[0];
+    assert_eq!(
+        operation.target_header(),
+        *GvmComponentId::account_for(faucet_entity).header()
+    );
+    assert_eq!(
+        operation.payload().function_call().entry_point,
+        ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC
+    );
+    let created_entity: EntityId =
+        borsh::from_slice(operation.payload().function_call().input.as_ref())
+            .expect("decode created entity id");
+    assert_eq!(created_entity, entity_id);
 }
 
 #[tokio::test]
@@ -69,7 +256,7 @@ async fn get_activation_returns_some_and_records_request() {
     let info = activation_info(STATUS_SUCCESS, Vec::new());
     mock.service
         .get_activation
-        .push_response(Ok(Some(info)))
+        .push_response(Ok(info.into()))
         .await;
 
     let result = mock
@@ -90,7 +277,12 @@ async fn get_activation_returns_some_and_records_request() {
 async fn get_activation_returns_none_and_records_request() {
     let mock = start_mock().await;
     let activation_id = test_activation_id(32);
-    mock.service.get_activation.push_response(Ok(None)).await;
+    mock.service
+        .get_activation
+        .push_response(Err(gen_rpc_client::activation_not_found_error_object(
+            "activation not found",
+        )))
+        .await;
 
     let result = mock
         .client
@@ -126,6 +318,51 @@ async fn get_entity_returns_response_and_records_request() {
 }
 
 #[tokio::test]
+async fn get_balance_returns_amount_and_records_request() {
+    let mock = start_mock().await;
+    let entity_id = test_entity_id(41);
+    mock.service
+        .get_balance
+        .push_response(Ok(123_u64.into()))
+        .await;
+
+    let result = mock
+        .client
+        .get_balance(entity_id)
+        .await
+        .expect("should succeed");
+    assert_eq!(u128::from(result), 123);
+
+    let request = mock.service.get_balance.take_request().await;
+    assert_eq!(request.entity_id(), entity_id);
+}
+
+#[tokio::test]
+async fn get_balances_returns_response_and_records_request() {
+    let mock = start_mock().await;
+    let entity_id = test_entity_id(42);
+    let contract = test_contract();
+    let expected = GetBalancesResponse::new(BTreeMap::from_iter([(
+        contract,
+        gen_rpc_client::types::Amount::from(77_u64),
+    )]));
+    mock.service
+        .get_balances
+        .push_response(Ok(expected.clone()))
+        .await;
+
+    let result = mock
+        .client
+        .get_balances(entity_id)
+        .await
+        .expect("should succeed");
+    assert_eq!(result.balances, expected.balances);
+
+    let request = mock.service.get_balances.take_request().await;
+    assert_eq!(request.entity_id(), entity_id);
+}
+
+#[tokio::test]
 async fn get_current_block_index_returns_response_and_records_request() {
     let mock = start_mock().await;
     let expected = GetCurrentBlockIndexResponse::new(TEST_CURRENT_BLOCK_INDEX.into());
@@ -150,12 +387,14 @@ async fn get_block_returns_response_and_records_request() {
     let expected = test_closed_block(TEST_CURRENT_BLOCK_INDEX);
     mock.service
         .get_block
-        .push_response(Ok(expected.clone()))
+        .push_response(Ok(gen_rpc_client::types::GetBlockResponse::from(
+            expected.clone(),
+        )))
         .await;
 
     let result = mock
         .client
-        .get_block(TEST_CURRENT_BLOCK_INDEX.into())
+        .get_block(TEST_CURRENT_BLOCK_INDEX)
         .await
         .expect("should succeed");
     assert_eq!(result, expected);
@@ -288,7 +527,9 @@ async fn get_trace_returns_response_and_records_request() {
     let expected = test_trace_info();
     mock.service
         .get_trace
-        .push_response(Ok(expected.clone()))
+        .push_response(Ok(gen_rpc_client::types::GetTraceResponse::from(
+            expected.clone(),
+        )))
         .await;
 
     let result = mock
@@ -300,52 +541,4 @@ async fn get_trace_returns_response_and_records_request() {
 
     let request = mock.service.get_trace.take_request().await;
     assert_eq!(request.trace_id(), trace_id);
-}
-
-#[tokio::test]
-async fn entity_faucet_returns_activation_id_and_records_request() {
-    let mock = start_mock().await;
-    let entity_id = test_entity_id(60);
-    let expected = test_activation_id(61);
-    mock.service.entity_faucet.push_response(Ok(expected)).await;
-
-    let result = mock
-        .client
-        .entity_faucet(entity_id)
-        .await
-        .expect("should succeed");
-    assert_eq!(result, expected);
-
-    let request = mock.service.entity_faucet.take_request().await;
-    assert_eq!(request.entity_id(), entity_id);
-}
-
-#[tokio::test]
-async fn fund_account_returns_bool_and_records_request() {
-    let mock = start_mock().await;
-    let entity_id = test_entity_id(62);
-    let amount: Amount = TEST_FUND_AMOUNT.into();
-    mock.service.fund_account.push_response(Ok(true)).await;
-
-    let result = mock
-        .client
-        .fund_account(entity_id, amount)
-        .await
-        .expect("should succeed");
-    assert!(result);
-
-    let request = mock.service.fund_account.take_request().await;
-    assert_eq!(request.entity_id(), entity_id);
-    assert_eq!(request.amount(), amount);
-}
-
-#[tokio::test]
-async fn reset_state_returns_bool_and_records_call() {
-    let mock = start_mock().await;
-    mock.service.reset_state.push_response(Ok(true)).await;
-
-    let result = mock.client.reset_state().await.expect("should succeed");
-    assert!(result);
-
-    mock.service.reset_state.take_request().await;
 }

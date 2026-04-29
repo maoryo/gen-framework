@@ -1,10 +1,11 @@
 //! Error types for the client SDK.
-
 use gen_rpc_client::types::ActivationInfo;
+use gen_rpc_client::{GenJsonRpcError, RpcErrorData, rpc_error_data_from_error_object};
 use jsonrpsee::core::client::Error as JsonRpseeError;
 use thiserror::Error;
 
 use crate::activation_result::ActivationResultError;
+use crate::gen_signer::SignerError;
 
 /// Result alias for SDK operations.
 pub type Result<T, E = SdkError> = core::result::Result<T, E>;
@@ -115,8 +116,12 @@ pub enum ServerError {
     HttpStatus { status: u16, body: String },
 
     /// JSON-RPC error object from the node.
-    #[error("json-rpc error: {message}")]
-    JsonRpc { message: String },
+    #[error("json-rpc error ({code}): {message}")]
+    JsonRpc {
+        code: i32,
+        message: String,
+        data: Option<RpcErrorData>,
+    },
 
     /// A generic server error message (fallback).
     #[error("{message}")]
@@ -163,6 +168,10 @@ pub enum TracePollingError {
     #[error("no root activation result found")]
     NoRootActivationResult,
 
+    /// No push result found.
+    #[error("no push result found")]
+    NoPushResult,
+
     /// Too many activation results found.
     #[error("too many activation results: expected {expected}, got {}", activations.len())]
     TooManyActivationResults {
@@ -172,7 +181,7 @@ pub enum TracePollingError {
 }
 
 /// Top-level error type for the client SDK.
-#[derive(Debug, Error, Clone)]
+#[derive(Debug, Error)]
 pub enum SdkError {
     /// Transport-layer error (network failures, timeouts, etc).
     #[error(transparent)]
@@ -195,6 +204,9 @@ pub enum SdkError {
     /// Error surfaced by the remote server.
     #[error(transparent)]
     Server(#[from] ServerError),
+    /// Activation signing failed.
+    #[error(transparent)]
+    Signer(#[from] SignerError),
     /// Activation result decoding/extraction error.
     #[error(transparent)]
     ActivationResult(#[from] ActivationResultError),
@@ -204,7 +216,9 @@ impl From<JsonRpseeError> for SdkError {
     fn from(err: JsonRpseeError) -> Self {
         match err {
             JsonRpseeError::Call(obj) => Self::Server(ServerError::JsonRpc {
+                code: obj.code(),
                 message: obj.to_string(),
+                data: rpc_error_data_from_error_object(&obj),
             }),
             JsonRpseeError::Transport(e) => Self::Transport(TransportError::RequestFailed {
                 message: e.to_string(),
@@ -219,6 +233,19 @@ impl From<JsonRpseeError> for SdkError {
             other => Self::Transport(TransportError::Other {
                 message: other.to_string(),
             }),
+        }
+    }
+}
+
+impl From<GenJsonRpcError> for SdkError {
+    fn from(err: GenJsonRpcError) -> Self {
+        match err {
+            GenJsonRpcError::HttpClient(message) => {
+                Self::Transport(TransportError::BackendInitFailed { message })
+            }
+            GenJsonRpcError::WsClient(message) => {
+                Self::Transport(TransportError::BackendInitFailed { message })
+            }
         }
     }
 }

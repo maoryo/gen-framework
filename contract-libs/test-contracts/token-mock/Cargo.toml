@@ -1,13 +1,13 @@
 [package]
-authors.workspace = true
-edition.workspace = true
-homepage.workspace = true
-license.workspace = true
+authors = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
 name = "token-mock"
-publish.workspace = true
-repository.workspace = true
-rust-version.workspace = true
-version = "0.1.0"
+publish = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
 
 [lib]
 crate-type = ["rlib"]
@@ -35,12 +35,13 @@ workspace = true
 # =============================================================================
 
 [package.metadata.genie]
-# Implementation code_id: entity_0 (656e746974795f30 padded to 32 bytes) with push_index = 1.
+# Implementation code_id: the primary mocked-runtime fixture signer with push_index = 1.
 # This enables provider-side contract ref generation with code_id validation.
-implementation = { code_id = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
+implementation = { code_id = "3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1" }
 
 # Named instances - known deployments of this contract.
-# Both alpha and beta are deployed by entity_0 with sequential component indices.
+# Both alpha and beta are deployed by the primary mocked-runtime fixture signer with
+# sequential component indices.
 [package.metadata.genie.instances]
-alpha = { contract = "656e746974795f30000000000000000000000000000000000000000000000000::1" }
-beta = { contract = "656e746974795f30000000000000000000000000000000000000000000000000::2" }
+alpha = { contract = "3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1" }
+beta = { contract = "3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::2" }

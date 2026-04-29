@@ -86,29 +86,29 @@ macro_rules! define_abi_newtype {
 
 // Define all ABI newtype in a single invocation
 define_abi_newtype! {
-    /// Newtype for contract names
+    /// Human-readable contract name.
     ContractName,
-    /// Newtype for module names
+    /// Module name (e.g., "root", "issuer", "holder").
     ModuleName,
-    /// Newtype for method names
+    /// Method name string.
     MethodName,
-    /// Newtype for parameter names
+    /// Parameter name string.
     ParamName,
-    /// Newtype for type names
+    /// Type name string.
     TypeName,
-    /// Name of a struct field
+    /// Struct field name.
     FieldName,
-    /// Name of an enum variant
+    /// Enum variant name.
     VariantName,
-    /// Fully-qualified path for imported system types (e.g. "sys::Address")
+    /// Fully-qualified path for imported system types (e.g., "sys::Address").
     SystemPath,
-    /// Component code name for contract references (e.g., "token-mock")
+    /// Component code name for contract references (e.g., "token-mock").
     ComponentCodeName,
-    /// Contract instance name within a contract (e.g., "alpha", "beta")
+    /// Contract instance name (e.g., "alpha", "beta").
     ContractInstanceName,
-    /// Hex-encoded entity ID (32 bytes, with or without 0x prefix)
+    /// Hex-encoded entity ID (32 bytes, with or without 0x prefix).
     HexEntityId,
-    /// Component name within a contract (e.g., "root", "holder", "issuer")
+    /// Component name within a contract (e.g., "root", "holder", "issuer").
     ComponentName,
 }
 
@@ -182,12 +182,11 @@ macro_rules! define_abi_numeric_newtype {
 
 // Define all numeric ABI new-types in a single invocation
 define_abi_numeric_newtype! {
-    /// Newtype for gas limit
-    /// Serializes as a string to support u128 in JSON
+    /// Gas limit. Serialized as a string to preserve u128 precision in JSON.
     GasLimit,
 }
 
-/// Newtype for role index
+/// Component type index (unsigned 32-bit integer).
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "std", schemars(rename = "AbiComponentTypeIndex"))]
 #[derive(
@@ -217,14 +216,14 @@ impl ComponentTypeIndex {
     }
 }
 
-/// Encoding scheme used by the contract
+/// Encoding scheme used by the contract.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum AbiEncoding {
     Borsh,
 }
 
-/// ABI representation of a complete contract module
+/// ABI representation of a complete contract module.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(
     Debug, Clone, Serialize, Deserialize, BorshSerialize, BorshDeserialize, bon::Builder, PartialEq,
@@ -240,7 +239,7 @@ pub struct AbiContract {
     pub component_type_index: ComponentTypeIndex,
     /// List of all methods in this module
     pub methods: Vec<AbiMethod>,
-    /// List of user-defined/imported types referenced by entry points
+    /// List of user-defined or imported types referenced by entry points.
     #[serde(default)]
     #[builder(default)]
     pub types: Vec<AbiTypeDefinition>,
@@ -254,12 +253,12 @@ pub struct AbiContract {
     pub events: Vec<AbiTypeDefinition>,
     /// Self-storage schema for this component.
     /// Describes the layout of the component struct stored under the self-storage key.
-    /// `None` for unit structs (components with no fields).
+    /// Null for components with no fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<AbiSelfStorageSchema>,
 }
 
-/// ABI representation of a single method
+/// ABI representation of a single method.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 #[serde(try_from = "RawAbiMethod")]
@@ -274,10 +273,10 @@ pub struct AbiMethod {
     pub returns: Vec<AbiParam>,
     /// Whether the method is async
     pub is_async: bool,
-    /// Minimum gas limit for this method (omitted from JSON if None)
+    /// Minimum gas limit for this method, or null if unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_gas: Option<GasLimit>,
-    /// Maximum gas limit for this method (omitted from JSON if None)
+    /// Maximum gas limit for this method, or null if unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_gas: Option<GasLimit>,
 }
@@ -386,7 +385,7 @@ impl From<AbiMethod> for RawAbiMethod {
     }
 }
 
-/// ABI representation of a parameter
+/// ABI representation of a parameter.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 pub struct AbiParam {
@@ -510,7 +509,7 @@ pub enum AbiMethodValueType {
     },
     /// Set collection (`IndexSet<T>`, `HashSet<T>`, `BTreeSet<T>`)
     Set(Box<AbiMethodValueType>),
-    /// Imported type (opaque, referenced via path)
+    /// Imported type (opaque, referenced via path).
     Imported(AbiImportedDef),
     /// Contract reference type with validation metadata
     ContractRef(AbiContractRefDef),
@@ -594,9 +593,12 @@ impl TryFrom<AbiValueType> for AbiMethodValueType {
                 .collect::<Result<Vec<_>, _>>()
                 .map(Self::Tuple),
             AbiValueType::Option(inner) => Ok(Self::Option(Box::new(Self::try_from(*inner)?))),
-            AbiValueType::Map { key, value } => Ok(Self::Map {
-                key: Box::new(Self::try_from(*key)?),
-                value: Box::new(Self::try_from(*value)?),
+            AbiValueType::Map {
+                key: map_key,
+                value: map_value,
+            } => Ok(Self::Map {
+                key: Box::new(Self::try_from(*map_key)?),
+                value: Box::new(Self::try_from(*map_value)?),
             }),
             AbiValueType::Set(inner) => Ok(Self::Set(Box::new(Self::try_from(*inner)?))),
             AbiValueType::Imported(imported) => Ok(Self::Imported(imported)),
@@ -609,27 +611,12 @@ impl TryFrom<AbiValueType> for AbiMethodValueType {
 
 /// Structured representation for any value type used by ABI elements or type definitions.
 ///
-/// ## Rust mapping notes (structs and tuples)
+/// Named-field structs are represented as Struct variants with AbiStructDef fields.
+/// Unnamed-field (tuple) structs are represented as Tuple variants, one entry per field.
 ///
-/// - **Named-field structs** (e.g. `struct S { a: u32 }`) are represented as
-///   [`AbiValueType::Struct`] with [`AbiStructDef`] fields.
-/// - **Unnamed-field structs / tuple structs** (e.g. `struct S(u32, bool)`) are represented as
-///   [`AbiValueType::Tuple`] with one entry per field, in declaration order.
-///
-/// ### Single unnamed field (newtype) is **not** ABI-transparent
-///
-/// A tuple struct with exactly one field (e.g. `struct Amount(u64)`) is represented as a **1-element
-/// tuple** in the ABI. It is **not** treated as equivalent to the inner type (`u64`) at the ABI
-/// level.
-///
-/// This is intentional: the ABI describes the **shape** of the value, and a 1-element tuple is a
-/// distinct ABI type from the inner element type.
-///
-/// ### Encoding note: serialization *may* be wire-transparent (e.g. Borsh)
-///
-/// Some encodings/serializers (including Borsh) serialize a 1-field tuple struct identically to
-/// its inner field (i.e., no wrapper bytes on the wire). That wire-format transparency does **not**
-/// change the ABI type: consumers should still treat the type as a 1-element tuple in the ABI.
+/// A single-field tuple struct (newtype) is **not** ABI-transparent: it appears as a
+/// 1-element tuple, distinct from its inner type. Borsh may serialize it identically
+/// to the inner field on the wire, but the ABI type remains a 1-element tuple.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[serde(rename_all = "snake_case")]
@@ -649,8 +636,8 @@ pub enum AbiValueType {
     Vector(Box<AbiValueType>),
     /// Ordered tuple value (`(A, B, ...)`).
     ///
-    /// This is also used to represent Rust **tuple structs** (unnamed-field structs), including
-    /// 1-field new-types (which become a 1-element tuple rather than being ABI-transparent).
+    /// Also used to represent tuple structs (unnamed-field structs), including
+    /// single-field newtypes (which become a 1-element tuple rather than being ABI-transparent).
     Tuple(Vec<AbiValueType>),
     /// Optional value (`Option<T>`)
     Option(Box<AbiValueType>),
@@ -663,7 +650,7 @@ pub enum AbiValueType {
     },
     /// Set collection (`IndexSet<T>`, `HashSet<T>`, `BTreeSet<T>`)
     Set(Box<AbiValueType>),
-    /// Imported type (opaque, referenced via path)
+    /// Imported type (opaque, referenced via path).
     Imported(AbiImportedDef),
     /// Inline struct definition
     Struct(AbiStructDef),
@@ -754,15 +741,15 @@ impl AbiValueType {
             }
             Self::Enum(e) => {
                 for variant in &mut e.variants {
-                    if let Some(fields) = &mut variant.fields {
-                        match fields {
+                    if let Some(variant_fields) = &mut variant.fields {
+                        match variant_fields {
                             AbiVariantFields::Tuple(types) => {
                                 for ty in types {
                                     ty.for_each_mut(visitor);
                                 }
                             }
-                            AbiVariantFields::Named(fields) => {
-                                for field in fields {
+                            AbiVariantFields::Named(named_fields) => {
+                                for field in named_fields {
                                     field.r#type.for_each_mut(visitor);
                                 }
                             }
@@ -902,7 +889,7 @@ fn resolve_enum_variant(
     }
 }
 
-/// Definition of all user-defined or imported types referenced by ABI methods
+/// A user-defined or imported type definition referenced by ABI methods.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(
     Debug,
@@ -980,8 +967,8 @@ impl AbiTypeInfo {
 
 /// Named struct definition.
 ///
-/// Note: Rust **tuple structs** (unnamed-field structs) are represented via [`AbiValueType::Tuple`]
-/// rather than [`AbiStructDef`], because there are no stable field names to carry in the ABI.
+/// Tuple structs (unnamed-field structs) are represented as Tuple value types
+/// rather than AbiStructDef, because there are no stable field names to carry in the ABI.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct AbiStructDef {
@@ -1059,14 +1046,12 @@ impl AbiSelfStorageSchema {
 
 /// Named enum definition with strongly typed variants.
 ///
-/// The wire format discriminant is derived from the variant's position in the [`variants`](Self::variants)
-/// vector (0, 1, 2, ...). This matches Borsh's default wire format, which writes the variant's
-/// position as a `u8` byte.
+/// The wire-format discriminant is derived from the variant's position in the variants
+/// array (0, 1, 2, ...). This matches Borsh's default wire format, which writes the
+/// variant's position as a u8 byte.
 ///
-/// **Note:** Explicit Rust discriminant values (e.g., `Foo = 100`) do not affect the ABI.
-/// Only the declaration order matters.
-///
-/// Maximum 256 variants (Borsh uses `u8` for the index).
+/// Explicit discriminant values do not affect the ABI; only the declaration order matters.
+/// Maximum 256 variants (Borsh uses u8 for the index).
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[serde(try_from = "RawAbiEnumDef")]
@@ -1103,9 +1088,9 @@ impl TryFrom<RawAbiEnumDef> for AbiEnumDef {
 
 /// Physical representation of a single enum variant.
 ///
-/// The wire format discriminant is derived from the variant's position in the
-/// parent [`AbiEnumDef::variants`] vector (0, 1, 2, ...). This matches Borsh's
-/// default serialization which writes the variant index as a `u8` byte.
+/// The wire-format discriminant is derived from the variant's position in the
+/// parent variants array (0, 1, 2, ...). This matches Borsh's default serialization,
+/// which writes the variant index as a u8 byte.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct AbiVariant {
@@ -1148,25 +1133,8 @@ impl AbiVariant {
 /// Enum variant payload layout.
 ///
 /// Represents the data carried by an enum variant beyond its discriminant.
-///
-/// # Example
-///
-/// Given this Rust enum:
-///
-/// ```ignore
-/// enum Message {
-///     Quit,                           // Unit variant  -> fields: None
-///     Move { x: i32, y: i32 },        // Named variant -> fields: Some(Named([...]))
-///     Write(String),                  // Tuple variant -> fields: Some(Tuple([...]))
-///     ChangeColor(u8, u8, u8),        // Tuple variant -> fields: Some(Tuple([...]))
-/// }
-/// ```
-///
-/// The ABI represents each variant's payload as:
-/// - `Quit`: `fields: None`
-/// - `Move`: `fields: Some(Named([AbiStructField { name: "x", .. }, AbiStructField { name: "y", .. }]))`
-/// - `Write`: `fields: Some(Tuple([AbiValueType::Primitive(String)]))`
-/// - `ChangeColor`: `fields: Some(Tuple([AbiValueType::Primitive(U8), ...]))`
+/// Unit variants have no fields. Named variants use named fields.
+/// Tuple variants list positional field types.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1242,7 +1210,7 @@ impl AbiEnumDef {
     }
 }
 
-/// Imported type definition metadata
+/// Imported type definition metadata.
 #[cfg_attr(feature = "std", derive(schemars::JsonSchema))]
 #[derive(
     Debug,
@@ -1478,9 +1446,7 @@ impl AbiContractRefDef {
     /// Returns `None` if this is not an instance reference or if the field is missing/malformed.
     pub fn parse_contract(&self) -> Option<(String, u32)> {
         match self {
-            Self::Instance { contract, .. } => {
-                contract.as_ref().and_then(|c| parse_compact_address(c))
-            }
+            Self::Instance { contract, .. } => parse_compact_address(contract.as_ref()?),
             _ => None,
         }
     }
@@ -1490,9 +1456,7 @@ impl AbiContractRefDef {
     /// Returns `None` if this is not an implementation reference or if the field is missing/malformed.
     pub fn parse_code_id(&self) -> Option<(String, u32)> {
         match self {
-            Self::Implementation { code_id, .. } => {
-                code_id.as_ref().and_then(|c| parse_compact_address(c))
-            }
+            Self::Implementation { code_id, .. } => parse_compact_address(code_id.as_ref()?),
             _ => None,
         }
     }
@@ -1954,10 +1918,10 @@ mod tests {
         });
 
         let err = serde_json::from_value::<AbiMethod>(invalid_json).expect_err("should fail");
-        let err = err.to_string();
+        let err_msg = err.to_string();
         assert!(
-            err.contains("min_gas 20 exceeds max_gas 10"),
-            "unexpected error: {err}"
+            err_msg.contains("min_gas 20 exceeds max_gas 10"),
+            "unexpected error: {err_msg}"
         );
     }
 

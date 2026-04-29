@@ -70,7 +70,7 @@ pub(crate) struct ParsedRpcTrait {
 }
 
 /// Parse an RPC trait and extract method information.
-pub(crate) fn parse_rpc_trait(trait_item: &ItemTrait) -> syn::Result<ParsedRpcTrait> {
+pub(crate) fn parse_rpc_trait(trait_item: &ItemTrait) -> ParsedRpcTrait {
     let mut methods = Vec::new();
 
     for item in &trait_item.items {
@@ -84,7 +84,7 @@ pub(crate) fn parse_rpc_trait(trait_item: &ItemTrait) -> syn::Result<ParsedRpcTr
             let doc_info = extract_doc_info(&method.attrs);
 
             // Extract parameters (skip &self)
-            let params = extract_params(&method.sig.inputs, &doc_info)?;
+            let params = extract_params(&method.sig.inputs, &doc_info);
 
             // Extract result type from RpcResult<T> or Result<T, E>
             let result_type = extract_result_type(&method.sig.output);
@@ -115,7 +115,7 @@ pub(crate) fn parse_rpc_trait(trait_item: &ItemTrait) -> syn::Result<ParsedRpcTr
         }
     }
 
-    Ok(ParsedRpcTrait { methods })
+    ParsedRpcTrait { methods }
 }
 
 /// Extract the method name from `#[method(name = "...")]` attribute.
@@ -252,7 +252,7 @@ fn parse_doc_lines(lines: &[String]) -> DocInfo {
         .to_string();
 
     // Extract tag from [Tag] prefix in description (e.g., "[Test] Funds an account...")
-    let (tag, description) = extract_tag_from_description(&description);
+    let (tag, cleaned_description) = extract_tag_from_description(&description);
 
     // Extract returns info - parse "Summary (Description)" format from first line,
     // then join all lines for the full description
@@ -287,7 +287,7 @@ fn parse_doc_lines(lines: &[String]) -> DocInfo {
     };
 
     DocInfo {
-        description,
+        description: cleaned_description,
         arguments,
         returns_summary,
         returns_description,
@@ -315,10 +315,7 @@ fn extract_tag_from_description(description: &str) -> (Option<String>, String) {
 }
 
 /// Extract parameters from the method signature.
-fn extract_params(
-    inputs: &Punctuated<FnArg, Token![,]>,
-    doc_info: &DocInfo,
-) -> syn::Result<Vec<RpcParam>> {
+fn extract_params(inputs: &Punctuated<FnArg, Token![,]>, doc_info: &DocInfo) -> Vec<RpcParam> {
     let mut params = Vec::new();
 
     for input in inputs {
@@ -355,7 +352,7 @@ fn extract_params(
         }
     }
 
-    Ok(params)
+    params
 }
 
 /// Extract the inner type from `RpcResult<T>` or `Result<T, E>`.

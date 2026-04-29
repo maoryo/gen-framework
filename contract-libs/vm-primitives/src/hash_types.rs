@@ -174,24 +174,24 @@ impl FromStr for H160 {
     type Err = H160ParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s
+        let hex_str = s
             .strip_prefix("0x")
             .or_else(|| s.strip_prefix("0X"))
             .unwrap_or(s);
-        if s.len() != 40 {
+        if hex_str.len() != 40 {
             return Err(ParseError::InvalidHex);
         }
 
         let mut bytes = [0u8; 20];
         for i in 0..20 {
-            let hex = &s[i * 2..i * 2 + 2];
+            let hex = &hex_str[i * 2..i * 2 + 2];
             bytes[i] = u8::from_str_radix(hex, 16).map_err(|_| ParseError::InvalidHex)?;
         }
         Ok(H160(PTH160::from(bytes)))
     }
 }
 
-/// Wrapper around a 32-byte hash with additional trait implementations.
+/// 256-bit hash value. Encoded as a 0x-prefixed, 64-character hex string.
 #[derive(
     Clone,
     Copy,
@@ -222,6 +222,13 @@ impl JsonSchema for H256 {
     fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
         // H256 is serialized as a 64-character hex string with optional 0x prefix
         Schema::Object(SchemaObject {
+            metadata: Some(Box::new(schemars::schema::Metadata {
+                description: Some(
+                    "256-bit hash value. Encoded as a 0x-prefixed, 64-character hex string."
+                        .to_string(),
+                ),
+                ..Default::default()
+            })),
             instance_type: Some(InstanceType::String.into()),
             format: Some("hex".to_string()),
             string: Some(Box::new(StringValidation {
@@ -377,17 +384,17 @@ impl FromStr for H256 {
     type Err = H256ParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s
+        let hex_str = s
             .strip_prefix("0x")
             .or_else(|| s.strip_prefix("0X"))
             .unwrap_or(s);
-        if s.len() != 64 {
+        if hex_str.len() != 64 {
             return Err(ParseError::InvalidHex);
         }
 
         let mut bytes = [0u8; 32];
         for i in 0..32 {
-            let hex = &s[i * 2..i * 2 + 2];
+            let hex = &hex_str[i * 2..i * 2 + 2];
             bytes[i] = u8::from_str_radix(hex, 16).map_err(|_| ParseError::InvalidHex)?;
         }
         Ok(H256(PTH256::from(bytes)))
@@ -519,8 +526,8 @@ mod tests {
 
         let low_u64 = H256::from_u64(12345);
 
-        let bytes = 12345u64.to_le_bytes().to_vec();
-        assert_eq!(&low_u64.as_bytes()[0..8], &bytes);
+        let low_u64_bytes = 12345u64.to_le_bytes().to_vec();
+        assert_eq!(&low_u64.as_bytes()[0..8], &low_u64_bytes);
     }
 
     #[test]

@@ -1,22 +1,23 @@
 use crate::types::{
-    ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, SimulateActivationResponse, TraceInfo,
-    ViewResult,
+    ActivationId, Base64Bytes, GetActivationResponse, GetBlockResponse, GetTraceResponse,
+    SimulateActivationResponse, ViewResult,
 };
 use jsonrpsee::core::RpcResult;
 use jsonrpsee::proc_macros::rpc;
 use rpc_types::{
-    EntityFaucetRequest, FundAccountRequest, GetAbiByContractCodeIdRequest,
-    GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse,
-    GetActivationRequest, GetBlockRequest, GetComponentRequest, GetComponentResponse,
+    GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
+    GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest, GetBalancesRequest,
+    GetBalancesResponse, GetBlockRequest, GetComponentRequest, GetComponentResponse,
     GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
     GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
-    GetTraceRequest, SimulateActivationRequest, SubmitActivationRequest, ViewRequest,
+    GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
+    SubmitActivationRequest, ViewRequest,
 };
 
 #[cfg(feature = "openrpc")]
 use open_rpc::open_rpc;
 
-/// Gen Validator RPC API (v1.0.0).
+/// Gen Validator RPC API.
 ///
 /// This trait is expanded by `jsonrpsee` to generate both the client and the
 /// server sides. The `#[rpc(namespace = "gen")]` attribute prepends `gen_` to
@@ -33,20 +34,20 @@ use open_rpc::open_rpc;
 /// |-------------------------------|--------------------------|---------------------------------|
 /// | `submit_activation`           | `submitActivation`       | `gen_submitActivation`          |
 /// | `view`                        | `view`                   | `gen_view`                      |
+/// | `get_balance`                 | `getBalance`             | `gen_getBalance`                |
+/// | `get_balances`                | `getBalances`            | `gen_getBalances`               |
 /// | `get_component`               | `getComponent`           | `gen_getComponent`              |
 /// | `get_storage_at`              | `getStorageAt`           | `gen_getStorageAt`              |
 /// | `get_block`                   | `getBlock`               | `gen_getBlock`                  |
 /// | `get_current_block_index`     | `getCurrentBlockIndex`   | `gen_getCurrentBlockIndex`      |
+/// | `get_version`                 | `getVersion`             | `gen_getVersion`                |
 /// | `get_contract`                | `getContract`            | `gen_getContract`               |
 /// | `get_abi_by_contract_id`      | `getAbiByContractId`     | `gen_getAbiByContractId`        |
 /// | `get_abi_by_contract_code_id` | `getAbiByContractCodeId` | `gen_getAbiByContractCodeId`    |
 /// | `get_trace`                   | `getTrace`               | `gen_getTrace`                  |
 /// | `get_entity`                  | `getEntity`              | `gen_getEntity`                 |
 /// | `get_activation`              | `getActivation`          | `gen_getActivation`             |
-/// | `simulate_activation`         | `simulateActivation`     | `gen_simulateActivation`       |
-/// | `fund_account`                | `fundAccount`            | `gen_fundAccount`   (test-only) |
-/// | `entity_faucet`               | `entityFaucet`           | `gen_entityFaucet`  (test-only) |
-/// | `reset_state`                 | `resetState`             | `gen_resetState`    (test-only) |
+/// | `simulate_activation`         | `simulateActivation`     | `gen_simulateActivation`        |
 ///
 /// ## Wire conventions
 ///
@@ -57,11 +58,11 @@ use open_rpc::open_rpc;
 /// - Every method accepts a single JSON object parameter containing its request fields.
 #[cfg_attr(feature = "openrpc", open_rpc)]
 #[rpc(server, client, namespace = "gen")]
-pub trait ValidatorRpcApi {
+pub trait GenRpcApi {
     /// Sends a signed activation to the network.
     ///
     /// # Arguments
-    /// - request: SubmitActivationRequest containing the base64-encoded activation payload
+    /// - request: The base64-encoded signed activation payload
     ///
     /// # Returns
     /// - Activation ID assigned to the submitted activation
@@ -75,10 +76,10 @@ pub trait ValidatorRpcApi {
     /// Executes a read-only activation payload. No state changes occur.
     ///
     /// # Arguments
-    /// - request: ViewRequest containing the base64-encoded read-only activation payload
+    /// - request: The base64-encoded read-only activation payload
     ///
     /// # Returns
-    /// - Execution result bytes (opaque bytes, encoded as base64 on the wire)
+    /// - Opaque result bytes, encoded as base64 on the wire.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -86,13 +87,41 @@ pub trait ValidatorRpcApi {
     #[method(name = "view")]
     async fn view(&self, request: ViewRequest) -> RpcResult<ViewResult>;
 
+    /// Returns the routed fungible balance for an entity.
+    ///
+    /// # Arguments
+    /// - request: The entity ID to query and an optional contract override
+    ///
+    /// # Returns
+    /// - Balance for the requested contract, or for the configured GEN contract when omitted.
+    ///
+    /// # Errors
+    /// - JSON-RPC InvalidParams on bad inputs
+    /// - Server error on underlying failures
+    #[method(name = "getBalance")]
+    async fn get_balance(&self, request: GetBalanceRequest) -> RpcResult<rpc_types::Amount>;
+
+    /// Returns all configured fungible balances for an entity.
+    ///
+    /// # Arguments
+    /// - request: The entity ID whose balances should be returned
+    ///
+    /// # Returns
+    /// - Balances for the entity, keyed by contract.
+    ///
+    /// # Errors
+    /// - JSON-RPC InvalidParams on bad inputs
+    /// - Server error on underlying failures
+    #[method(name = "getBalances")]
+    async fn get_balances(&self, request: GetBalancesRequest) -> RpcResult<GetBalancesResponse>;
+
     /// Returns component metadata and ABI.
     ///
     /// # Arguments
-    /// - request: GetComponentRequest containing the GVM component identifier
+    /// - request: The GVM component identifier to look up
     ///
     /// # Returns
-    /// - GetComponentResponse (Component metadata and ABI)
+    /// - Component metadata, ABI, and owner
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -103,10 +132,10 @@ pub trait ValidatorRpcApi {
     /// Returns the raw storage value for a component at a given key.
     ///
     /// # Arguments
-    /// - request: GetStorageAtRequest containing the component ID and storage key
+    /// - request: The component ID and 32-byte storage key to query
     ///
     /// # Returns
-    /// - Base64Bytes or `null` if the key is missing
+    /// - The raw storage value as base64 bytes, or null if the key is missing.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -117,25 +146,25 @@ pub trait ValidatorRpcApi {
     /// Returns an aggregated closed block for a given block index.
     ///
     /// # Arguments
-    /// - request: GetBlockRequest containing the block index
+    /// - request: The block index to query
     ///
     /// # Returns
-    /// - ClosedBlock aggregated from all shards
+    /// - Closed block aggregated from all shards.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
     /// - Server error if the fanout times out before all shards respond
     /// - Server error if any shard returns an error while serving the request
     #[method(name = "getBlock")]
-    async fn get_block(&self, request: GetBlockRequest) -> RpcResult<ClosedBlock>;
+    async fn get_block(&self, request: GetBlockRequest) -> RpcResult<GetBlockResponse>;
 
     /// Returns the latest finalized block index known to this RPC unit.
     ///
     /// # Arguments
-    /// - request: GetCurrentBlockIndexRequest
+    /// - request: Empty request object (no parameters required)
     ///
     /// # Returns
-    /// - GetCurrentBlockIndexResponse containing the current finalized block index
+    /// - The current finalized block index.
     ///
     /// # Errors
     /// - Server unavailable if finalized block index is not cached yet
@@ -145,13 +174,26 @@ pub trait ValidatorRpcApi {
         request: GetCurrentBlockIndexRequest,
     ) -> RpcResult<GetCurrentBlockIndexResponse>;
 
+    /// Returns the artifact release version and developer-owned RPC protocol version.
+    ///
+    /// # Arguments
+    /// - request: GetVersionRequest
+    ///
+    /// # Returns
+    /// - GetVersionResponse containing the running artifact release version and RPC protocol version
+    ///
+    /// # Errors
+    /// - Server error on underlying failures
+    #[method(name = "getVersion")]
+    async fn get_version(&self, request: GetVersionRequest) -> RpcResult<GetVersionResponse>;
+
     /// Returns contract metadata and ABI.
     ///
     /// # Arguments
-    /// - request: GetContractRequest containing the GVM contract root identifier
+    /// - request: The GVM contract root identifier to look up
     ///
     /// # Returns
-    /// - GetContractResponse (Contract metadata and ABI)
+    /// - Contract metadata, ABIs, and details
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -162,10 +204,10 @@ pub trait ValidatorRpcApi {
     /// Returns contract ABIs by contract ID.
     ///
     /// # Arguments
-    /// - request: GetAbiByContractIdRequest containing the GVM contract root identifier
+    /// - request: The GVM contract root identifier to query ABIs for
     ///
     /// # Returns
-    /// - GetAbiByContractIdResponse containing the ABIs for all contract components
+    /// - ABIs for all components in the contract.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -179,10 +221,10 @@ pub trait ValidatorRpcApi {
     /// Returns contract ABIs by contract code ID.
     ///
     /// # Arguments
-    /// - request: GetAbiByContractCodeIdRequest containing the GVM contract code identifier
+    /// - request: The GVM contract code identifier to query ABIs for
     ///
     /// # Returns
-    /// - GetAbiByContractCodeIdResponse containing the ABIs for all contract components
+    /// - ABIs for all components in the contract code.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -193,27 +235,27 @@ pub trait ValidatorRpcApi {
         request: GetAbiByContractCodeIdRequest,
     ) -> RpcResult<GetAbiByContractCodeIdResponse>;
 
-    /// Returns trace details by id.
+    /// Returns trace details by ID.
     ///
     /// # Arguments
-    /// - request: GetTraceRequest containing the trace/transaction ID
+    /// - request: The trace/transaction ID to look up
     ///
     /// # Returns
-    /// - TraceInfo (Trace details including activation IDs)
+    /// - Trace details including activation IDs.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
     /// - Server error on underlying failures
     #[method(name = "getTrace")]
-    async fn get_trace(&self, request: GetTraceRequest) -> RpcResult<TraceInfo>;
+    async fn get_trace(&self, request: GetTraceRequest) -> RpcResult<GetTraceResponse>;
 
-    /// Returns entity details by id.
+    /// Returns entity details by ID.
     ///
     /// # Arguments
-    /// - request: GetEntityRequest containing the entity ID
+    /// - request: The entity ID to look up
     ///
     /// # Returns
-    /// - GetEntityResponse (Entity details including owner and components)
+    /// - Entity details including owner and installed components.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -221,13 +263,13 @@ pub trait ValidatorRpcApi {
     #[method(name = "getEntity")]
     async fn get_entity(&self, request: GetEntityRequest) -> RpcResult<GetEntityResponse>;
 
-    /// Returns activation details by id.
+    /// Returns activation details by ID.
     ///
     /// # Arguments
-    /// - request: GetActivationRequest containing the activation ID
+    /// - request: The activation ID to look up
     ///
     /// # Returns
-    /// - ActivationInfo (Activation details if found, null otherwise)
+    /// - Activation details for the requested activation.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -236,64 +278,25 @@ pub trait ValidatorRpcApi {
     async fn get_activation(
         &self,
         request: GetActivationRequest,
-    ) -> RpcResult<Option<ActivationInfo>>;
+    ) -> RpcResult<GetActivationResponse>;
 
     /// Simulates an activation without submitting it to the network.
     ///
-    /// The activation is executed locally and all continuations are followed BFS-style.
+    /// The activation is executed locally and all continuations are followed in BFS order.
     /// State queries are resolved against the specified block height (if provided).
     ///
     /// # Arguments
-    /// - request: SimulateActivationRequest containing the base64-encoded activation payload and optional block height
+    /// - request: The base64-encoded activation payload and optional block height for state reads
     ///
     /// # Returns
-    /// - JSON response with per-activation results (outcome, operation_results, activation bytes)
+    /// - Per-activation simulation results including outcome, operation results, and activation bytes.
     ///
     /// # Errors
-    /// - JSON-RPC InvalidParams if payload is not valid ExternalActivation
+    /// - JSON-RPC InvalidParams if payload is not a valid canonical wire `GenExternalActivation`
     /// - Server error if simulation execution fails
     #[method(name = "simulateActivation")]
     async fn simulate_activation(
         &self,
         request: SimulateActivationRequest,
     ) -> RpcResult<SimulateActivationResponse>;
-
-    /// [Test] Funds an account with a specific amount.
-    ///
-    /// # Arguments
-    /// - request: FundAccountRequest containing the entity ID and amount
-    ///
-    /// # Returns
-    /// - Success (true on success)
-    ///
-    /// # Errors
-    /// - JSON-RPC InvalidParams on bad inputs
-    /// - Server error on underlying failures
-    #[method(name = "fundAccount")]
-    async fn fund_account(&self, request: FundAccountRequest) -> RpcResult<bool>;
-
-    /// Create an entity which eventually, will have an initialized balance to test your smart contracts,
-    /// apps, and blockchain integrations.
-    ///
-    /// # Arguments
-    /// - request: EntityFaucetRequest containing the entity ID to create
-    ///
-    /// # Returns
-    /// - Activation ID of the submitted activation
-    ///
-    /// # Errors
-    /// - JSON-RPC InvalidParams if entity_id is invalid
-    /// - Server error if submission fails
-    #[method(name = "entityFaucet")]
-    async fn entity_faucet(&self, request: EntityFaucetRequest) -> RpcResult<ActivationId>;
-
-    /// [Test] Resets the blockchain state to genesis.
-    ///
-    /// # Returns
-    /// - Success (true on success)
-    ///
-    /// # Errors
-    /// - Server error on underlying failures
-    #[method(name = "resetState")]
-    async fn reset_state(&self) -> RpcResult<bool>;
 }

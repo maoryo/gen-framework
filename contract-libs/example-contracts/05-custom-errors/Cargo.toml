@@ -1,0 +1,26 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+name = "custom-errors-example"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+gen-types-macros = { workspace = true }
+genie = { workspace = true }
+libg = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+genie_contract = []
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib"]

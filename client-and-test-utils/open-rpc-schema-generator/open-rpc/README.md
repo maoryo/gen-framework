@@ -2,7 +2,7 @@
 
 OpenRPC documentation generator for Gen Validator RPC API.
 
-This crate generates OpenRPC specification files from the `ValidatorRpcApi` trait, following the [OpenRPC specification](https://spec.open-rpc.org).
+This crate generates OpenRPC specification files from the `GenRpcApi` trait, following the [OpenRPC specification](https://spec.open-rpc.org).
 
 ## How It Works
 
@@ -11,13 +11,13 @@ The OpenRPC spec is **automatically generated** from the RPC trait definition us
 ### Architecture
 
 ```text
-ValidatorRpcApi trait (api.rs)
+GenRpcApi trait (api.rs)
         │
         ├── #[open_rpc]           ← Macro parses trait
         ├── #[rpc(server, client)] ← jsonrpsee generates server/client
         │
         ▼
-Generated: ValidatorRpcApiOpenRpc::build_openrpc_module()
+Generated: GenRpcApiOpenRpc::build_openrpc_module()
         │
         ▼
 Types derive JsonSchema → schemars generates schemas automatically

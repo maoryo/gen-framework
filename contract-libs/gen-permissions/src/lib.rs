@@ -68,20 +68,21 @@ impl core::str::FromStr for Permissions {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s.trim();
+        let trimmed = s.trim();
 
         // First try to parse as a custom permission (case-insensitive)
-        if let Some(result) = Self::try_parse_custom_permission(s) {
+        if let Some(result) = Self::try_parse_custom_permission(trimmed) {
             return result;
         }
 
         // Use the helper enum to parse standard variants
         // The From trait is generated automatically by the macro
-        s.parse::<StandardPermissions>()
+        trimmed
+            .parse::<StandardPermissions>()
             .map(|standard_perm| standard_perm.into())
             .map_err(|_| {
                 format!(
-                    "Unknown permission: '{s}'. Valid permissions are: {} (case-insensitive)",
+                    "Unknown permission: '{trimmed}'. Valid permissions are: {} (case-insensitive)",
                     Self::get_valid_permissions_list()
                 )
             })
@@ -91,17 +92,19 @@ impl core::str::FromStr for Permissions {
 /// Parse a custom permission value from a string in the format "custom(value)" (case-insensitive).
 /// Returns the parsed u32 value or an error message.
 pub fn parse_custom_permission_value(s: &str) -> Option<Result<u32, String>> {
-    let s = s.trim();
+    let trimmed = s.trim();
     let custom_prefix = "custom(";
     let suffix = ")";
 
-    if s.len() < custom_prefix.len() + suffix.len() {
+    if trimmed.len() < custom_prefix.len() + suffix.len() {
         return None;
     }
 
     // Check if it starts with "custom(" (case-insensitive) and ends with ")"
-    if s[..custom_prefix.len()].eq_ignore_ascii_case(custom_prefix) && s.ends_with(suffix) {
-        let inner = &s[custom_prefix.len()..s.len() - suffix.len()];
+    if trimmed[..custom_prefix.len()].eq_ignore_ascii_case(custom_prefix)
+        && trimmed.ends_with(suffix)
+    {
+        let inner = &trimmed[custom_prefix.len()..trimmed.len() - suffix.len()];
         let trimmed_inner = inner.trim();
         match trimmed_inner.parse::<u32>() {
             Ok(value) => Some(Ok(value)),

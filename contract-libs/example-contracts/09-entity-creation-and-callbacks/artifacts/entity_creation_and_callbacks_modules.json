@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "package_name": "entity-creation-and-callbacks-example",
+  "contract_name": "entity_creation_and_callbacks",
+  "modules": [
+    {
+      "name": "root",
+      "component_type_index": 0,
+      "object_path": "entity_creation_and_callbacks_0_root.o",
+      "abi_path": "entity_creation_and_callbacks_0_root.abi.json"
+    },
+    {
+      "name": "worker",
+      "component_type_index": 1,
+      "object_path": "entity_creation_and_callbacks_1_worker.o",
+      "abi_path": "entity_creation_and_callbacks_1_worker.abi.json"
+    }
+  ]
+}
