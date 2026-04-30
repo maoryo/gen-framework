@@ -7,25 +7,54 @@ if [[ "${SCRIPT_PATH}" != */* ]]; then
     SCRIPT_PATH="$(type -P -- "${SCRIPT_PATH}")"
 fi
 
+canonicalize_executable_path() {
+    local candidate="$1"
+
+    [[ -n "${candidate}" ]] || return 1
+    [[ "${candidate}" == */* ]] || candidate="$(type -P -- "${candidate}" 2>/dev/null || true)"
+    [[ -n "${candidate}" ]] || return 1
+
+    local candidate_dir
+    candidate_dir="$(cd "$(dirname "${candidate}")" && pwd -P)" || return 1
+    printf '%s/%s\n' "${candidate_dir}" "$(basename "${candidate}")"
+}
+
+is_wrapper_self_reference() {
+    local candidate="$1"
+    local canonical_candidate
+    canonical_candidate="$(canonicalize_executable_path "${candidate}")" || return 1
+    [[ "${canonical_candidate}" == "${CANONICAL_SCRIPT_PATH}" ]]
+}
+
 resolve_gen_binary_path() {
     local configured_path=""
     if [[ -n "${GEN_CLI_PATH:-}" ]]; then
         configured_path="${GEN_CLI_PATH}"
-    elif [[ -n "${HOME:-}" ]]; then
+    fi
+
+    if [[ -n "${configured_path}" ]]; then
+        if [[ ! -x "${configured_path}" ]]; then
+            echo "GEN_CLI_PATH is set but not executable: ${configured_path}" >&2
+            exit 1
+        fi
+
+        if ! is_wrapper_self_reference "${configured_path}"; then
+            printf '%s\n' "${configured_path}"
+            return 0
+        fi
+    fi
+
+    if [[ -n "${HOME:-}" ]]; then
+        local candidate
         for candidate in \
             "${HOME}/bin/gen" \
             "${HOME}/.local/bin/gen"
         do
-            if [[ -x "${candidate}" && "${candidate}" != "${SCRIPT_PATH}" ]]; then
+            if [[ -x "${candidate}" ]] && ! is_wrapper_self_reference "${candidate}"; then
                 printf '%s\n' "${candidate}"
                 return 0
             fi
         done
-    fi
-
-    if [[ -n "${configured_path}" && -x "${configured_path}" && "${configured_path}" != "${SCRIPT_PATH}" ]]; then
-        printf '%s\n' "${configured_path}"
-        return 0
     fi
 
     local path_entry
@@ -34,7 +63,7 @@ resolve_gen_binary_path() {
     for path_entry in "${path_entries[@]}"; do
         [[ -n "${path_entry}" ]] || continue
         local candidate="${path_entry}/gen"
-        if [[ -x "${candidate}" && "${candidate}" != "${SCRIPT_PATH}" ]]; then
+        if [[ -x "${candidate}" ]] && ! is_wrapper_self_reference "${candidate}"; then
             printf '%s\n' "${candidate}"
             return 0
         fi
@@ -44,5 +73,6 @@ resolve_gen_binary_path() {
     exit 1
 }
 
+CANONICAL_SCRIPT_PATH="$(canonicalize_executable_path "${SCRIPT_PATH}")"
 REAL_GEN_PATH="$(resolve_gen_binary_path)"
 exec "${REAL_GEN_PATH}" "$@"

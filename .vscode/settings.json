@@ -25,16 +25,16 @@
   ],
   "rust-analyzer.cargo.extraEnv": {
     "GEN_CLI_PATH": "${workspaceFolder}/.vscode/bin/gen",
-    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/bin:${env:HOME}/.local/bin:${env:HOME}/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   },
   "rust-analyzer.runnables.extraEnv": {
     "GEN_CLI_PATH": "${workspaceFolder}/.vscode/bin/gen",
-    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/bin:${env:HOME}/.local/bin:${env:HOME}/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "GEN_VALIDATOR_MODE": "external",
     "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
   },
   "rust-analyzer.server.extraEnv": {
-    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/bin:${env:HOME}/.local/bin:${env:HOME}/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "RUST_LOG": "error"
   },
   "rust-analyzer.rustfmt.extraArgs": ["--edition", "2024"],

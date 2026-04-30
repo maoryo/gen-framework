@@ -30,12 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.4] - 2026-04-30
+## [v0.10.5] - 2026-05-01
 
 ### Fixed
 
-- Fixed Codespaces and devcontainer Cargo fetches for private `gen-framework-preview` dependencies by clearing inherited GitHub credential helpers and prioritizing the configured `GH_TOKEN` credentials.
-- Fixed the end-to-end external devcontainer flow so the generated contract can build immediately after `gen genie init-contract --extract-here` without manual Git credential overrides.
+- Fixed scaffolded VS Code `gen` wrapper recursion when `GEN_CLI_PATH` points at `.vscode/bin/gen`, so local validator startup can resolve the real CLI binary instead of re-executing the wrapper.
+- Fixed scaffolded rust-analyzer PATH settings to use `${env:HOME}`-based paths, making local macOS/Linux and devcontainer environments resolve `gen` consistently.
 
 ## [v0.9.0] - 2026-03-17
 
