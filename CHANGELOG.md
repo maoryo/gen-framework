@@ -30,12 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.3] - 2026-04-30
+## [v0.10.4] - 2026-04-30
 
 ### Fixed
 
-- Persisted `GH_TOKEN`-backed GitHub authentication in the devcontainer bootstrap so Cargo and rust-analyzer can fetch private `gen-framework-preview` git dependencies after `init-contract` in GitHub Codespaces and local devcontainers.
-- Kept `gh auth git-credential` as a fallback Git credential source while making `GH_TOKEN` the primary path for Cargo's `git-fetch-with-cli` dependency resolution.
+- Fixed Codespaces and devcontainer Cargo fetches for private `gen-framework-preview` dependencies by clearing inherited GitHub credential helpers and prioritizing the configured `GH_TOKEN` credentials.
+- Fixed the end-to-end external devcontainer flow so the generated contract can build immediately after `gen genie init-contract --extract-here` without manual Git credential overrides.
 
 ## [v0.9.0] - 2026-03-17
 

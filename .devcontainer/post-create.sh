@@ -28,6 +28,10 @@ persist_gh_auth_from_token() {
 }
 
 configure_github_git_credentials() {
+    # Codespaces injects a generic credential.helper in /etc/gitconfig.
+    # It returns a repo-scoped token that can shadow GH_TOKEN and break Cargo's
+    # git fetches for private dependency repos under different owners.
+    git config --global credential.helper ""
     git config --global --unset-all credential.https://github.com.helper 2>/dev/null || true
 
     if [[ -n "${GH_TOKEN:-}" ]]; then
