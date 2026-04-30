@@ -2,6 +2,12 @@
     "name": "Gen Smart Contract Development",
     "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
     "remoteUser": "vscode",
+    "secrets": {
+        "GH_TOKEN": {
+            "description": "GitHub token with read access to gen-bc/gen-framework-preview. Required for Codespaces to download the pinned release assets during post-create setup.",
+            "documentationUrl": "https://docs.github.com/en/codespaces/managing-your-codespaces/managing-your-account-specific-secrets-for-github-codespaces"
+        }
+    },
     "containerEnv": {
         "GH_TOKEN": "${localEnv:GH_TOKEN}",
         "GEN_VALIDATOR_MODE": "external",

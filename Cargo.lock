@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "activation-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "async-error-handling-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "custom-errors-example",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "balance-manager"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "clob-system-component",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "blockchain-core"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "builtin-component-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "builtin-component-macros-impl",
@@ -1872,7 +1872,7 @@ dependencies = [
 
 [[package]]
 name = "builtin-component-macros-impl"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-contract-common",
  "gen-contract-metadata",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-genie"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-recursion",
@@ -2237,7 +2237,7 @@ checksum = "c3e64b0cc0439b12df2fa678eae89a1c56a529fd067a9115f7827f1fffd22b32"
 
 [[package]]
 name = "client-sdk"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "bon",
@@ -2274,7 +2274,7 @@ dependencies = [
 
 [[package]]
 name = "client-sdk-codegen"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "gen-contract-metadata",
@@ -2292,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "client-sdk-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "client-sdk-codegen",
@@ -2308,7 +2308,7 @@ dependencies = [
 
 [[package]]
 name = "clob-system-component"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -2329,7 +2329,7 @@ dependencies = [
 
 [[package]]
 name = "collection-storage"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -2337,7 +2337,7 @@ dependencies = [
 
 [[package]]
 name = "collections-and-storage-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "compatibility"
-version = "0.10.1"
+version = "0.10.2"
 
 [[package]]
 name = "concurrent-queue"
@@ -2404,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "consensus-simulator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "axum 0.8.9",
@@ -2538,7 +2538,7 @@ checksum = "7c74b8349d32d297c9134b8c88677813a227df8f779daa29bfc29c183fe3dca6"
 
 [[package]]
 name = "contract-refs"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -2651,7 +2651,7 @@ dependencies = [
 
 [[package]]
 name = "create-entity"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-errors",
@@ -2705,7 +2705,7 @@ checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
 name = "cross-contract-install-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -2898,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "custom-errors-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-types-macros",
@@ -3040,7 +3040,7 @@ dependencies = [
 
 [[package]]
 name = "default-route-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -3049,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "default-routes-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "custom-errors-example",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "defmt-utils"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "defmt-decoder",
  "serde",
@@ -3142,7 +3142,7 @@ dependencies = [
 
 [[package]]
 name = "delegated-access-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -3151,7 +3151,7 @@ dependencies = [
 
 [[package]]
 name = "delegated-access-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -3490,7 +3490,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "dynamic-codecs"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-contract-metadata",
@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "ecall-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "ecalls",
  "heck 0.4.1",
@@ -3516,7 +3516,7 @@ dependencies = [
 
 [[package]]
 name = "ecall-macros-lib"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "heck 0.4.1",
  "prettyplease",
@@ -3527,7 +3527,7 @@ dependencies = [
 
 [[package]]
 name = "ecalls"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "bytes",
@@ -3703,7 +3703,7 @@ dependencies = [
 
 [[package]]
 name = "entity-creation-and-callbacks-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -3814,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "escrow"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -3880,7 +3880,7 @@ dependencies = [
 
 [[package]]
 name = "events-and-context-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -3889,7 +3889,7 @@ dependencies = [
 
 [[package]]
 name = "evm-resources"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -3917,7 +3917,7 @@ dependencies = [
 
 [[package]]
 name = "example-contracts-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "client-sdk",
@@ -3933,7 +3933,7 @@ dependencies = [
 
 [[package]]
 name = "execution-gss"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3978,7 +3978,7 @@ dependencies = [
 
 [[package]]
 name = "execution-interface"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4012,7 +4012,7 @@ dependencies = [
 
 [[package]]
 name = "execution-interface-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4021,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "execution-primitives"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4071,7 +4071,7 @@ dependencies = [
 
 [[package]]
 name = "execution-vpu"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4376,7 +4376,7 @@ checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
 
 [[package]]
 name = "ft-client-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -4385,7 +4385,7 @@ dependencies = [
 
 [[package]]
 name = "full-node-primitives"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "bon",
@@ -4409,7 +4409,7 @@ dependencies = [
 
 [[package]]
 name = "full-node-schema"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "diesel",
  "diesel_migrations",
@@ -4417,7 +4417,7 @@ dependencies = [
 
 [[package]]
 name = "full-node-unit"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "bon",
@@ -4475,7 +4475,7 @@ dependencies = [
 
 [[package]]
 name = "fungible-token"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -4484,7 +4484,7 @@ dependencies = [
 
 [[package]]
 name = "fungible-token-integration-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -4640,7 +4640,7 @@ dependencies = [
 
 [[package]]
 name = "gen-activation-wire"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "digest 0.10.7",
@@ -4652,7 +4652,7 @@ dependencies = [
 
 [[package]]
 name = "gen-allocator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "defmt",
  "delegate",
@@ -4674,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "gen-bft"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bon",
@@ -4699,7 +4699,7 @@ dependencies = [
 
 [[package]]
 name = "gen-bin-version"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "const-str 1.1.0",
  "git-version",
@@ -4707,7 +4707,7 @@ dependencies = [
 
 [[package]]
 name = "gen-cli"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "cargo-genie",
  "clap_complete",
@@ -4725,7 +4725,7 @@ dependencies = [
 
 [[package]]
 name = "gen-cli-client"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "argon2",
  "async-trait",
@@ -4782,7 +4782,7 @@ dependencies = [
 
 [[package]]
 name = "gen-cli-docs"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-cli-inventory",
  "gen-docs-generator",
@@ -4790,7 +4790,7 @@ dependencies = [
 
 [[package]]
 name = "gen-cli-inventory"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "clap",
@@ -4801,7 +4801,7 @@ dependencies = [
 
 [[package]]
 name = "gen-cluster-network"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4838,7 +4838,7 @@ dependencies = [
 
 [[package]]
 name = "gen-config"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4857,7 +4857,7 @@ dependencies = [
 
 [[package]]
 name = "gen-consensus-network"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4893,7 +4893,7 @@ dependencies = [
 
 [[package]]
 name = "gen-consensus-rpc-common"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "borsh",
@@ -4908,7 +4908,7 @@ dependencies = [
 
 [[package]]
 name = "gen-contract-common"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-contract-metadata",
  "serde",
@@ -4918,7 +4918,7 @@ dependencies = [
 
 [[package]]
 name = "gen-contract-metadata"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -4938,7 +4938,7 @@ dependencies = [
 
 [[package]]
 name = "gen-contract-metadata-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "darling 0.20.10",
  "gen-contract-metadata-macros-impl",
@@ -4949,7 +4949,7 @@ dependencies = [
 
 [[package]]
 name = "gen-contract-metadata-macros-impl"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "darling 0.20.10",
  "gen-contract-metadata",
@@ -4960,7 +4960,7 @@ dependencies = [
 
 [[package]]
 name = "gen-contract-metadata-macros-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-contract-metadata",
  "gen-contract-metadata-macros",
@@ -4975,7 +4975,7 @@ dependencies = [
 
 [[package]]
 name = "gen-crypto"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bip39",
  "borsh",
@@ -4996,7 +4996,7 @@ dependencies = [
 
 [[package]]
 name = "gen-db"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5037,7 +5037,7 @@ dependencies = [
 
 [[package]]
 name = "gen-db-bench"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "bytes",
@@ -5061,7 +5061,7 @@ dependencies = [
 
 [[package]]
 name = "gen-db-stress-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "bon",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "gen-digest"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bytes",
  "digest 0.10.7",
@@ -5095,7 +5095,7 @@ dependencies = [
 
 [[package]]
 name = "gen-dissemination-network"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "blockchain-core",
@@ -5128,7 +5128,7 @@ dependencies = [
 
 [[package]]
 name = "gen-docs-generator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "clap",
  "clap-markdown",
@@ -5138,7 +5138,7 @@ dependencies = [
 
 [[package]]
 name = "gen-errors"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "digest 0.10.7",
@@ -5152,7 +5152,7 @@ dependencies = [
 
 [[package]]
 name = "gen-errors-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "defmt",
@@ -5166,7 +5166,7 @@ dependencies = [
 
 [[package]]
 name = "gen-events"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -5190,7 +5190,7 @@ dependencies = [
 
 [[package]]
 name = "gen-evm"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5229,7 +5229,7 @@ dependencies = [
 
 [[package]]
 name = "gen-framework-test-examples"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "client-sdk",
@@ -5246,7 +5246,7 @@ dependencies = [
 
 [[package]]
 name = "gen-full-node"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -5297,7 +5297,7 @@ dependencies = [
 
 [[package]]
 name = "gen-full-node-rpc"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "gen-rpc",
@@ -5309,7 +5309,7 @@ dependencies = [
 
 [[package]]
 name = "gen-gci-v1"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5330,7 +5330,7 @@ dependencies = [
 
 [[package]]
 name = "gen-indexer-api"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "axum 0.8.9",
  "bon",
@@ -5351,7 +5351,7 @@ dependencies = [
 
 [[package]]
 name = "gen-libp2p-transport"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5386,7 +5386,7 @@ dependencies = [
 
 [[package]]
 name = "gen-macro-runtime"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-contract-metadata",
  "gen-permissions",
@@ -5399,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "gen-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "defmt",
@@ -5428,7 +5428,7 @@ dependencies = [
 
 [[package]]
 name = "gen-mempool"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -5459,7 +5459,7 @@ dependencies = [
 
 [[package]]
 name = "gen-nats-client"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -5482,7 +5482,7 @@ dependencies = [
 
 [[package]]
 name = "gen-network-common"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -5512,7 +5512,7 @@ dependencies = [
 
 [[package]]
 name = "gen-network-demux"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "bytes",
@@ -5535,7 +5535,7 @@ dependencies = [
 
 [[package]]
 name = "gen-network-interface"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "blockchain-core",
@@ -5557,7 +5557,7 @@ dependencies = [
 
 [[package]]
 name = "gen-network-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "proc-macro-crate",
@@ -5568,7 +5568,7 @@ dependencies = [
 
 [[package]]
 name = "gen-observability"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "cadence",
@@ -5594,7 +5594,7 @@ dependencies = [
 
 [[package]]
 name = "gen-orchestrator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "blockchain-core",
@@ -5632,7 +5632,7 @@ dependencies = [
 
 [[package]]
 name = "gen-permissions"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-types-macros",
@@ -5643,7 +5643,7 @@ dependencies = [
 
 [[package]]
 name = "gen-primitives"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "borsh",
@@ -5678,7 +5678,7 @@ dependencies = [
 
 [[package]]
 name = "gen-reserved-entities"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "gen-crypto",
  "vm-primitives",
@@ -5686,7 +5686,7 @@ dependencies = [
 
 [[package]]
 name = "gen-riscv-artifact"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "bytes",
@@ -5705,7 +5705,7 @@ dependencies = [
 
 [[package]]
 name = "gen-rpc"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -5761,7 +5761,7 @@ dependencies = [
 
 [[package]]
 name = "gen-rpc-client"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -5790,7 +5790,7 @@ dependencies = [
 
 [[package]]
 name = "gen-rpc-common"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "base64 0.22.1",
  "blockchain-core",
@@ -5839,7 +5839,7 @@ dependencies = [
 
 [[package]]
 name = "gen-rpc-wire"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -5855,7 +5855,7 @@ dependencies = [
 
 [[package]]
 name = "gen-runtime"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "defmt",
@@ -5881,7 +5881,7 @@ dependencies = [
 
 [[package]]
 name = "gen-serialization"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "hex",
@@ -5895,7 +5895,7 @@ dependencies = [
 
 [[package]]
 name = "gen-system-types"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-contract-metadata",
@@ -5907,7 +5907,7 @@ dependencies = [
 
 [[package]]
 name = "gen-test-tools"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "bon",
@@ -5932,7 +5932,7 @@ dependencies = [
 
 [[package]]
 name = "gen-types"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "ecalls",
@@ -5952,7 +5952,7 @@ dependencies = [
 
 [[package]]
 name = "gen-types-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5962,7 +5962,7 @@ dependencies = [
 
 [[package]]
 name = "gen-validator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "async-trait",
  "blockchain-core",
@@ -6035,7 +6035,7 @@ dependencies = [
 
 [[package]]
 name = "gen-validator-network"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6084,7 +6084,7 @@ dependencies = [
 
 [[package]]
 name = "genie"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "ahash",
  "borsh",
@@ -6105,7 +6105,7 @@ dependencies = [
 
 [[package]]
 name = "genie-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "defmt",
@@ -6121,7 +6121,7 @@ dependencies = [
 
 [[package]]
 name = "genlib"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -6163,7 +6163,7 @@ dependencies = [
 
 [[package]]
 name = "genlib-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "darling 0.20.10",
@@ -6388,7 +6388,7 @@ dependencies = [
 
 [[package]]
 name = "gvm-engine"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6453,7 +6453,7 @@ dependencies = [
 
 [[package]]
 name = "gvm-execution-loader"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "ecalls",
@@ -6469,7 +6469,7 @@ dependencies = [
 
 [[package]]
 name = "gvm-resources"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -7236,7 +7236,7 @@ dependencies = [
 
 [[package]]
 name = "install-remote-component"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -7257,7 +7257,7 @@ dependencies = [
 
 [[package]]
 name = "integration-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "defmt",
  "gen-contract-metadata",
@@ -7290,7 +7290,7 @@ dependencies = [
 
 [[package]]
 name = "io_manager"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "defmt",
@@ -7744,7 +7744,7 @@ checksum = "459427e2af2b9c839b132acb702a1c654d95e10f8c326bfc2ad11310e458b1c5"
 
 [[package]]
 name = "libg"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "bytes",
@@ -8186,7 +8186,7 @@ checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
 
 [[package]]
 name = "load-testing-framework-common"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "load-testing-framework-proto",
  "serde",
@@ -8195,7 +8195,7 @@ dependencies = [
 
 [[package]]
 name = "load-testing-framework-interface"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8244,7 +8244,7 @@ dependencies = [
 
 [[package]]
 name = "load-testing-framework-manager"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "blockchain-core",
@@ -8281,7 +8281,7 @@ dependencies = [
 
 [[package]]
 name = "load-testing-framework-proto"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "defmt",
  "genlib",
@@ -8294,7 +8294,7 @@ dependencies = [
 
 [[package]]
 name = "load-testing-framework-runner"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8331,7 +8331,7 @@ dependencies = [
 
 [[package]]
 name = "load-testing-framework-worker"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8407,7 +8407,7 @@ checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
 name = "machine-code"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -8474,7 +8474,7 @@ dependencies = [
 
 [[package]]
 name = "member-storage-test"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-errors",
@@ -8520,7 +8520,7 @@ dependencies = [
 
 [[package]]
 name = "meta-meta-loader"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "caps",
@@ -8543,7 +8543,7 @@ dependencies = [
 
 [[package]]
 name = "migrations"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blake3",
  "blockchain-core",
@@ -8641,7 +8641,7 @@ dependencies = [
 
 [[package]]
 name = "missing-target-errors"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -8675,7 +8675,7 @@ dependencies = [
 
 [[package]]
 name = "mockchain"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8782,7 +8782,7 @@ dependencies = [
 
 [[package]]
 name = "multi-component-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -9141,7 +9141,7 @@ dependencies = [
 
 [[package]]
 name = "observability"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "arc-swap",
  "bbqueue",
@@ -9179,7 +9179,7 @@ dependencies = [
 
 [[package]]
 name = "observability-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9225,7 +9225,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "open-rpc"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "open-rpc-macros",
@@ -9236,7 +9236,7 @@ dependencies = [
 
 [[package]]
 name = "open-rpc-macros"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "darling 0.20.10",
  "proc-macro2",
@@ -9438,7 +9438,7 @@ dependencies = [
 
 [[package]]
 name = "operation-context"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -9672,7 +9672,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "permission-tests"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -10598,7 +10598,7 @@ checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
 
 [[package]]
 name = "remote-contract-deploy"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -10907,7 +10907,7 @@ dependencies = [
 
 [[package]]
 name = "riscv32"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "genlib",
@@ -10924,7 +10924,7 @@ dependencies = [
 
 [[package]]
 name = "riscv32-elf-tools"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -10938,7 +10938,7 @@ dependencies = [
 
 [[package]]
 name = "riscv32-emulator"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "borsh",
@@ -10975,7 +10975,7 @@ dependencies = [
 
 [[package]]
 name = "riscv32-fuzzer"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "clap",
  "machine-code",
@@ -11035,7 +11035,7 @@ dependencies = [
 
 [[package]]
 name = "root"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "regex",
  "toml 0.9.5",
@@ -11043,7 +11043,7 @@ dependencies = [
 
 [[package]]
 name = "root-counter-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -11052,7 +11052,7 @@ dependencies = [
 
 [[package]]
 name = "root-deployment"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -11061,7 +11061,7 @@ dependencies = [
 
 [[package]]
 name = "root-deployment-example"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -11076,7 +11076,7 @@ checksum = "afab94fb28594581f62d981211a9a4d53cc8130bbcbbb89a0440d9b8e81a7746"
 
 [[package]]
 name = "rpc-types"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "base64 0.22.1",
  "borsh",
@@ -12168,7 +12168,7 @@ dependencies = [
 
 [[package]]
 name = "spawn-callback"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-errors",
@@ -12180,7 +12180,7 @@ dependencies = [
 
 [[package]]
 name = "spawn-callback-fungible"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "fungible-token",
@@ -12240,7 +12240,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage-interface"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12265,7 +12265,7 @@ dependencies = [
 
 [[package]]
 name = "storage-layer"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -12303,7 +12303,7 @@ dependencies = [
 
 [[package]]
 name = "storage-operations"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -12311,7 +12311,7 @@ dependencies = [
 
 [[package]]
 name = "storage-postgres"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "diesel",
  "openssl-sys",
@@ -12398,7 +12398,7 @@ checksum = "734676eb262c623cec13c3155096e08d1f8f29adce39ba17948b18dad1e54142"
 
 [[package]]
 name = "suspend-allocation-bench"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "gen-errors",
@@ -12567,7 +12567,7 @@ checksum = "9d4ae32d0a4605a89c28534371b056919c12e7a070ee07505af75130ff030111"
 
 [[package]]
 name = "test_loader"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "clap",
  "int-enum",
@@ -12809,7 +12809,7 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "token-mock"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -13302,7 +13302,7 @@ dependencies = [
 
 [[package]]
 name = "transpiler"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bon",
  "borsh",
@@ -13363,7 +13363,7 @@ dependencies = [
 
 [[package]]
 name = "trybuild-helpers"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "trybuild",
 ]
@@ -13380,7 +13380,7 @@ dependencies = [
 
 [[package]]
 name = "two-components"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -13394,7 +13394,7 @@ checksum = "9ea3136b675547379c4bd395ca6b938e5ad3c3d20fad76e7fe85f9e0d011419c"
 
 [[package]]
 name = "typed-events"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "genie",
@@ -13563,7 +13563,7 @@ checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "user-code-runner"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "borsh",
@@ -13677,7 +13677,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vcu"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blockchain-core",
  "bon",
@@ -13721,7 +13721,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vm-primitives"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "ahash",
  "bech32 0.11.1",
@@ -14505,7 +14505,7 @@ checksum = "d7249219f66ced02969388cf2bb044a09756a083d0fab1e566056b04d9fbcaa5"
 
 [[package]]
 name = "with-std-deps"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "borsh",
  "bytes",
@@ -14610,7 +14610,7 @@ checksum = "32ac00cd3f8ec9c1d33fb3e7958a82df6989c42d747bd326c822b1d625283547"
 
 [[package]]
 name = "xtask"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "clap",

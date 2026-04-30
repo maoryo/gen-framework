@@ -17,8 +17,8 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
   - [Troubleshooting contract tests](#troubleshooting-contract-tests)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.10.1**.
-> All commands below use this version. To use a different version, replace `0.10.1` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.10.2**.
+> All commands below use this version. To use a different version, replace `0.10.2` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -67,33 +67,68 @@ Choose one top-level flow. They are independent.
   gh auth setup-git
   ```
 
+- A GitHub token that can read `gen-bc/gen-framework-preview`.
+  For external users, this is required because the Codespace downloads
+  release assets from `gen-bc/gen-framework-preview` during
+  `.devcontainer/post-create.sh`.
+
 ##### Steps
 
-1. Create your contract repository directory (this is where you will run and test your contracts), then download and extract `devcontainer.tar.gz`:
+1. Create your contract repository directory and download the devcontainer bundle:
 
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.10.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.10.2 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
-2. Create a GitHub repository and push:
+2. Create an initial commit, then create the GitHub repository and push it:
 
    ```bash
+   git add .
+   git commit -m "Initial commit"
    gh repo create my-contracts-repo --private --source . --push
    ```
 
-3. Create a Codespace from the repository:
+3. Create a Codespaces user secret named `GH_TOKEN` and associate it with your contract repository.
+   The secret value must be a GitHub token that can read `gen-bc/gen-framework-preview`.
+
+   Using GitHub CLI:
+
+   ```bash
+   gh auth refresh -h github.com -s codespace
+   gh secret set GH_TOKEN --user --app codespaces --repos <your-github-user>/my-contracts-repo --body "$(gh auth token)"
+   ```
+
+   If `gh auth refresh` says `GH_TOKEN` is already being used for authentication,
+   unset it first and retry:
+
+   ```bash
+   unset GH_TOKEN
+   gh auth refresh -h github.com -s codespace
+   ```
+
+   Or in the GitHub web UI:
+
+   - Go to **Settings > Codespaces > Secrets**
+   - Create a new secret named `GH_TOKEN`
+   - Set repository access to `<your-github-user>/my-contracts-repo`
+
+4. Create a Codespace from the repository:
 
    ```bash
    gh codespace create -R <your-github-user>/my-contracts-repo
    ```
 
-   Or open the repository on GitHub and click **Code > Codespaces > Create codespace**.
+   Or open the repository on GitHub and click **Code > Codespaces > New with options**.
+   If `GH_TOKEN` is not already configured for this repository, GitHub will
+   prompt you for it on that page because this devcontainer recommends it.
 
-4. Wait for the devcontainer setup to complete.
-5. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
+5. Wait for the devcontainer setup to complete.
+6. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
+   For the devcontainer bundle, use `--extract-here` so the generated Rust
+   workspace lives in the current repository root instead of a nested folder.
 
 #### 1B) Local Devcontainer (VS Code / Cursor)
 
@@ -125,7 +160,7 @@ Choose one top-level flow. They are independent.
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.10.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.10.2 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -146,6 +181,8 @@ Choose one top-level flow. They are independent.
 
 4. Click **Reopen in Container**.
 5. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
+   For the devcontainer bundle, use `--extract-here` so the generated Rust
+   workspace lives in the current repository root instead of a nested folder.
 
 If `GH_TOKEN` is missing, devcontainer setup now fails explicitly so the
 missing GitHub auth is visible immediately. Set `GH_TOKEN` on the host, reopen
@@ -176,7 +213,7 @@ The extracted bundle also includes the IDE integration and helper scripts
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.10.1 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.10.1
+   gh release download v0.10.2 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.10.2
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -212,21 +249,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.10.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.10.2 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.10.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.10.2 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.10.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.10.2 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -250,15 +287,31 @@ If you prefer to install manually:
 
 `init-contract` writes workspace dependencies (`genie`, `client-sdk`, `gen-test-tools`, etc.) into your generated `Cargo.toml`.
 
+By default, `init-contract` creates a new workspace directory named after the
+contract (for example `my-contract/`). If you are using the exported
+devcontainer bundle, pass `--extract-here` to write the workspace into the
+current repository root instead.
+
 ### Pin to a specific framework version (recommended for reproducibility)
 
-Use a release tag in `--gen-framework-path`:
+If you are using the exported devcontainer bundle, initialize directly into the
+current repository root:
+
+```bash
+gen genie init-contract \
+  --extract-here \
+  --name my-contract \
+  --components 2 \
+  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.10.2
+```
+
+Otherwise, use the default nested layout:
 
 ```bash
 gen genie init-contract \
   --name my-contract \
   --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.10.1
+  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.10.2
 ```
 
 To list available release versions (tags):
@@ -271,7 +324,9 @@ Avoid floating references (`#main` or no ref) for production projects, because g
 
 ## Build and Test
 
-`init-contract` creates a workspace directory inside your contracts repository. Build and test commands run from that workspace root:
+If you used `--extract-here`, the current directory is already the workspace
+root. Otherwise, `init-contract` creates a workspace directory inside your
+contracts repository, and build/test commands run from that generated folder:
 
 ```bash
 cd my-contract
