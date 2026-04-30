@@ -14,6 +14,35 @@ has_github_auth() {
     [[ -n "${GH_TOKEN:-}" ]] || gh auth status &>/dev/null
 }
 
+persist_gh_auth_from_token() {
+    if [[ -z "${GH_TOKEN:-}" ]]; then
+        return 0
+    fi
+
+    if env -u GH_TOKEN gh auth status &>/dev/null; then
+        return 0
+    fi
+
+    echo "Persisting GH_TOKEN for GitHub CLI operations..."
+    printf '%s\n' "${GH_TOKEN}" | env -u GH_TOKEN gh auth login --hostname github.com --with-token >/dev/null
+}
+
+configure_github_git_credentials() {
+    git config --global --unset-all credential.https://github.com.helper 2>/dev/null || true
+
+    if [[ -n "${GH_TOKEN:-}" ]]; then
+        # Cargo fetches git dependencies through `git` when `git-fetch-with-cli = true`.
+        # Give git an HTTPS credential source backed directly by GH_TOKEN so
+        # rust-analyzer/cargo metadata can fetch private repos in Codespaces.
+        git config --global --add credential.https://github.com.helper \
+            '!f() { if [ "$1" = get ] && [ -n "${GH_TOKEN:-}" ]; then echo username=x-access-token; echo "password=${GH_TOKEN}"; fi; }; f'
+    fi
+
+    if gh auth status &>/dev/null; then
+        git config --global --add credential.https://github.com.helper "!gh auth git-credential"
+    fi
+}
+
 resolve_real_gen_from_path() {
     local wrapper_path="${WORKSPACE_ROOT}/.vscode/bin/gen"
     local path_entry
@@ -84,6 +113,8 @@ fi
 # --- Gen CLI install ---
 # Prefer pre-placed .devcontainer/gen, then an already installed real gen on PATH, then
 # fall back to release install.sh when authenticated.
+persist_gh_auth_from_token
+
 if [ -f "${SCRIPT_DIR}/gen" ]; then
     echo "Found local gen binary in .devcontainer/"
     cp "${SCRIPT_DIR}/gen" "${HOME}/bin/gen"
@@ -183,11 +214,7 @@ if command -v gen &>/dev/null; then
 fi
 
 # --- Git credential helper for GitHub HTTPS ---
-if gh auth status &>/dev/null; then
-    # Clear any existing values first to avoid "cannot overwrite multiple values" on re-runs
-    git config --global --unset-all credential.https://github.com.helper 2>/dev/null || true
-    git config --global credential.https://github.com.helper "!gh auth git-credential"
-fi
+configure_github_git_credentials
 
 # --- Ensure PATH includes the IDE cargo wrapper, ~/bin, and cargo/bin in future shells ---
 PATHS_LINE="export PATH=\"${WORKSPACE_ROOT}/.vscode/bin:\${HOME}/bin:\${HOME}/.cargo/bin:\${PATH}\""

@@ -30,21 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.2] - 2026-04-30
-
-### Added
-
-- `gen genie init-contract --extract-here` for scaffolding a contract workspace directly into the current repository root, which makes the exported devcontainer flow work cleanly in GitHub Codespaces and local devcontainers.
-- Codespaces secret metadata in the exported devcontainer so GitHub can prompt for `GH_TOKEN` during setup.
-
-### Changed
-
-- Updated the GitHub Codespaces and local devcontainer setup guides to document the real external-user flow, including the required `GH_TOKEN` setup for accessing `gen-bc/gen-framework-preview`.
+## [v0.10.3] - 2026-04-30
 
 ### Fixed
 
-- `gen` wrapper resolution for Rust Analyzer and helper scripts now avoids self-recursion, handles invalid explicit `GEN_CLI_PATH` values correctly, and falls back cleanly to real installed binaries.
-- Devcontainer bootstrap now detects installed `rustfmt` and `clippy` components correctly when `rustup` reports target-suffixed names.
+- Persisted `GH_TOKEN`-backed GitHub authentication in the devcontainer bootstrap so Cargo and rust-analyzer can fetch private `gen-framework-preview` git dependencies after `init-contract` in GitHub Codespaces and local devcontainers.
+- Kept `gh auth git-credential` as a fallback Git credential source while making `GH_TOKEN` the primary path for Cargo's `git-fetch-with-cli` dependency resolution.
 
 ## [v0.9.0] - 2026-03-17
 
