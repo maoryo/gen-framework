@@ -30,22 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.0] - 2026-04-29
-
-### Added
-
-- Published the `contract-libs/example-contracts` workspace, including `example-tests`, to give framework users runnable end-to-end contract examples.
-- Added the `gen-reserved-entities` crate with typed helpers for reserved framework entities such as the faucet, fungible token, and governance contracts.
-
-### Changed
-
-- Refreshed the exported framework preview bundle to ship the latest shared crates, generated modules, helper scripts, and example contracts from `main`.
-- Updated `init-contract` generated test scaffolding to better align with repository linting expectations during local development.
+## [v0.10.1] - 2026-04-30
 
 ### Fixed
 
-- Fixed ABI resolution for local-path dependencies so contracts depending on another local Gen project keep a single `gen-contract-metadata` identity during resolver builds.
-- Reduced noisy Clippy diagnostics in generated `build.rs` and environment helpers for `init-contract` test crates.
+- Fixed Gen Framework devcontainer bootstrap so setup blocks on `post-create.sh`, surfaces GitHub authentication failures immediately, and installs the required Rust Analyzer tooling (`rustfmt` and `clippy`).
+- Fixed generated VS Code tooling so the bundled `gen` wrapper resolves the real CLI reliably for rust-analyzer, build scripts, and non-devcontainer local flows.
 
 ## [v0.9.0] - 2026-03-17
 

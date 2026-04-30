@@ -6,22 +6,38 @@
   "rust-analyzer.checkOnSave": true,
   "rust-analyzer.check.command": "clippy",
   "rust-analyzer.cargo.features": "all",
+  "rust-analyzer.cargo.buildScripts.overrideCommand": [
+    "${workspaceFolder}/.vscode/bin/cargo",
+    "check",
+    "--quiet",
+    "--workspace",
+    "--message-format=json",
+    "--all-targets",
+    "--keep-going"
+  ],
+  "rust-analyzer.check.overrideCommand": [
+    "${workspaceFolder}/.vscode/bin/cargo",
+    "clippy",
+    "--workspace",
+    "--message-format=json",
+    "--all-targets",
+    "--keep-going"
+  ],
   "rust-analyzer.cargo.extraEnv": {
-    "CARGO": "${workspaceFolder}/.vscode/bin/cargo",
-    "GEN_REAL_CARGO_PATH": "${env:HOME}/.cargo/bin/cargo",
-    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/.cargo/bin:${env:PATH}"
+    "GEN_CLI_PATH": "${workspaceFolder}/.vscode/bin/gen",
+    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   },
   "rust-analyzer.runnables.extraEnv": {
-    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/.cargo/bin:${env:PATH}",
-    "CARGO": "${workspaceFolder}/.vscode/bin/cargo",
-    "GEN_REAL_CARGO_PATH": "${env:HOME}/.cargo/bin/cargo",
+    "GEN_CLI_PATH": "${workspaceFolder}/.vscode/bin/gen",
+    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "GEN_VALIDATOR_MODE": "external",
     "VALIDATOR_RPC_URL": "http://127.0.0.1:30001"
   },
   "rust-analyzer.server.extraEnv": {
-    "PATH": "${workspaceFolder}/.vscode/bin:${env:HOME}/.cargo/bin:${env:PATH}",
+    "PATH": "${workspaceFolder}/.vscode/bin:/home/vscode/bin:/home/vscode/.cargo/bin:/opt/homebrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "RUST_LOG": "error"
   },
+  "rust-analyzer.rustfmt.extraArgs": ["--edition", "2024"],
   "[toml]": {
     "editor.defaultFormatter": "tamasfe.even-better-toml",
     "editor.formatOnSave": true

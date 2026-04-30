@@ -10,6 +10,58 @@ WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "=== Setting up Gen smart contract development environment ==="
 
+has_github_auth() {
+    [[ -n "${GH_TOKEN:-}" ]] || gh auth status &>/dev/null
+}
+
+resolve_real_gen_from_path() {
+    local wrapper_path="${WORKSPACE_ROOT}/.vscode/bin/gen"
+    local path_entry
+    local -a path_entries=()
+    IFS=':' read -r -a path_entries <<< "${PATH:-}"
+
+    for path_entry in "${path_entries[@]}"; do
+        [[ -n "${path_entry}" ]] || continue
+        local candidate="${path_entry}/gen"
+        if [[ -x "${candidate}" && "${candidate}" != "${wrapper_path}" ]]; then
+            printf '%s\n' "${candidate}"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+print_github_auth_failure() {
+    echo ""
+    echo "============================================================"
+    echo "  GitHub authentication is required to finish devcontainer setup"
+    echo ""
+    echo "  The gen CLI could not be installed because the container cannot"
+    echo "  access GitHub."
+    echo ""
+    if [[ -n "${CODESPACES:-}" ]]; then
+        echo "  In GitHub Codespaces:"
+        echo "    1. Add a Codespaces secret named GH_TOKEN, or run gh auth login"
+        echo "    2. Rebuild the codespace or re-run:"
+        echo "         .devcontainer/post-create.sh"
+    else
+        echo "  In local VS Code / Cursor:"
+        echo "    1. On your host machine run:"
+        echo "         export GH_TOKEN=\$(gh auth token)"
+        echo "    2. Reopen the project in the devcontainer"
+        echo ""
+        echo "  Or inside the container run:"
+        echo "         gh auth login"
+        echo "         .devcontainer/post-create.sh"
+    fi
+    echo ""
+    echo "  The container was intentionally stopped here so the missing auth"
+    echo "  is visible instead of leaving the environment half-configured."
+    echo "============================================================"
+    echo ""
+}
+
 # --- Fix ownership of named volumes (root-owned on first mount) ---
 sudo chown -R "$(id -u):$(id -g)" "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin" 2>/dev/null || true
 mkdir -p "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin"
@@ -29,55 +81,48 @@ else
     echo "System packages already installed"
 fi
 
-# --- Gen CLI + Rust + RISC-V toolchain ---
-# Prefer already available gen (PATH or pre-placed .devcontainer/gen), then
+# --- Gen CLI install ---
+# Prefer pre-placed .devcontainer/gen, then an already installed real gen on PATH, then
 # fall back to release install.sh when authenticated.
-if command -v gen &>/dev/null; then
-    echo "gen CLI already installed: $(command -v gen)"
-    gen genie install-env --install
-elif [ -f "${SCRIPT_DIR}/gen" ]; then
+if [ -f "${SCRIPT_DIR}/gen" ]; then
     echo "Found local gen binary in .devcontainer/"
     cp "${SCRIPT_DIR}/gen" "${HOME}/bin/gen"
     chmod +x "${HOME}/bin/gen"
     echo "gen CLI installed at ${HOME}/bin/gen"
     "${HOME}/bin/gen" genie install-env --install
+elif REAL_GEN_PATH="$(resolve_real_gen_from_path)"; then
+    echo "gen CLI already installed: ${REAL_GEN_PATH}"
+    "${REAL_GEN_PATH}" genie install-env --install
 else
-    if ! gh auth status &>/dev/null; then
-        echo ""
-        echo "============================================================"
-        echo "  GitHub authentication required to install gen CLI"
-        echo ""
-        echo "  Run the following command and choose HTTPS when prompted:"
-        echo ""
-        echo "    gh auth login"
-        echo ""
-        echo "  Then re-run this script:"
-        echo "    .devcontainer/post-create.sh"
-        echo ""
-        echo "  Your token is persisted across container rebuilds."
-        echo "============================================================"
-        echo ""
-        echo "Skipping gen CLI install. System packages are ready."
-        exit 0
-    fi
-
-    echo "Downloading and running install.sh from release..."
-    GEN_VERSION_FILE="${WORKSPACE_ROOT}/.gen-framework-version"
-    if [ ! -f "${GEN_VERSION_FILE}" ]; then
-        echo "ERROR: ${GEN_VERSION_FILE} not found. Every release bundle must include this file."
+    if ! has_github_auth; then
+        print_github_auth_failure
         exit 1
-    fi
-    GEN_PINNED_VERSION="$(tr -d '\r\n' < "${GEN_VERSION_FILE}")"
-    if [ -z "${GEN_PINNED_VERSION}" ]; then
-        echo "ERROR: ${GEN_VERSION_FILE} is empty. Expected a semantic version like 1.2.3."
-        exit 1
-    fi
-    echo "Pinned to gen-framework version: ${GEN_PINNED_VERSION}"
+    else
+        echo "Downloading and running install.sh from release..."
+        GEN_VERSION_FILE="${WORKSPACE_ROOT}/.gen-framework-version"
+        if [ ! -f "${GEN_VERSION_FILE}" ]; then
+            echo "ERROR: ${GEN_VERSION_FILE} not found."
+            echo ""
+            echo "This devcontainer install path expects a released devcontainer bundle"
+            echo "downloaded from gen-framework-preview, which includes ${GEN_VERSION_FILE}."
+            echo ""
+            echo "If this repository was created with 'gen genie init-contract', install"
+            echo "the gen CLI separately and use that flow instead of expecting this"
+            echo "standalone devcontainer bootstrap to download a pinned release."
+            exit 1
+        fi
+        GEN_PINNED_VERSION="$(tr -d '\r\n' < "${GEN_VERSION_FILE}")"
+        if [ -z "${GEN_PINNED_VERSION}" ]; then
+            echo "ERROR: ${GEN_VERSION_FILE} is empty. Expected a semantic version like 1.2.3."
+            exit 1
+        fi
+        echo "Pinned to gen-framework version: ${GEN_PINNED_VERSION}"
 
-    TEMP_INSTALL_SCRIPT="$(mktemp)"
-    gh release download "v${GEN_PINNED_VERSION}" -R gen-bc/gen-framework-preview -p "install.sh" -O "${TEMP_INSTALL_SCRIPT}" --clobber
-    bash "${TEMP_INSTALL_SCRIPT}" --install-dir "${HOME}/bin" --non-interactive --version "${GEN_PINNED_VERSION}"
-    rm -f "${TEMP_INSTALL_SCRIPT}"
+        TEMP_INSTALL_SCRIPT="$(mktemp)"
+        gh release download "v${GEN_PINNED_VERSION}" -R gen-bc/gen-framework-preview -p "install.sh" -O "${TEMP_INSTALL_SCRIPT}" --clobber
+        bash "${TEMP_INSTALL_SCRIPT}" --install-dir "${HOME}/bin" --non-interactive --version "${GEN_PINNED_VERSION}"
+        rm -f "${TEMP_INSTALL_SCRIPT}"
+    fi
 fi
 
 # Ensure newly installed binaries are visible to the rest of this script.
@@ -97,9 +142,35 @@ do
     [[ -x "${script_path}" ]] || chmod +x "${script_path}"
 done
 
-# --- rustfmt + clippy (not installed by install-env) ---
-if command -v rustup &>/dev/null; then
-    rustup component add rustfmt clippy 2>/dev/null || true
+# --- rustfmt + clippy (required by rust-analyzer, not installed by install-env) ---
+ensure_rust_component() {
+    local component_name="$1"
+
+    if rustup component list --installed | grep -Fxq "${component_name}"; then
+        echo "${component_name} already installed"
+        return 0
+    fi
+
+    echo "Installing Rust component: ${component_name}"
+    rustup component add "${component_name}"
+}
+
+if ! command -v rustup &>/dev/null; then
+    echo "ERROR: rustup is required but was not found after environment setup."
+    exit 1
+fi
+
+ensure_rust_component rustfmt
+ensure_rust_component clippy
+
+if ! command -v rustfmt &>/dev/null; then
+    echo "ERROR: rustfmt is not available on PATH after installation."
+    exit 1
+fi
+
+if ! cargo clippy --version &>/dev/null; then
+    echo "ERROR: cargo clippy is not available after installation."
+    exit 1
 fi
 
 # --- Gen CLI bash completions ---

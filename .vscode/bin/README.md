@@ -37,8 +37,15 @@ Behavior:
 - invokes `/bin/bash "${SCRIPT_DIR}/../../scripts/cargo-with-local-validator.sh" "$@"`
 - forwards all original arguments unchanged
 
+## `gen`
+
+Purpose:
+
+- resolves the real `gen` CLI binary from `GEN_CLI_PATH`, `~/bin/gen`,
+  `~/.local/bin/gen`, or the current `PATH`
+- gives rust-analyzer and generated build scripts a stable executable path that
+  does not depend on editor-side `${env:...}` expansion
+
 Side effects:
 
-- inherits any side effects from `scripts/cargo-with-local-validator.sh`
-- test-oriented commands may start or reuse a background local validator
-- non-test cargo commands are simply forwarded to the real cargo binary
+- none — the wrapper simply resolves and `exec`s the real `gen` binary

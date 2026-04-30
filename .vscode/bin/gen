@@ -1,0 +1,48 @@
+#!/bin/bash
+
+set -euo pipefail
+
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+if [[ "${SCRIPT_PATH}" != */* ]]; then
+    SCRIPT_PATH="$(type -P -- "${SCRIPT_PATH}")"
+fi
+
+resolve_gen_binary_path() {
+    local configured_path=""
+    if [[ -n "${GEN_CLI_PATH:-}" ]]; then
+        configured_path="${GEN_CLI_PATH}"
+    elif [[ -n "${HOME:-}" ]]; then
+        for candidate in \
+            "${HOME}/bin/gen" \
+            "${HOME}/.local/bin/gen"
+        do
+            if [[ -x "${candidate}" && "${candidate}" != "${SCRIPT_PATH}" ]]; then
+                printf '%s\n' "${candidate}"
+                return 0
+            fi
+        done
+    fi
+
+    if [[ -n "${configured_path}" && -x "${configured_path}" && "${configured_path}" != "${SCRIPT_PATH}" ]]; then
+        printf '%s\n' "${configured_path}"
+        return 0
+    fi
+
+    local path_entry
+    local -a path_entries=()
+    IFS=':' read -r -a path_entries <<< "${PATH:-}"
+    for path_entry in "${path_entries[@]}"; do
+        [[ -n "${path_entry}" ]] || continue
+        local candidate="${path_entry}/gen"
+        if [[ -x "${candidate}" && "${candidate}" != "${SCRIPT_PATH}" ]]; then
+            printf '%s\n' "${candidate}"
+            return 0
+        fi
+    done
+
+    echo "Unable to resolve the gen CLI binary" >&2
+    exit 1
+}
+
+REAL_GEN_PATH="$(resolve_gen_binary_path)"
+exec "${REAL_GEN_PATH}" "$@"

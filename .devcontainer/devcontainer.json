@@ -13,6 +13,7 @@
         "GEN_VALIDATOR_MODE": "${containerEnv:GEN_VALIDATOR_MODE}",
         "VALIDATOR_RPC_URL": "${containerEnv:VALIDATOR_RPC_URL}"
     },
+    "waitFor": "postCreateCommand",
     "postCreateCommand": ".devcontainer/post-create.sh",
     "mounts": [
         "source=gen-devcontainer-gh-auth,target=/home/vscode/.config/gh,type=volume",
