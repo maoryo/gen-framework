@@ -7,6 +7,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# Keep devcontainer builds out of the workspace-root `target/` directory.
+# In local devcontainers, mounting directly onto `${WORKSPACE_ROOT}/target` can
+# leave behind a host-owned directory that later breaks `gen genie init-contract
+# --extract-here` when Cargo tries to write contract artifacts there.
+CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${WORKSPACE_ROOT}/devcontainer_target}"
 
 echo "=== Setting up Gen smart contract development environment ==="
 
@@ -96,8 +101,13 @@ print_github_auth_failure() {
 }
 
 # --- Fix ownership of named volumes (root-owned on first mount) ---
-sudo chown -R "$(id -u):$(id -g)" "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin" 2>/dev/null || true
-mkdir -p "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin"
+mkdir -p "${HOME}/.cargo" "${HOME}/.rustup" "${HOME}/.config/gh" "${HOME}/bin" "${CARGO_TARGET_DIR}"
+sudo chown -R "$(id -u):$(id -g)" \
+    "${HOME}/.cargo" \
+    "${HOME}/.rustup" \
+    "${HOME}/.config/gh" \
+    "${HOME}/bin" \
+    "${CARGO_TARGET_DIR}" 2>/dev/null || true
 
 # --- System packages ---
 if ! command -v riscv64-unknown-elf-ld &>/dev/null \

@@ -30,12 +30,12 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.5] - 2026-05-01
+## [v0.10.6] - 2026-05-01
 
 ### Fixed
 
-- Fixed scaffolded VS Code `gen` wrapper recursion when `GEN_CLI_PATH` points at `.vscode/bin/gen`, so local validator startup can resolve the real CLI binary instead of re-executing the wrapper.
-- Fixed scaffolded rust-analyzer PATH settings to use `${env:HOME}`-based paths, making local macOS/Linux and devcontainer environments resolve `gen` consistently.
+- Fixed local devcontainer scaffolding so Cargo no longer mounts onto the workspace-root `target/` directory before `gen genie init-contract --extract-here`, avoiding permission conflicts during the first in-container contract build.
+- Fixed scaffolded devcontainer configuration to use a dedicated `devcontainer_target/` build directory and document why it stays separate from the normal Cargo `target/` path.
 
 ## [v0.9.0] - 2026-03-17
 
