@@ -17,8 +17,8 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
   - [Troubleshooting contract tests](#troubleshooting-contract-tests)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.11.0**.
-> All commands below use this version. To use a different version, replace `0.11.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.11.1**.
+> All commands below use this version. To use a different version, replace `0.11.1` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -79,7 +79,7 @@ Choose one top-level flow. They are independent.
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -160,7 +160,7 @@ Choose one top-level flow. They are independent.
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -213,7 +213,7 @@ The extracted bundle also includes the IDE integration and helper scripts
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.11.0
+   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.11.1
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -249,21 +249,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -299,7 +299,7 @@ If you prefer to install manually:
 gen genie init-contract \
   --name my-contract \
   --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.11.0
+  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.11.1
 ```
 
 To list available release versions (tags):
