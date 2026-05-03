@@ -23,8 +23,8 @@ pub use gen_types_macros::{GvmErrorType, StandardPermissions};
 
 /// Macros of the GVM standard library
 pub use gen_macros::{
-    contract, deploy, error_type, event_type, gas, install, installation_request, owner,
-    parse_permission, private, public, view,
+    allow_pub_on_non_entrypoint, contract, deploy, error_type, event_type, gas, install,
+    installation_request, owner, parse_permission, private, public, view,
 };
 
 // Re-export macros for runtime checks

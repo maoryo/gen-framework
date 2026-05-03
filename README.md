@@ -17,8 +17,8 @@ Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
   - [Troubleshooting contract tests](#troubleshooting-contract-tests)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.10.6**.
-> All commands below use this version. To use a different version, replace `0.10.6` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.11.0**.
+> All commands below use this version. To use a different version, replace `0.11.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -79,7 +79,7 @@ Choose one top-level flow. They are independent.
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.10.6 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -127,8 +127,8 @@ Choose one top-level flow. They are independent.
 
 5. Wait for the devcontainer setup to complete.
 6. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
-   For the devcontainer bundle, use `--extract-here` so the generated Rust
-   workspace lives in the current repository root instead of a nested folder.
+   In the exported devcontainer bundle, `init-contract` detects the current
+   repository root and scaffolds the shared workspace in place automatically.
 
 #### 1B) Local Devcontainer (VS Code / Cursor)
 
@@ -160,7 +160,7 @@ Choose one top-level flow. They are independent.
    ```bash
    mkdir my-contracts-repo && cd my-contracts-repo
    git init
-   gh release download v0.10.6 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -181,8 +181,8 @@ Choose one top-level flow. They are independent.
 
 4. Click **Reopen in Container**.
 5. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
-   For the devcontainer bundle, use `--extract-here` so the generated Rust
-   workspace lives in the current repository root instead of a nested folder.
+   In the exported devcontainer bundle, `init-contract` detects the current
+   repository root and scaffolds the shared workspace in place automatically.
 
 If `GH_TOKEN` is missing, devcontainer setup now fails explicitly so the
 missing GitHub auth is visible immediately. Set `GH_TOKEN` on the host, reopen
@@ -213,7 +213,7 @@ The extracted bundle also includes the IDE integration and helper scripts
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.10.6 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.10.6
+   gh release download v0.11.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.11.0
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -249,21 +249,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.10.6 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.10.6 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.10.6 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.11.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -287,31 +287,19 @@ If you prefer to install manually:
 
 `init-contract` writes workspace dependencies (`genie`, `client-sdk`, `gen-test-tools`, etc.) into your generated `Cargo.toml`.
 
-By default, `init-contract` creates a new workspace directory named after the
-contract (for example `my-contract/`). If you are using the exported
-devcontainer bundle, pass `--extract-here` to write the workspace into the
-current repository root instead.
+`init-contract` now infers the workspace layout from the current directory:
+
+- In an exported devcontainer bundle root, it scaffolds the shared workspace in place.
+- In an existing Genie workspace root, it adds the new contract and its test crate as workspace members.
+- Otherwise, it creates a new nested workspace directory named after the contract (for example `my-contract/`).
 
 ### Pin to a specific framework version (recommended for reproducibility)
 
-If you are using the exported devcontainer bundle, initialize directly into the
-current repository root:
-
-```bash
-gen genie init-contract \
-  --extract-here \
-  --name my-contract \
-  --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.10.6
-```
-
-Otherwise, use the default nested layout:
-
 ```bash
 gen genie init-contract \
   --name my-contract \
   --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.10.6
+  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.11.0
 ```
 
 To list available release versions (tags):
@@ -324,12 +312,15 @@ Avoid floating references (`#main` or no ref) for production projects, because g
 
 ## Build and Test
 
-If you used `--extract-here`, the current directory is already the workspace
-root. Otherwise, `init-contract` creates a workspace directory inside your
-contracts repository, and build/test commands run from that generated folder:
+If `init-contract` created a nested workspace, change into that generated
+directory first. If it scaffolded a devcontainer/shared workspace in place, the
+current directory is already the workspace root.
 
 ```bash
+# Only needed for nested workspaces
 cd my-contract
+
+# From the workspace root
 gen genie build my-contract
 ```
 

@@ -231,6 +231,12 @@ fn process_fungible_token_event(event: &fungible_token::Events, state: &mut Toke
                 );
                 state.apply_mint(&mint.destination.to_string(), u128::from(mint.amount));
             }
+            RootEvents::TokenDeployEvent(deploy) => {
+                info!(
+                    "Found TokenDeployEvent: name={}, symbol={}",
+                    deploy.name, deploy.symbol
+                );
+            }
         },
         fungible_token::Events::Issuer(issuer_event) => match issuer_event {
             IssuerEvents::IssuerInstalledEvent(installed) => {
@@ -291,7 +297,7 @@ fn process_user_event_manual(
     let event_name = raw_event.event_name();
     let event_bytes = raw_event.event_bytes();
 
-    // Try to decode as root events (MintEvent)
+    // Try to decode as root events (MintEvent, TokenDeployEvent)
     if let Ok(event) = RootEvents::decode(event_name, event_bytes) {
         match event {
             RootEvents::MintEvent(mint) => {
@@ -301,6 +307,12 @@ fn process_user_event_manual(
                     u128::from(mint.amount)
                 );
                 state.apply_mint(&mint.destination.to_string(), u128::from(mint.amount));
+            }
+            RootEvents::TokenDeployEvent(deploy) => {
+                info!(
+                    "Found TokenDeployEvent: name={}, symbol={}",
+                    deploy.name, deploy.symbol
+                );
             }
         }
         return;

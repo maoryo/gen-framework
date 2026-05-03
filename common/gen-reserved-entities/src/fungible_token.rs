@@ -14,7 +14,7 @@ pub const ENTITY_ID_LABEL: &[u8] = b"gen_fungible_token";
 /// route, so the issuer must be addressed at its actual slot.
 const FT_ISSUER_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(2);
 
-pub(crate) const HOLDER_COMPONENT_TYPE_INDEX: u32 = 2;
+pub const HOLDER_COMPONENT_TYPE_INDEX: u32 = 2;
 
 /// Low 8 bytes match [`faucet::ENTITY_ID_LOW_U64`] (shared shard pin); high
 /// 24 bytes carry [`ENTITY_ID_LABEL`].

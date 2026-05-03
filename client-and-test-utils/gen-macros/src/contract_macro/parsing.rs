@@ -37,11 +37,14 @@
 //!
 //! Modules containing only type definitions (structs/enums) are NOT components.
 
-use crate::attribute_names::{DEPLOY, INSTALL, INSTALLATION_REQUEST, OWNER, PRIVATE, PUBLIC, VIEW};
+use crate::attribute_names::{
+    ALLOW_PUB_ON_NON_ENTRYPOINT, DEPLOY, INSTALL, INSTALLATION_REQUEST, OWNER, PRIVATE, PUBLIC,
+    VIEW,
+};
 use crate::utils::{get_module_name, has_target_attribute, is_method_async, is_root_component};
 use proc_macro2::Span;
 use std::collections::HashMap;
-use syn::{FnArg, Item, ItemEnum, ItemMod, ItemStruct, ItemType, ItemUse, Type};
+use syn::{FnArg, Item, ItemEnum, ItemMod, ItemStruct, ItemType, ItemUse, Type, Visibility};
 
 use super::generation::helpers::attribute_matches;
 use super::types::{ComponentInfo, FunctionInfo, ParsedContract, SelfKind, StructField};
@@ -467,18 +470,46 @@ fn process_impl_block(
         *deploy_install_struct_name = Some(struct_name_from_impl.clone());
     }
 
+    let mut accumulated_error: Option<syn::Error> = None;
+
     // Extract functions from impl blocks
     for impl_item in &impl_block.items {
         if let syn::ImplItem::Fn(method) = impl_item {
-            extract_function_info(
+            if let Err(error) = validate_entrypoint_method_is_public(method) {
+                if let Some(existing_error) = &mut accumulated_error {
+                    existing_error.combine(error);
+                } else {
+                    accumulated_error = Some(error);
+                }
+            }
+
+            if let Err(error) = validate_public_method_has_entrypoint_attr(method) {
+                if let Some(existing_error) = &mut accumulated_error {
+                    existing_error.combine(error);
+                } else {
+                    accumulated_error = Some(error);
+                }
+            }
+
+            if let Err(error) = extract_function_info(
                 method,
                 private_functions,
                 entry_functions,
                 install_functions,
                 deploy_functions,
                 installation_request_function,
-            )?;
+            ) {
+                if let Some(existing_error) = &mut accumulated_error {
+                    existing_error.combine(error);
+                } else {
+                    accumulated_error = Some(error);
+                }
+            }
         }
+    }
+
+    if let Some(error) = accumulated_error {
+        return Err(error);
     }
 
     Ok(())
@@ -731,6 +762,66 @@ fn validate_no_conflicting_entry_point_attrs(
     }
 
     Ok(())
+}
+
+fn has_entrypoint_attr(attrs: &[syn::Attribute]) -> bool {
+    ENTRY_POINT_ATTRS
+        .iter()
+        .any(|attr_name| has_target_attribute(attrs, attr_name))
+}
+
+fn entrypoint_attr_list() -> &'static str {
+    "#[private], #[install], #[installation_request], #[deploy], #[view], #[public], #[owner]"
+}
+
+/// Validates that entrypoint methods are part of the explicit public contract surface.
+///
+/// If a method is tagged as an entrypoint, require `pub` so the Rust visibility matches the
+/// generated ABI/client surface.
+fn validate_entrypoint_method_is_public(method: &syn::ImplItemFn) -> Result<(), syn::Error> {
+    if !has_entrypoint_attr(&method.attrs) || matches!(method.vis, Visibility::Public(_)) {
+        return Ok(());
+    }
+
+    Err(syn::Error::new(
+        method.sig.ident.span(),
+        format!(
+            "Entrypoint method `{}` inside a #[contract] component impl must be declared `pub`. \
+             Methods tagged with {} are part of the contract-facing surface.",
+            method.sig.ident,
+            entrypoint_attr_list()
+        ),
+    ))
+}
+
+/// Validates that public methods in component impl blocks are explicitly classified.
+///
+/// Public methods without a Genie entrypoint attribute are easy to mistake for exported ABI
+/// methods, but the contract macro would silently ignore them. Require an explicit entrypoint
+/// attribute or an explicit opt-out to make intent clear.
+fn validate_public_method_has_entrypoint_attr(method: &syn::ImplItemFn) -> Result<(), syn::Error> {
+    if !matches!(method.vis, Visibility::Public(_)) {
+        return Ok(());
+    }
+
+    if has_target_attribute(&method.attrs, ALLOW_PUB_ON_NON_ENTRYPOINT) {
+        return Ok(());
+    }
+
+    if has_entrypoint_attr(&method.attrs) {
+        return Ok(());
+    }
+
+    Err(syn::Error::new(
+        method.sig.ident.span(),
+        format!(
+            "Public method `{}` inside a #[contract] component impl must declare one of \
+             #[view], #[public], #[private], #[owner], #[deploy], #[install], or \
+             #[installation_request]. If this is intentionally a non-entrypoint helper, mark it \
+             with #[genie::allow_pub_on_non_entrypoint].",
+            method.sig.ident
+        ),
+    ))
 }
 
 // =============================================================================

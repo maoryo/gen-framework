@@ -9,7 +9,7 @@ use gen_rpc_client::types::{
     ActivationId, ActivationInfo, Base64Bytes, ConsumedGas, TraceId, TraceInfo, ViewResult,
 };
 use rpc_types::{
-    BlockIndex, ContractDetails, GetComponentResponse, GetContractResponse, GetEntityResponse,
+    BlockIndex, ContractDetails, GetAccountResponse, GetComponentResponse, GetContractResponse,
 };
 use vm_primitives::gvm::{
     ComponentOwner, ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
@@ -284,13 +284,13 @@ fn create_cli_gvm_component_header(entity_id: &EntityId, index: u32) -> GvmCompo
         .build()
 }
 
-/// Creates an entity response for testing (CLI-compatible).
-pub fn create_entity_info() -> GetEntityResponse {
+/// Creates an account response for testing (CLI-compatible).
+pub fn create_entity_info() -> GetAccountResponse {
     let entity_id = create_entity_id();
     let owner = ComponentOwner::signer(EntityIdSigner::from(entity_id));
     let gvm_header = create_cli_gvm_component_header(&entity_id, 0);
     let component_id = GvmComponentId::new(entity_id, gvm_header);
-    GetEntityResponse::new(owner, vec![component_id])
+    GetAccountResponse::new(owner, vec![component_id])
 }
 
 /// Creates an activation info for testing (CLI-compatible).

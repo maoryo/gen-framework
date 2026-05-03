@@ -202,6 +202,295 @@ mod tests {
         );
     }
 
+    #[test]
+    fn public_method_without_entrypoint_attr_errors() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod missing_attr_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        pub async fn transfer() -> Result<()> {
+                            Ok(())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains(
+                "Public method `transfer` inside a #[contract] component impl must declare one of"
+            ) && result_str.contains("#[genie::allow_pub_on_non_entrypoint]"),
+            "Expected missing entrypoint error, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn allowed_public_non_entrypoint_method_passes() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod allowed_pub_helper_test {
+                pub mod root {
+                    use genie::{allow_pub_on_non_entrypoint, deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        #[allow_pub_on_non_entrypoint]
+                        pub async fn transfer() -> Result<()> {
+                            Ok(())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            !result_str.contains("compile_error"),
+            "Expected allowed helper method to pass, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn entrypoint_method_without_pub_errors() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod private_entrypoint_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains("Entrypoint method `deploy` inside a #[contract] component impl must be declared `pub`"),
+            "Expected private entrypoint error, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn private_non_entrypoint_helper_passes() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod private_helper_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        fn helper() -> u64 {
+                            0
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            !result_str.contains("compile_error"),
+            "Expected private helper method to pass, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn pub_crate_non_entrypoint_helper_passes() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod pub_crate_helper_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        pub(crate) fn helper() -> u64 {
+                            0
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            !result_str.contains("compile_error"),
+            "Expected pub(crate) helper method to pass, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn pub_super_non_entrypoint_helper_passes() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod pub_super_helper_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        pub(super) fn helper() -> u64 {
+                            0
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            !result_str.contains("compile_error"),
+            "Expected pub(super) helper method to pass, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn pub_crate_entrypoint_method_errors() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod pub_crate_entrypoint_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub(crate) async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains(
+                "Entrypoint method `deploy` inside a #[contract] component impl must be declared `pub`"
+            ),
+            "Expected pub(crate) entrypoint error, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn pub_super_entrypoint_method_errors() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod pub_super_entrypoint_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        pub(super) async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains(
+                "Entrypoint method `deploy` inside a #[contract] component impl must be declared `pub`"
+            ),
+            "Expected pub(super) entrypoint error, got: {result_str}"
+        );
+    }
+
+    #[test]
+    fn multiple_method_validation_errors_are_combined() {
+        let protocol_module: ItemMod = parse_quote! {
+            pub mod multiple_validation_errors_test {
+                pub mod root {
+                    use genie::{deploy, Result};
+
+                    pub struct Root;
+
+                    impl Root {
+                        #[deploy]
+                        async fn deploy() -> Result<Self> {
+                            Ok(Self)
+                        }
+
+                        pub fn helper_without_entrypoint() -> Result<()> {
+                            Ok(())
+                        }
+                    }
+                }
+            }
+        };
+
+        let result = contract_macro_impl(TokenStream2::new(), quote! { #protocol_module });
+        let result_str = result.to_string();
+
+        assert!(
+            result_str.contains("Entrypoint method `deploy` inside a #[contract] component impl must be declared `pub`"),
+            "Expected private entrypoint error, got: {result_str}"
+        );
+        assert!(
+            result_str.contains(
+                "Public method `helper_without_entrypoint` inside a #[contract] component impl must declare one of"
+            ),
+            "Expected public helper classification error, got: {result_str}"
+        );
+    }
+
     // =========================================================================
     // Tests for validate_install_first_param error cases
     // These test the validation of install function first parameter signatures

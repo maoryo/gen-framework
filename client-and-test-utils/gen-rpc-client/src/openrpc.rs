@@ -18,12 +18,12 @@ use prost::Message;
 use prost_types::FileDescriptorSet;
 use rpc_types::{
     Amount, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse,
-    GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest,
-    GetBalancesRequest, GetBalancesResponse, GetBlockRequest, GetComponentRequest,
-    GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
-    GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
-    GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
-    SubmitActivationRequest, ViewRequest,
+    GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse,
+    GetActivationRequest, GetBalanceRequest, GetBalancesRequest, GetBalancesResponse,
+    GetBlockRequest, GetComponentRequest, GetComponentResponse, GetContractRequest,
+    GetContractResponse, GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse,
+    GetStorageAtRequest, GetTraceRequest, GetVersionRequest, GetVersionResponse,
+    SimulateActivationRequest, SubmitActivationRequest, ViewRequest,
 };
 use schemars::JsonSchema;
 
@@ -102,8 +102,8 @@ fn add_public_method_from_proto(builder: &mut RpcModuleDocBuilder, proto_method_
             builder,
             MethodDoc::builder()
                 .name("gen_getBalance")
-                .description("Returns the routed fungible balance for an entity.")
-                .request_description("GetBalanceRequest containing the entity ID and an optional contract override")
+                .description("Returns the routed fungible balance for an account.")
+                .request_description("GetBalanceRequest containing the account and an optional contract override")
                 .result_description("Balance amount for the requested contract, or the configured GEN contract when omitted")
                 .build(),
         ),
@@ -111,8 +111,8 @@ fn add_public_method_from_proto(builder: &mut RpcModuleDocBuilder, proto_method_
             builder,
             MethodDoc::builder()
                 .name("gen_getBalances")
-                .description("Returns all configured fungible balances for an entity.")
-                .request_description("GetBalancesRequest containing the entity ID")
+                .description("Returns all configured fungible balances for an account.")
+                .request_description("GetBalancesRequest containing the account")
                 .result_description("GetBalancesResponse containing balances keyed by contract")
                 .build(),
         ),
@@ -194,13 +194,13 @@ fn add_public_method_from_proto(builder: &mut RpcModuleDocBuilder, proto_method_
                 .result_description("GetTraceResponse containing activation IDs")
                 .build(),
         ),
-        "GetEntity" => add_method::<GetEntityRequest, GetEntityResponse>(
+        "GetAccount" => add_method::<GetAccountRequest, GetAccountResponse>(
             builder,
             MethodDoc::builder()
-                .name("gen_getEntity")
-                .description("Returns entity details by id.")
-                .request_description("GetEntityRequest containing the entity ID")
-                .result_description("Entity details including owner and components")
+                .name("gen_getAccount")
+                .description("Returns account details by address.")
+                .request_description("GetAccountRequest containing the account")
+                .result_description("Account details including owner and components")
                 .build(),
         ),
         "GetActivation" => add_method::<GetActivationRequest, GetActivationResponse>(

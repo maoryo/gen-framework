@@ -21,6 +21,7 @@ pub(crate) const SELF_REFS_MODULE_NAME: &str = "self_refs";
 pub(crate) const MIN_GAS: &str = "min_gas";
 pub(crate) const MAX_GAS: &str = "max_gas";
 pub(crate) const GAS: &str = "gas";
+pub(crate) const ALLOW_PUB_ON_NON_ENTRYPOINT: &str = "allow_pub_on_non_entrypoint";
 
 // Generated type name suffixes
 pub(crate) const CLIENT_SUFFIX: &str = "Client";

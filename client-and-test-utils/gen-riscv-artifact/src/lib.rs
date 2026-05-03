@@ -8,10 +8,12 @@ use borsh::io::{
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use bytes::Bytes;
+use gen_contract_metadata::abi::Abi;
+use gen_contract_metadata::abi::abi_v1::{ABI_HEADER_SIZE, ABI_MAGIC, ABI_VERSION, AbiContract};
 use gen_contract_metadata::entry_point_configuration::EntryPointConfiguration;
 use gen_digest::HashDigest;
-use gen_macro_runtime::read_json_from_riscv_section;
 use gen_serialization::GenSafeSerialize;
+use object::{Object, ObjectSection};
 use sha2::{Digest as _, Sha256};
 use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
@@ -22,8 +24,109 @@ use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 const FRAME_HEADER_SIZE_IN_BYTES: usize = size_of::<ArtifactWireHeader>();
 const FRAME_DESERIALIZE_INITIAL_CAPACITY_IN_BYTES: usize = 1_024;
 
-// Generate the reader function for the "abi" section
-read_json_from_riscv_section!("abi");
+const ABI_SECTION_NAME: &str = ".gen.abi";
+
+/// Reads embedded ABI data from a RISC-V ELF binary payload.
+///
+/// Parses the ELF, locates the `.gen.abi` rodata section, validates its header
+/// (magic + version + JSON length), and deserializes the JSON payload into an [`Abi`].
+pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
+    let obj = object::File::parse(payload).map_err(|e| {
+        format!("Failed to parse RISC-V ELF binary (section '{ABI_SECTION_NAME}'): {e}")
+    })?;
+
+    match obj.architecture() {
+        object::Architecture::Riscv32 | object::Architecture::Riscv64 => {}
+        other => {
+            return Err(format!(
+                "Expected RISC-V binary for section '{ABI_SECTION_NAME}', found {other:?}"
+            ));
+        }
+    }
+
+    let section = obj
+        .section_by_name(ABI_SECTION_NAME)
+        .ok_or_else(|| format!("Section '{ABI_SECTION_NAME}' not found in RISC-V binary"))?;
+
+    let section_data = section
+        .data()
+        .map_err(|e| format!("Failed to read section data for '{ABI_SECTION_NAME}': {e}"))?;
+
+    if section_data.len() < ABI_HEADER_SIZE {
+        return Err(format!(
+            "Section '{ABI_SECTION_NAME}' too short: {} bytes (minimum {ABI_HEADER_SIZE} bytes for header)",
+            section_data.len()
+        ));
+    }
+
+    const FIELD_SIZE: usize = size_of::<u64>();
+    let read_u64 = |bytes: &[u8], field_name: &str| -> Result<u64, String> {
+        Ok(u64::from_le_bytes(bytes.try_into().map_err(|_| {
+            format!("Failed to read {field_name} from header in section '{ABI_SECTION_NAME}'")
+        })?))
+    };
+
+    let magic = read_u64(&section_data[0..FIELD_SIZE], "magic number")?;
+    let version = read_u64(&section_data[FIELD_SIZE..FIELD_SIZE * 2], "version")?;
+    let json_len = read_u64(
+        &section_data[FIELD_SIZE * 2..ABI_HEADER_SIZE],
+        "JSON length",
+    )?;
+
+    if magic != ABI_MAGIC {
+        return Err(format!(
+            "Invalid magic number in section '{ABI_SECTION_NAME}': got 0x{magic:016x}, expected 0x{ABI_MAGIC:016x}"
+        ));
+    }
+
+    match version {
+        v if v == ABI_VERSION => {}
+        v if v > ABI_VERSION => {
+            return Err(format!(
+                "Unsupported ABI version in section '{ABI_SECTION_NAME}': binary uses version {v}, but this reader only supports up to version {ABI_VERSION}. Please update your tools."
+            ));
+        }
+        v => {
+            return Err(format!(
+                "Invalid ABI version in section '{ABI_SECTION_NAME}': got version {v}, expected version {ABI_VERSION}"
+            ));
+        }
+    }
+
+    if json_len == 0 {
+        return Err(format!(
+            "JSON length cannot be zero in section '{ABI_SECTION_NAME}'"
+        ));
+    }
+
+    let json_len_usize: usize = usize::try_from(json_len).map_err(|_| {
+        format!("JSON length {json_len} does not fit in usize for section '{ABI_SECTION_NAME}'")
+    })?;
+    let available = section_data.len().saturating_sub(ABI_HEADER_SIZE);
+    if json_len_usize > available {
+        return Err(format!(
+            "JSON length {json_len_usize} exceeds available data {available} bytes in section '{ABI_SECTION_NAME}'"
+        ));
+    }
+
+    let json_end = ABI_HEADER_SIZE
+        .checked_add(json_len_usize)
+        .ok_or_else(|| format!("JSON end offset overflow in section '{ABI_SECTION_NAME}'"))?;
+    if json_end > section_data.len() {
+        return Err(format!(
+            "Section '{ABI_SECTION_NAME}' too short to contain complete JSON data"
+        ));
+    }
+
+    let json_bytes = &section_data[ABI_HEADER_SIZE..json_end];
+    let json_str = core::str::from_utf8(json_bytes)
+        .map_err(|e| format!("Invalid UTF-8 in JSON data for section '{ABI_SECTION_NAME}': {e}"))?;
+
+    let abi_contract: AbiContract = serde_json::from_str(json_str).map_err(|e| {
+        format!("Failed to deserialize ABI v1 from section '{ABI_SECTION_NAME}': {e}")
+    })?;
+    Ok(Abi::V1(abi_contract))
+}
 
 /// Error type for framed RISC-V artifact encoding/decoding operations.
 #[derive(Debug, Error)]

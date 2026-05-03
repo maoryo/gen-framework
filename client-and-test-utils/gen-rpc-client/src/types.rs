@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use rpc_types::{
-    Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetActivationRequest, GetBlockRequest,
-    GetComponentRequest, GetEntityRequest, GetStorageAtRequest, GetTraceRequest, GetVersionRequest,
-    GetVersionResponse, RPC_PROTOCOL_VERSION, RPC_PROTOCOL_VERSION_HEADER_NAME,
-    SimulateActivationRequest, U64String, U128String,
+    Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetAccountRequest,
+    GetActivationRequest, GetBlockRequest, GetComponentRequest, GetStorageAtRequest,
+    GetTraceRequest, GetVersionRequest, GetVersionResponse, RPC_PROTOCOL_VERSION,
+    RPC_PROTOCOL_VERSION_HEADER_NAME, SimulateActivationRequest, U64String, U128String,
 };
 pub use rpc_types::{GetAbiByContractCodeIdRequest, GetAbiByContractIdRequest, GetContractRequest};
 
@@ -26,6 +26,7 @@ pub use vm_primitives::ComponentId;
 pub use vm_primitives::EntityId;
 pub use vm_primitives::H256 as StorageKey;
 pub use vm_primitives::TransactionId as TraceId;
+pub use vm_primitives::gvm::GvmAccount;
 pub use vm_primitives::gvm::GvmComponentId;
 pub use vm_primitives::gvm::{ComponentOwner, DefaultGvmOrigin};
 

@@ -16,16 +16,16 @@ use gen_rpc_wire::{
 };
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
-    GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest, GetBalancesRequest,
-    GetBalancesResponse, GetBlockRequest, GetComponentRequest, GetComponentResponse,
-    GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
-    GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
+    GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
+    GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest,
+    GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse,
+    GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetStorageAtRequest,
     GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
     SubmitActivationRequest, ViewRequest,
 };
-use vm_primitives::gvm::{GvmComponentId, GvmContract, GvmContractCodeId};
+use vm_primitives::gvm::{GvmAccount, GvmComponentId, GvmContract, GvmContractCodeId};
 use vm_primitives::{
-    ComponentId, EddsaSignature, EntityId, H256, TransactionId,
+    ComponentId, EddsaSignature, H256, TransactionId,
     external_activation::{ChainId, ExternalActivationVersion, PayloadEncodingVersion},
 };
 
@@ -37,6 +37,7 @@ use crate::activation_options::ActivationOptions;
 use crate::activation_result::TraceOutcome;
 use crate::activation_tree::{ActivationTree, collect_activation_tree};
 use crate::errors::{ActivationPollingError, Result, SdkError, TransportError};
+use crate::faucet::FaucetTransferOptions;
 use crate::gen_signer::{GenPublicKey, GenSigner, SignerError};
 use crate::wait_strategy::{TokioSleepStrategy, WaitStrategy};
 
@@ -566,46 +567,46 @@ impl GenClient {
     ///
     /// # Returns
     ///
-    /// A `GetEntityResponse` containing the entity owner and installed
+    /// A `GetAccountResponse` containing the account owner and installed
     /// components.
     ///
     /// # Errors
     ///
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn get_entity(&self, entity_id: EntityId) -> Result<GetEntityResponse> {
+    pub async fn get_account(&self, account: GvmAccount) -> Result<GetAccountResponse> {
         self.client
-            .get_entity(GetEntityRequest::new(entity_id))
+            .get_account(GetAccountRequest::new(account))
             .await
             .map_err(SdkError::from)
     }
 
-    /// Returns the default GEN token balance for an entity.
+    /// Returns the default GEN token balance for an account.
     ///
     /// # Arguments
     ///
-    /// * `entity_id` - The entity to query
+    /// * `account` - The account to query
     ///
     /// # Returns
     ///
-    /// The configured default GEN balance amount for the entity.
+    /// The configured default GEN balance amount for the account.
     ///
     /// # Errors
     ///
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn get_balance(&self, entity_id: EntityId) -> Result<gen_rpc_client::types::Amount> {
+    pub async fn get_balance(&self, account: GvmAccount) -> Result<gen_rpc_client::types::Amount> {
         self.client
-            .get_balance(GetBalanceRequest::new(entity_id))
+            .get_balance(GetBalanceRequest::new(account))
             .await
             .map_err(SdkError::from)
     }
 
-    /// Returns all fungible balances for an entity.
+    /// Returns all fungible balances for an account.
     ///
     /// # Arguments
     ///
-    /// * `entity_id` - The entity to query
+    /// * `account` - The account to query
     ///
     /// # Returns
     ///
@@ -615,9 +616,9 @@ impl GenClient {
     ///
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn get_balances(&self, entity_id: EntityId) -> Result<GetBalancesResponse> {
+    pub async fn get_balances(&self, account: GvmAccount) -> Result<GetBalancesResponse> {
         self.client
-            .get_balances(GetBalancesRequest::new(entity_id))
+            .get_balances(GetBalancesRequest::new(account))
             .await
             .map_err(SdkError::from)
     }
@@ -803,30 +804,43 @@ impl GenClient {
             .map_err(SdkError::from)
     }
 
-    // -- Test helpers -----------------------------------------------------
+    // -- Faucet helpers ---------------------------------------------------
 
-    /// Bootstraps an entity via the faucet entity (test-only).
+    /// Submits an activation signed by the faucet entity's well-known key.
     ///
-    /// Calls `Account::create_entity_with_id` on the faucet entity to create
-    /// a canonically owned entity at the requested ID.
+    /// Two flows:
     ///
-    /// # Arguments
+    /// * `transfer.is_none()` — submits `Account::create_entity_with_id(account)`
+    ///   on the faucet entity, creating an empty canonically-owned account at
+    ///   `account`.
+    /// * `transfer.is_some()` — submits a faucet-signed `transfer` (or
+    ///   `transfer_with_confirmation` when `transfer.with_confirmation` is
+    ///   true) from the faucet's holder for `transfer.token_contract`
+    ///   (defaults to the genesis FT) to `account`'s holder. The FT
+    ///   contract auto-creates the recipient account if it doesn't exist,
+    ///   so passing a non-existent `account` produces a fully-set-up
+    ///   funded account from a single activation.
     ///
-    /// * `entity_id` - The entity to create
-    ///
-    /// # Returns
-    ///
-    /// The activation ID of the submitted entity-creation activation.
+    /// Construct `transfer` via `FaucetTransferOptions::builder()`.
     ///
     /// # Errors
     ///
     /// * `SdkError::Encode` if the payload cannot be built
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn faucet(&self, entity_id: EntityId) -> Result<ActivationId> {
+    pub async fn faucet(
+        &self,
+        account: GvmAccount,
+        transfer: Option<FaucetTransferOptions>,
+    ) -> Result<ActivationId> {
         let payload =
-            crate::faucet::build_create_entity_payload(entity_id).map_err(SdkError::Encode)?;
-        let activation = self.build_faucet_activation(&payload)?;
+            match transfer {
+                None => crate::faucet::build_create_account_payload(account)
+                    .map_err(SdkError::Encode)?,
+                Some(options) => crate::faucet::build_transfer_payload(account, options)
+                    .map_err(SdkError::Encode)?,
+            };
+        let activation = self.sign_with_faucet_key(&payload)?;
         self.submit_activation(&activation).await
     }
 
@@ -865,10 +879,7 @@ impl GenClient {
         Self::encode_borsh_payload(&signed_activation)
     }
 
-    fn build_faucet_activation(
-        &self,
-        payload: &ActivationPayload,
-    ) -> Result<GenExternalActivation> {
+    fn sign_with_faucet_key(&self, payload: &ActivationPayload) -> Result<GenExternalActivation> {
         let faucet_private_key_bytes =
             zeroize::Zeroizing::new(crate::faucet::private_key().to_bytes());
         let faucet_signer =

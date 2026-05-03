@@ -24,10 +24,10 @@ use jsonrpsee::{
 };
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
-    GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest, GetBalancesRequest,
-    GetBalancesResponse, GetBlockRequest, GetComponentRequest, GetComponentResponse,
-    GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
-    GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
+    GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
+    GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest,
+    GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse,
+    GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetStorageAtRequest,
     GetTraceRequest, GetVersionRequest, GetVersionResponse, RPC_PROTOCOL_VERSION,
     SimulateActivationRequest, SubmitActivationRequest, ViewRequest,
 };
@@ -131,7 +131,7 @@ impl<TRequest, TResponse> MockRpcMethod<TRequest, TResponse> {
 
 #[derive(Clone, Default)]
 struct CliCompatState {
-    entities_by_id: Arc<Mutex<HashMap<EntityId, GetEntityResponse>>>,
+    entities_by_id: Arc<Mutex<HashMap<EntityId, GetAccountResponse>>>,
     traces_by_activation_id: Arc<Mutex<HashMap<ActivationId, TraceInfo>>>,
     activations_by_id: Arc<Mutex<HashMap<ActivationId, ActivationInfo>>>,
 }
@@ -153,8 +153,8 @@ pub struct MockRpcService {
     pub simulate_activation: MockRpcMethod<SimulateActivationRequest, SimulateActivationResponse>,
     /// Mock for `get_activation` RPC.
     pub get_activation: MockRpcMethod<GetActivationRequest, GetActivationResponse>,
-    /// Mock for `get_entity` RPC.
-    pub get_entity: MockRpcMethod<GetEntityRequest, GetEntityResponse>,
+    /// Mock for `get_account` RPC.
+    pub get_account: MockRpcMethod<GetAccountRequest, GetAccountResponse>,
     /// Mock for `get_balance` RPC.
     pub get_balance: MockRpcMethod<GetBalanceRequest, Amount>,
     /// Mock for `get_balances` RPC.
@@ -192,7 +192,7 @@ impl MockRpcService {
             view: MockRpcMethod::default(),
             simulate_activation: MockRpcMethod::default(),
             get_activation: MockRpcMethod::default(),
-            get_entity: MockRpcMethod::default(),
+            get_account: MockRpcMethod::default(),
             get_balance: MockRpcMethod::default(),
             get_balances: MockRpcMethod::default(),
             get_current_block_index: MockRpcMethod::default(),
@@ -232,8 +232,8 @@ impl MockRpcService {
             .insert(*id.activation_id(), trace);
     }
 
-    /// Stores an entity response keyed by entity ID for CLI-compatible lookups.
-    pub async fn add_entity_rpc(&self, id: &EntityId, entity: GetEntityResponse) {
+    /// Stores an account response keyed by entity ID for CLI-compatible lookups.
+    pub async fn add_entity_rpc(&self, id: &EntityId, entity: GetAccountResponse) {
         self.cli_compat_state
             .entities_by_id
             .lock()
@@ -379,10 +379,10 @@ impl GenRpcApiServer for MockRpcService {
         Err(method_not_queued())
     }
 
-    async fn get_entity(&self, request: GetEntityRequest) -> RpcResult<GetEntityResponse> {
-        let entity_id = request.entity_id();
-        self.get_entity.record_request(request).await;
-        if let Some(response) = self.get_entity.take_queued_response().await {
+    async fn get_account(&self, request: GetAccountRequest) -> RpcResult<GetAccountResponse> {
+        let entity_id = request.account().entity_id();
+        self.get_account.record_request(request).await;
+        if let Some(response) = self.get_account.take_queued_response().await {
             return response;
         }
         if self.cli_compat_enabled {
@@ -396,7 +396,7 @@ impl GenRpcApiServer for MockRpcService {
             return stored.ok_or_else(|| {
                 ErrorObjectOwned::owned(
                     -32000,
-                    format!("Entity not found: {entity_id}"),
+                    format!("Account not found: {entity_id}"),
                     None::<()>,
                 )
             });
@@ -559,26 +559,30 @@ mod tests {
         let entity_id = EntityId::from_bytes([42; 32]);
 
         // Queue a response
-        let expected = GetEntityResponse::new(
+        let expected = GetAccountResponse::new(
             vm_primitives::gvm::ComponentOwner::signer(vm_primitives::EntityIdSigner::from(
                 entity_id,
             )),
             vec![],
         );
         mock.service
-            .get_entity
+            .get_account
             .push_response(Ok(expected.clone()))
             .await;
 
         // Call the RPC
-        let result = mock.client.get_entity(entity_id).await.expect("get_entity");
+        let result = mock
+            .client
+            .get_account(entity_id.into())
+            .await
+            .expect("get_account");
 
         // Verify response - compare owner values
         assert_eq!(result.owner, expected.owner);
 
         // Verify request was recorded
-        let request = mock.service.get_entity.take_request().await;
-        assert_eq!(request.entity_id(), entity_id);
+        let request = mock.service.get_account.take_request().await;
+        assert_eq!(request.account().entity_id(), entity_id);
     }
 
     #[tokio::test]
@@ -587,7 +591,7 @@ mod tests {
         let entity_id = EntityId::from_bytes([42; 32]);
 
         // Don't queue any response
-        let result = mock.client.get_entity(entity_id).await;
+        let result = mock.client.get_account(entity_id.into()).await;
 
         // Should fail with "no queued response" error
         assert!(result.is_err());

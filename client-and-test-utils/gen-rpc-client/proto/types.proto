@@ -53,6 +53,12 @@ message TraceId {
   bytes value = 1 [(buf.validate.field).bytes.len = 64];
 }
 
+// Account identifier in the Gen VM. Wraps a 32-byte EntityId; the implicit
+// component index of 0 is not encoded on the gRPC wire.
+message GvmAccount {
+  bytes value = 1 [(buf.validate.field).bytes.len = 32];
+}
+
 message GvmContract {
   bytes value = 1 [(buf.validate.field).bytes.len = 36];
 }

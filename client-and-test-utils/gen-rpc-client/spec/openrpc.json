@@ -60,6 +60,28 @@
       }
     },
     {
+      "name": "gen_getAccount",
+      "description": "Returns account details by address.",
+      "params": [
+        {
+          "name": "request",
+          "description": "GetAccountRequest containing the account",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/GetAccountRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "description": "Account details including owner and components",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/GetAccountResponse"
+        }
+      }
+    },
+    {
       "name": "gen_getActivation",
       "description": "Returns activation details by id. Returns JSON-RPC NOT_FOUND if the activation does not exist.",
       "params": [
@@ -83,11 +105,11 @@
     },
     {
       "name": "gen_getBalance",
-      "description": "Returns the routed fungible balance for an entity.",
+      "description": "Returns the routed fungible balance for an account.",
       "params": [
         {
           "name": "request",
-          "description": "GetBalanceRequest containing the entity ID and an optional contract override",
+          "description": "GetBalanceRequest containing the account and an optional contract override",
           "required": true,
           "schema": {
             "$ref": "#/components/schemas/GetBalanceRequest"
@@ -105,11 +127,11 @@
     },
     {
       "name": "gen_getBalances",
-      "description": "Returns all configured fungible balances for an entity.",
+      "description": "Returns all configured fungible balances for an account.",
       "params": [
         {
           "name": "request",
-          "description": "GetBalancesRequest containing the entity ID",
+          "description": "GetBalancesRequest containing the account",
           "required": true,
           "schema": {
             "$ref": "#/components/schemas/GetBalancesRequest"
@@ -210,28 +232,6 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/GetCurrentBlockIndexResponse"
-        }
-      }
-    },
-    {
-      "name": "gen_getEntity",
-      "description": "Returns entity details by id.",
-      "params": [
-        {
-          "name": "request",
-          "description": "GetEntityRequest containing the entity ID",
-          "required": true,
-          "schema": {
-            "$ref": "#/components/schemas/GetEntityRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "description": "Entity details including owner and components",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/GetEntityResponse"
         }
       }
     },
@@ -1864,6 +1864,43 @@
           }
         }
       },
+      "GetAccountRequest": {
+        "description": "Request for the GetAccount RPC.\n\nContains the account to query.",
+        "type": "object",
+        "required": [
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/GvmAccount"
+          }
+        }
+      },
+      "GetAccountResponse": {
+        "description": "Response payload returned by the GetAccount RPC.\n\nContains the account owner and installed components.",
+        "type": "object",
+        "required": [
+          "components",
+          "owner"
+        ],
+        "properties": {
+          "components": {
+            "description": "Components installed on the account.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GvmComponentId"
+            }
+          },
+          "owner": {
+            "description": "Owner of the account.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComponentOwner"
+              }
+            ]
+          }
+        }
+      },
       "GetActivationRequest": {
         "description": "Request for the GetActivation RPC.\n\nContains the activation identifier to query.",
         "type": "object",
@@ -1889,14 +1926,14 @@
         }
       },
       "GetBalanceRequest": {
-        "description": "Request for the GetBalance RPC.\n\nContains the entity identifier being queried and an optional contract override.",
+        "description": "Request for the GetBalance RPC.\n\nContains the account being queried and an optional contract override.",
         "type": "object",
         "required": [
-          "entity_id"
+          "account"
         ],
         "properties": {
-          "entity_id": {
-            "$ref": "#/components/schemas/EntityId"
+          "account": {
+            "$ref": "#/components/schemas/GvmAccount"
           },
           "gvm_contract": {
             "anyOf": [
@@ -1911,14 +1948,14 @@
         }
       },
       "GetBalancesRequest": {
-        "description": "Request for the GetBalances RPC.\n\nContains the entity identifier whose balances are being queried.",
+        "description": "Request for the GetBalances RPC.\n\nContains the account whose balances are being queried.",
         "type": "object",
         "required": [
-          "entity_id"
+          "account"
         ],
         "properties": {
-          "entity_id": {
-            "$ref": "#/components/schemas/EntityId"
+          "account": {
+            "$ref": "#/components/schemas/GvmAccount"
           }
         }
       },
@@ -2068,43 +2105,6 @@
           }
         }
       },
-      "GetEntityRequest": {
-        "description": "Request for the GetEntity RPC.\n\nContains the entity identifier to query.",
-        "type": "object",
-        "required": [
-          "entity_id"
-        ],
-        "properties": {
-          "entity_id": {
-            "$ref": "#/components/schemas/EntityId"
-          }
-        }
-      },
-      "GetEntityResponse": {
-        "description": "Response payload returned by the GetEntity RPC.\n\nContains the entity owner and installed components.",
-        "type": "object",
-        "required": [
-          "components",
-          "owner"
-        ],
-        "properties": {
-          "components": {
-            "description": "Components installed on the entity.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GvmComponentId"
-            }
-          },
-          "owner": {
-            "description": "Owner of the entity.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ComponentOwner"
-              }
-            ]
-          }
-        }
-      },
       "GetStorageAtRequest": {
         "description": "Request for the GetStorageAt RPC.\n\nContains the component identifier and storage key to query.",
         "type": "object",
@@ -2167,6 +2167,14 @@
             "type": "string"
           }
         }
+      },
+      "GvmAccount": {
+        "title": "GvmAccount",
+        "description": "Bech32m-encoded GvmAccount: HRP grd@ over 36 bytes (entity_id || 0u32_LE).",
+        "type": "string",
+        "maxLength": 69,
+        "minLength": 69,
+        "pattern": "^grd@1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{64}$"
       },
       "GvmComponentCodeId": {
         "description": "Uniquely represents a single code artifact.\n\nA code artifact is identified by the push that uploaded it and the role index within that push. This is used to identify executable code in the GVM.",

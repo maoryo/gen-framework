@@ -6,10 +6,10 @@ use jsonrpsee::core::RpcResult;
 use jsonrpsee::proc_macros::rpc;
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
-    GetAbiByContractIdResponse, GetActivationRequest, GetBalanceRequest, GetBalancesRequest,
-    GetBalancesResponse, GetBlockRequest, GetComponentRequest, GetComponentResponse,
-    GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest,
-    GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest,
+    GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
+    GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest,
+    GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse,
+    GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetStorageAtRequest,
     GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
     SubmitActivationRequest, ViewRequest,
 };
@@ -45,7 +45,7 @@ use open_rpc::open_rpc;
 /// | `get_abi_by_contract_id`      | `getAbiByContractId`     | `gen_getAbiByContractId`        |
 /// | `get_abi_by_contract_code_id` | `getAbiByContractCodeId` | `gen_getAbiByContractCodeId`    |
 /// | `get_trace`                   | `getTrace`               | `gen_getTrace`                  |
-/// | `get_entity`                  | `getEntity`              | `gen_getEntity`                 |
+/// | `get_account`                 | `getAccount`             | `gen_getAccount`                |
 /// | `get_activation`              | `getActivation`          | `gen_getActivation`             |
 /// | `simulate_activation`         | `simulateActivation`     | `gen_simulateActivation`        |
 ///
@@ -87,10 +87,10 @@ pub trait GenRpcApi {
     #[method(name = "view")]
     async fn view(&self, request: ViewRequest) -> RpcResult<ViewResult>;
 
-    /// Returns the routed fungible balance for an entity.
+    /// Returns the routed fungible balance for an account.
     ///
     /// # Arguments
-    /// - request: The entity ID to query and an optional contract override
+    /// - request: The account to query and an optional contract override
     ///
     /// # Returns
     /// - Balance for the requested contract, or for the configured GEN contract when omitted.
@@ -101,13 +101,13 @@ pub trait GenRpcApi {
     #[method(name = "getBalance")]
     async fn get_balance(&self, request: GetBalanceRequest) -> RpcResult<rpc_types::Amount>;
 
-    /// Returns all configured fungible balances for an entity.
+    /// Returns all configured fungible balances for an account.
     ///
     /// # Arguments
-    /// - request: The entity ID whose balances should be returned
+    /// - request: The account whose balances should be returned
     ///
     /// # Returns
-    /// - Balances for the entity, keyed by contract.
+    /// - Balances for the account, keyed by contract.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
@@ -249,19 +249,19 @@ pub trait GenRpcApi {
     #[method(name = "getTrace")]
     async fn get_trace(&self, request: GetTraceRequest) -> RpcResult<GetTraceResponse>;
 
-    /// Returns entity details by ID.
+    /// Returns account details by ID.
     ///
     /// # Arguments
-    /// - request: The entity ID to look up
+    /// - request: The account to look up
     ///
     /// # Returns
-    /// - Entity details including owner and installed components.
+    /// - Account details including owner and installed components.
     ///
     /// # Errors
     /// - JSON-RPC InvalidParams on bad inputs
     /// - Server error on underlying failures
-    #[method(name = "getEntity")]
-    async fn get_entity(&self, request: GetEntityRequest) -> RpcResult<GetEntityResponse>;
+    #[method(name = "getAccount")]
+    async fn get_account(&self, request: GetAccountRequest) -> RpcResult<GetAccountResponse>;
 
     /// Returns activation details by ID.
     ///

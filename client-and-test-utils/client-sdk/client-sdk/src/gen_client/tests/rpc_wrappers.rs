@@ -3,8 +3,8 @@ use ecalls::types::ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC;
 use gen_activation_wire::decode_gvm_external_operations_payload;
 use rpc_types::RPC_PROTOCOL_VERSION;
 use rstest::rstest;
-use vm_primitives::BlockIndex;
 use vm_primitives::external_activation::ActivationTag;
+use vm_primitives::{BlockIndex, EntityId};
 
 #[test]
 fn client_config_builder_defaults_include_protocol_version_header() {
@@ -189,7 +189,7 @@ async fn submit_activation_returns_id_and_records_request() {
 }
 
 #[tokio::test]
-async fn faucet_returns_id_and_records_request() {
+async fn faucet_create_entity_returns_id_and_records_request() {
     let mock = start_mock().await;
     let entity_id = test_entity_id(90);
     let expected = test_activation_id(91);
@@ -198,7 +198,11 @@ async fn faucet_returns_id_and_records_request() {
         .push_response(Ok(expected))
         .await;
 
-    let result = mock.client.faucet(entity_id).await.expect("should succeed");
+    let result = mock
+        .client
+        .faucet(entity_id.into(), None)
+        .await
+        .expect("should succeed");
     assert_eq!(result, expected);
 
     let request = mock.service.submit_activation.take_request().await;
@@ -217,7 +221,7 @@ async fn faucet_returns_id_and_records_request() {
         decoded.signable_buffer().as_ref(),
         decoded.signature(),
     )
-    .expect("entity faucet activation should be signed by faucet signer");
+    .expect("faucet activation should be signed by faucet signer");
     let config = mock.client.config();
     let default_options = ActivationOptions::default();
     assert_eq!(decoded.header().version().as_u8(), config.version());
@@ -247,6 +251,97 @@ async fn faucet_returns_id_and_records_request() {
         borsh::from_slice(operation.payload().function_call().input.as_ref())
             .expect("decode created entity id");
     assert_eq!(created_entity, entity_id);
+}
+
+#[tokio::test]
+async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forget_transfer() {
+    use crate::faucet::FaucetTransferOptions;
+    use gen_types::AmountInSubunits;
+    let mock = start_mock().await;
+    let recipient = test_entity_id(101);
+    let expected = test_activation_id(102);
+    mock.service
+        .submit_activation
+        .push_response(Ok(expected))
+        .await;
+
+    let faucet_entity = gen_reserved_entities::faucet::entity_id();
+    let options = FaucetTransferOptions::builder()
+        .amount(AmountInSubunits::new(1_000))
+        .build();
+    let result = mock
+        .client
+        .faucet(recipient.into(), Some(options))
+        .await
+        .expect("should succeed");
+    assert_eq!(result, expected);
+
+    let request = mock.service.submit_activation.take_request().await;
+    let decoded = decode_submit_request(request);
+    let faucet_signer = GenSigner::from_private_key_bytes(&crate::faucet::private_key().to_bytes())
+        .expect("valid faucet signer");
+
+    assert_eq!(
+        decoded.to(),
+        faucet_entity,
+        "transfer activation must be addressed to the faucet (sender)"
+    );
+    assert_eq!(
+        decoded.signer(),
+        faucet_signer.public_key().to_wire_public_key()
+    );
+    GenSigner::verify(
+        faucet_signer.public_key(),
+        decoded.signable_buffer().as_ref(),
+        decoded.signature(),
+    )
+    .expect("faucet transfer activation should be signed by the faucet signer");
+
+    let operations = decode_gvm_external_operations_payload(decoded.operations_payload())
+        .expect("decode faucet operations");
+    assert_eq!(operations.len(), 1);
+    let operation = &operations[0];
+    assert_eq!(
+        operation.payload().function_call().entry_point,
+        crate::faucet::FAUCET_TRANSFER_METHOD,
+    );
+}
+
+#[tokio::test]
+async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
+    use crate::faucet::FaucetTransferOptions;
+    use gen_types::AmountInSubunits;
+    let mock = start_mock().await;
+    let recipient = test_entity_id(103);
+    let expected = test_activation_id(104);
+    mock.service
+        .submit_activation
+        .push_response(Ok(expected))
+        .await;
+
+    let options = FaucetTransferOptions::builder()
+        .amount(AmountInSubunits::new(1_000))
+        .with_confirmation(true)
+        .build();
+    let activation_id = mock
+        .client
+        .faucet(recipient.into(), Some(options))
+        .await
+        .expect("should succeed");
+    assert_eq!(
+        activation_id, expected,
+        "faucet should return the queued activation id from the RPC response"
+    );
+
+    let request = mock.service.submit_activation.take_request().await;
+    let decoded = decode_submit_request(request);
+    let operations = decode_gvm_external_operations_payload(decoded.operations_payload())
+        .expect("decode faucet operations");
+    assert_eq!(operations.len(), 1);
+    assert_eq!(
+        operations[0].payload().function_call().entry_point,
+        crate::faucet::FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD,
+    );
 }
 
 #[tokio::test]
@@ -296,25 +391,25 @@ async fn get_activation_returns_none_and_records_request() {
 }
 
 #[tokio::test]
-async fn get_entity_returns_response_and_records_request() {
+async fn get_account_returns_response_and_records_request() {
     let mock = start_mock().await;
     let entity_id = test_entity_id(40);
-    let expected = GetEntityResponse::new(test_owner(), vec![test_component_id()]);
+    let expected = GetAccountResponse::new(test_owner(), vec![test_component_id()]);
     mock.service
-        .get_entity
+        .get_account
         .push_response(Ok(expected.clone()))
         .await;
 
     let result = mock
         .client
-        .get_entity(entity_id)
+        .get_account(entity_id.into())
         .await
         .expect("should succeed");
     assert_eq!(result.components, expected.components);
     assert_eq!(result.owner, expected.owner);
 
-    let request = mock.service.get_entity.take_request().await;
-    assert_eq!(request.entity_id(), entity_id);
+    let request = mock.service.get_account.take_request().await;
+    assert_eq!(request.account().entity_id(), entity_id);
 }
 
 #[tokio::test]
@@ -328,13 +423,13 @@ async fn get_balance_returns_amount_and_records_request() {
 
     let result = mock
         .client
-        .get_balance(entity_id)
+        .get_balance(entity_id.into())
         .await
         .expect("should succeed");
     assert_eq!(u128::from(result), 123);
 
     let request = mock.service.get_balance.take_request().await;
-    assert_eq!(request.entity_id(), entity_id);
+    assert_eq!(request.account().entity_id(), entity_id);
 }
 
 #[tokio::test]
@@ -353,13 +448,13 @@ async fn get_balances_returns_response_and_records_request() {
 
     let result = mock
         .client
-        .get_balances(entity_id)
+        .get_balances(entity_id.into())
         .await
         .expect("should succeed");
     assert_eq!(result.balances, expected.balances);
 
     let request = mock.service.get_balances.take_request().await;
-    assert_eq!(request.entity_id(), entity_id);
+    assert_eq!(request.account().entity_id(), entity_id);
 }
 
 #[tokio::test]

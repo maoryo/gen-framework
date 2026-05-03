@@ -11,6 +11,7 @@ mod amount;
 mod base64_bytes;
 mod block_index;
 mod get_abi;
+mod get_account;
 mod get_activation;
 mod get_balance;
 mod get_balances;
@@ -18,7 +19,6 @@ mod get_block;
 mod get_component;
 mod get_contract;
 mod get_current_block_index;
-mod get_entity;
 mod get_storage_at;
 mod get_trace;
 mod simulate;
@@ -35,6 +35,7 @@ pub use get_abi::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
     GetAbiByContractIdResponse,
 };
+pub use get_account::{GetAccountRequest, GetAccountResponse};
 pub use get_activation::GetActivationRequest;
 pub use get_balance::GetBalanceRequest;
 pub use get_balances::{GetBalancesRequest, GetBalancesResponse};
@@ -42,7 +43,6 @@ pub use get_block::GetBlockRequest;
 pub use get_component::{GetComponentRequest, GetComponentResponse};
 pub use get_contract::{ContractDetails, GetContractRequest, GetContractResponse};
 pub use get_current_block_index::{GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse};
-pub use get_entity::{GetEntityRequest, GetEntityResponse};
 pub use get_storage_at::GetStorageAtRequest;
 pub use get_trace::GetTraceRequest;
 pub use simulate::SimulateActivationRequest;

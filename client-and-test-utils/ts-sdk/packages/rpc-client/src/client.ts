@@ -2,7 +2,7 @@
 // Regenerate with: yarn generate
 
 import type { JsonRpcTransport } from "./transport.js";
-import type { ActivationId, Amount, Base64Bytes, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetActivationRequest, GetActivationResponse, GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest, GetBlockResponse, GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetEntityRequest, GetEntityResponse, GetStorageAtRequest, GetTraceRequest, GetTraceResponse, GetVersionRequest, GetVersionResponse, SimulateActivationRequest, SimulateActivationResponse, SubmitActivationRequest, ViewRequest, ViewResult } from "@gen/rpc-types";
+import type { ActivationId, Amount, Base64Bytes, GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest, GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest, GetActivationResponse, GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest, GetBlockResponse, GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetStorageAtRequest, GetTraceRequest, GetTraceResponse, GetVersionRequest, GetVersionResponse, SimulateActivationRequest, SimulateActivationResponse, SubmitActivationRequest, ViewRequest, ViewResult } from "@gen/rpc-types";
 
 export class GenRpcClient {
   constructor(private readonly transport: JsonRpcTransport) {}
@@ -17,17 +17,22 @@ export class GenRpcClient {
     return this.transport.request("gen_getAbiByContractId", [request]);
   }
 
+  /** Returns account details by address. */
+  async getAccount(request: GetAccountRequest): Promise<GetAccountResponse> {
+    return this.transport.request("gen_getAccount", [request]);
+  }
+
   /** Returns activation details by id. Returns JSON-RPC NOT_FOUND if the activation does not exist. */
   async getActivation(request: GetActivationRequest): Promise<GetActivationResponse> {
     return this.transport.request("gen_getActivation", [request]);
   }
 
-  /** Returns the routed fungible balance for an entity. */
+  /** Returns the routed fungible balance for an account. */
   async getBalance(request: GetBalanceRequest): Promise<Amount> {
     return this.transport.request("gen_getBalance", [request]);
   }
 
-  /** Returns all configured fungible balances for an entity. */
+  /** Returns all configured fungible balances for an account. */
   async getBalances(request: GetBalancesRequest): Promise<GetBalancesResponse> {
     return this.transport.request("gen_getBalances", [request]);
   }
@@ -50,11 +55,6 @@ export class GenRpcClient {
   /** Returns the latest finalized block index known to this RPC unit. */
   async getCurrentBlockIndex(request: GetCurrentBlockIndexRequest): Promise<GetCurrentBlockIndexResponse> {
     return this.transport.request("gen_getCurrentBlockIndex", [request]);
-  }
-
-  /** Returns entity details by id. */
-  async getEntity(request: GetEntityRequest): Promise<GetEntityResponse> {
-    return this.transport.request("gen_getEntity", [request]);
   }
 
   /** Returns the raw storage value for a component at a given key. */

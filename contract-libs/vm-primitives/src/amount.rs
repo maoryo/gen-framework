@@ -45,6 +45,11 @@ impl Amount {
         Self(value)
     }
 
+    /// Returns `true` when this amount is exactly zero.
+    pub const fn is_zero(self) -> bool {
+        self.0 == 0
+    }
+
     /// Checked addition. Returns `None` on overflow.
     pub fn checked_add(self, other: Self) -> Option<Self> {
         self.0.checked_add(other.0).map(Self)
@@ -115,6 +120,13 @@ mod tests {
     #[test]
     fn amount_new_returns_wrapped_value() {
         assert_eq!(Amount::new(42), Amount::from(42u128));
+    }
+
+    #[test]
+    fn amount_is_zero_returns_true_only_for_zero() {
+        assert!(Amount::new(0).is_zero());
+        assert!(!Amount::new(1).is_zero());
+        assert!(!Amount::new(u128::MAX).is_zero());
     }
 
     #[test]

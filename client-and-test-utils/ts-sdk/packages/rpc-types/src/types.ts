@@ -357,6 +357,10 @@ export type GvmComponentIndex = number & { readonly __brand: "GvmComponentIndex"
  * Version of a GVM system implementation.
  * */
 export type ContractVersion = number & { readonly __brand: "ContractVersion" };
+/**
+ * Bech32m-encoded GvmAccount: HRP grd@ over 36 bytes (entity_id || 0u32_LE).
+ * */
+export type GvmAccount = string & { readonly __brand: "GvmAccount" };
 /** */
 export type TransactionId = string & { readonly __brand: "TransactionId" };
 
@@ -827,6 +831,29 @@ export interface GetAbiByContractIdResponse {
   abis: Abi[];
 }
 /**
+ * Request for the GetAccount RPC.
+ *
+ * Contains the account to query.
+ * */
+export interface GetAccountRequest {
+  account: GvmAccount;
+}
+/**
+ * Response payload returned by the GetAccount RPC.
+ *
+ * Contains the account owner and installed components.
+ * */
+export interface GetAccountResponse {
+  /**
+   * Components installed on the account.
+   */
+  components: GvmComponentId[];
+  /**
+   * Owner of the account.
+   */
+  owner: ComponentOwner;
+}
+/**
  * Request for the GetActivation RPC.
  *
  * Contains the activation identifier to query.
@@ -843,19 +870,19 @@ export interface GetActivationResponse {
 /**
  * Request for the GetBalance RPC.
  *
- * Contains the entity identifier being queried and an optional contract override.
+ * Contains the account being queried and an optional contract override.
  * */
 export interface GetBalanceRequest {
-  entity_id: EntityId;
+  account: GvmAccount;
   gvm_contract?: GvmContract | null;
 }
 /**
  * Request for the GetBalances RPC.
  *
- * Contains the entity identifier whose balances are being queried.
+ * Contains the account whose balances are being queried.
  * */
 export interface GetBalancesRequest {
-  entity_id: EntityId;
+  account: GvmAccount;
 }
 /**
  * Response payload returned by the GetBalances RPC.
@@ -943,29 +970,6 @@ export interface GetCurrentBlockIndexRequest {}
  * */
 export interface GetCurrentBlockIndexResponse {
   block_index: U64String;
-}
-/**
- * Request for the GetEntity RPC.
- *
- * Contains the entity identifier to query.
- * */
-export interface GetEntityRequest {
-  entity_id: EntityId;
-}
-/**
- * Response payload returned by the GetEntity RPC.
- *
- * Contains the entity owner and installed components.
- * */
-export interface GetEntityResponse {
-  /**
-   * Components installed on the entity.
-   */
-  components: GvmComponentId[];
-  /**
-   * Owner of the entity.
-   */
-  owner: ComponentOwner;
 }
 /**
  * Request for the GetStorageAt RPC.

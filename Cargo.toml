@@ -10,7 +10,6 @@ members = [
     "client-and-test-utils/gen-contract-metadata-macros",
     "client-and-test-utils/gen-contract-metadata-macros-impl",
     "client-and-test-utils/gen-events",
-    "client-and-test-utils/gen-macro-runtime",
     "client-and-test-utils/gen-macros",
     "client-and-test-utils/gen-riscv-artifact",
     "client-and-test-utils/gen-rpc-client",
@@ -221,9 +220,6 @@ path = "contract-libs/gen-errors"
 
 [workspace.dependencies.gen-events]
 path = "client-and-test-utils/gen-events"
-
-[workspace.dependencies.gen-macro-runtime]
-path = "client-and-test-utils/gen-macro-runtime"
 
 [workspace.dependencies.gen-macros]
 path = "client-and-test-utils/gen-macros"
@@ -567,4 +563,4 @@ license = "<TBD>"
 publish = false
 repository = "<TBD>"
 rust-version = "1.95.0"
-version = "0.10.6"
+version = "0.11.0"

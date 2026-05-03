@@ -13,7 +13,9 @@ mod tests {
     fn test_extract_component_info() {
         let component_module: ItemMod = parse_quote! {
             pub mod test_component {
-                use genie::{view, private, install, entry, Result};
+                use genie::{
+                    allow_pub_on_non_entrypoint, entry, install, private, view, Result,
+                };
 
                 pub struct TestStruct;
 
@@ -40,6 +42,7 @@ mod tests {
                         Ok(Self)
                     }
 
+                    #[allow_pub_on_non_entrypoint]
                     pub fn regular_method() -> i32 {
                         0
                     }

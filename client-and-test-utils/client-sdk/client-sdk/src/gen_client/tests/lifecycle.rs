@@ -1,6 +1,7 @@
 use super::*;
 use crate::errors::TracePollingError;
 use rstest::rstest;
+use vm_primitives::EntityId;
 
 const STATUS_PENDING: &str = "pending";
 const STATUS_RUNNING: &str = "running";

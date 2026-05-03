@@ -3,7 +3,8 @@
 //! These events are emitted during token operations and can be observed
 //! by external systems monitoring the blockchain.
 
-use genie::{AmountInSubunits, GvmComponentId, event_type};
+use alloc::string::String;
+use genie::{AmountInSubunits, DefaultGvmOrigin, GvmComponentId, GvmContract, event_type};
 
 // =============================================================================
 // Minting Events
@@ -55,6 +56,10 @@ pub struct ReceivedEvent {
     pub amount_received: AmountInSubunits,
     /// The new balance after receiving.
     pub new_balance: AmountInSubunits,
+    /// The origin that sent the tokens.
+    pub from: DefaultGvmOrigin,
+    /// The recipient holder component.
+    pub to: GvmComponentId,
 }
 
 // =============================================================================
@@ -70,6 +75,21 @@ pub struct BurnedEvent {
     pub holder: GvmComponentId,
     /// The holder's new balance after burning.
     pub new_balance: AmountInSubunits,
+}
+
+// =============================================================================
+// Coin Definition Events
+// =============================================================================
+
+/// Emitted when a fungible token contract is deployed, carrying all metadata
+/// needed to populate the indexer's `coins` table.
+#[event_type]
+pub struct TokenDeployEvent {
+    pub contract_id: GvmContract,
+    pub name: String,
+    pub symbol: String,
+    pub decimals: u8,
+    pub max_supply: AmountInSubunits,
 }
 
 // =============================================================================

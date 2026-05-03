@@ -33,8 +33,8 @@ service GenRpc {
   rpc GetAbiByContractCodeId(GetAbiByContractCodeIdRequest) returns (GetAbiByContractCodeIdResponse);
   // JSON-RPC: gen_getTrace
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
-  // JSON-RPC: gen_getEntity
-  rpc GetEntity(GetEntityRequest) returns (GetEntityResponse);
+  // JSON-RPC: gen_getAccount
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
   // JSON-RPC: gen_getActivation
   rpc GetActivation(GetActivationRequest) returns (GetActivationResponse);
   // JSON-RPC: gen_simulateActivation
@@ -62,7 +62,7 @@ message ViewResponse {
 }
 
 message GetBalanceRequest {
-  EntityId entity_id = 1;
+  GvmAccount account = 1;
   GvmContract gvm_contract = 2;
 }
 
@@ -71,7 +71,7 @@ message GetBalanceResponse {
 }
 
 message GetBalancesRequest {
-  EntityId entity_id = 1;
+  GvmAccount account = 1;
 }
 
 message ContractBalance {
@@ -150,11 +150,11 @@ message GetTraceResponse {
   repeated ActivationId activations = 1;
 }
 
-message GetEntityRequest {
-  EntityId entity_id = 1;
+message GetAccountRequest {
+  GvmAccount account = 1;
 }
 
-message GetEntityResponse {
+message GetAccountResponse {
   ComponentOwner owner = 1;
   repeated GvmComponentId components = 2;
 }

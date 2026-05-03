@@ -5,8 +5,8 @@ use gen_contract_metadata::abi::Abi;
 use gen_contract_metadata::abi::abi_v1::{AbiContract, AbiEncoding, ComponentTypeIndex};
 use gen_rpc_wire::GvmWireExternalOperation;
 use rpc_types::ContractDetails;
-use vm_primitives::VmComponentIndex;
 use vm_primitives::gvm::{ComponentOwner, GvmComponentIndex, GvmPushIndex};
+use vm_primitives::{EntityId, VmComponentIndex};
 
 use super::super::*;
 use crate::test_utils::activation_result_event_ok_bytes;

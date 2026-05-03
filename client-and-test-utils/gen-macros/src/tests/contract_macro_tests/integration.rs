@@ -218,7 +218,7 @@ mod tests {
         let minimal_protocol: ItemMod = parse_quote! {
             pub mod minimal {
                 pub mod root {
-                    use genie::{view, deploy};
+                    use genie::{allow_pub_on_non_entrypoint, deploy, view};
                     pub struct MinimalSystem;
                     impl MinimalSystem {
                         #[deploy]
@@ -504,6 +504,7 @@ mod tests {
                         }
 
                         /// Non-macro method that should be preserved
+                        #[allow_pub_on_non_entrypoint]
                         pub fn helper_method(&self) -> u64 {
                             self.field
                         }

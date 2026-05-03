@@ -96,6 +96,13 @@ pub fn gas(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 
+/// Opt out of the contract macro error for intentionally-public helper methods that are not
+/// contract entrypoints.
+#[proc_macro_attribute]
+pub fn allow_pub_on_non_entrypoint(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
+}
+
 /// Parses a string into a Permissions enum value.
 ///
 /// # Usage

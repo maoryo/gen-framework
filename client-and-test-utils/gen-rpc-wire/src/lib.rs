@@ -33,7 +33,7 @@ pub use signable_activation_data::{
 const OPERATIONS_PAYLOAD_LEN_HEADER_SIZE_IN_BYTES: usize = size_of::<u32>();
 
 /// Default maximum validity window for external activations, measured in blocks.
-pub const DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS: u64 = 3000; // 5 minutes at 100ms block time
+pub const DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS: u64 = 1_000_000;
 
 /// Default `valid_until_block` value used by clients that want a safe default horizon.
 pub const DEFAULT_EXTERNAL_ACTIVATION_VALID_UNTIL_BLOCK_VALUE: u64 =

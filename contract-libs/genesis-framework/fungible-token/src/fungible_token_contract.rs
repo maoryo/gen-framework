@@ -40,7 +40,7 @@ pub mod fungible_token {
     pub mod root {
         use super::self_refs::Holder;
         use crate::fungible_token_errors::FungibleTokenError;
-        use crate::fungible_token_events::MintEvent;
+        use crate::fungible_token_events::{MintEvent, TokenDeployEvent};
         use crate::token_store::{Decimals, Uris};
         use alloc::{format, string::String};
         use genie::{
@@ -102,14 +102,20 @@ pub mod fungible_token {
                 max_supply: Option<AmountInSubunits>,
                 issuer: Option<GvmComponentId>,
             ) -> Result<Self> {
-                let metadata = Metadata::new(
-                    name,
-                    symbol,
-                    decimals,
-                    uris,
-                    max_supply.unwrap_or(DEFAULT_MAX_SUPPLY),
-                    issuer,
-                );
+                let effective_max_supply = max_supply.unwrap_or(DEFAULT_MAX_SUPPLY);
+
+                let context = Self::context();
+                TokenDeployEvent {
+                    contract_id: *context.to.header().contract(),
+                    name: name.clone(),
+                    symbol: symbol.clone(),
+                    decimals: decimals.value(),
+                    max_supply: effective_max_supply,
+                }
+                .emit();
+
+                let metadata =
+                    Metadata::new(name, symbol, decimals, uris, effective_max_supply, issuer);
 
                 Ok(Self {
                     metadata,
@@ -313,7 +319,7 @@ pub mod fungible_token {
             ///
             /// Always returns `Err` - either the original `delivery_error` (if revert succeeded)
             /// or a `MintFailedWithSupplyRevertError` (if revert also failed).
-            pub fn handle_mint_receive_failure(
+            fn handle_mint_receive_failure(
                 &mut self,
                 delivery_error: GvmError,
                 amount: AmountInSubunits,
@@ -675,9 +681,12 @@ pub mod fungible_token {
             pub fn receive(&mut self, amount: AmountInSubunits) -> Result<()> {
                 self.token_store.credit(amount)?;
 
+                let context = Self::context();
                 ReceivedEvent {
                     amount_received: amount,
                     new_balance: self.token_store.balance(),
+                    from: context.from,
+                    to: context.to,
                 }
                 .emit();
 

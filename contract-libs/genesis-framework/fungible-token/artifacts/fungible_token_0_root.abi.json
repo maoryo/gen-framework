@@ -647,6 +647,56 @@
       }
     },
     {
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "Metadata",
       "docs": [
         "Complete metadata for a fungible token.",
@@ -1108,6 +1158,54 @@
               "docs": [
                 "The new total supply after minting."
               ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "TokenDeployEvent",
+      "docs": [
+        "Emitted when a fungible token contract is deployed, carrying all metadata",
+        "needed to populate the indexer's `coins` table."
+      ],
+      "def": {
+        "struct": {
+          "fields": [
+            {
+              "name": "contract_id",
+              "type": {
+                "named": "GvmContract"
+              },
+              "docs": []
+            },
+            {
+              "name": "name",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            },
+            {
+              "name": "symbol",
+              "type": {
+                "primitive": "string"
+              },
+              "docs": []
+            },
+            {
+              "name": "decimals",
+              "type": {
+                "primitive": "u8"
+              },
+              "docs": []
+            },
+            {
+              "name": "max_supply",
+              "type": {
+                "named": "AmountInSubunits"
+              },
+              "docs": []
             }
           ]
         }

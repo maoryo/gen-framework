@@ -5,11 +5,11 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use vm_primitives::{EntityId, gvm::GvmContract};
+use vm_primitives::gvm::{GvmAccount, GvmContract};
 
 /// Request for the GetBalance RPC.
 ///
-/// Contains the entity identifier being queried and an optional contract override.
+/// Contains the account being queried and an optional contract override.
 #[derive(
     Debug,
     Clone,
@@ -22,31 +22,31 @@ use vm_primitives::{EntityId, gvm::GvmContract};
     JsonSchema,
 )]
 pub struct GetBalanceRequest {
-    entity_id: EntityId,
+    account: GvmAccount,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gvm_contract: Option<GvmContract>,
 }
 
 impl GetBalanceRequest {
     /// Creates a new GetBalance request.
-    pub fn new(entity_id: EntityId) -> Self {
+    pub fn new(account: GvmAccount) -> Self {
         Self {
-            entity_id,
+            account,
             gvm_contract: None,
         }
     }
 
     /// Creates a new GetBalance request targeting a specific contract.
-    pub fn with_contract(entity_id: EntityId, gvm_contract: GvmContract) -> Self {
+    pub fn with_contract(account: GvmAccount, gvm_contract: GvmContract) -> Self {
         Self {
-            entity_id,
+            account,
             gvm_contract: Some(gvm_contract),
         }
     }
 
-    /// Returns the entity being queried.
-    pub fn entity_id(&self) -> EntityId {
-        self.entity_id
+    /// Returns the account being queried.
+    pub fn account(&self) -> GvmAccount {
+        self.account
     }
 
     /// Returns the explicitly requested contract, if any.

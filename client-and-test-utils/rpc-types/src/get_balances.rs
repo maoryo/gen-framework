@@ -1,19 +1,18 @@
 //! Types for the GetBalances RPC.
 //!
 //! This module defines the request and response types for querying all
-//! fungible balances owned by an entity.
+//! fungible balances owned by an account.
 
 use crate::Amount;
 use borsh::{BorshDeserialize, BorshSerialize};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use vm_primitives::EntityId;
-use vm_primitives::gvm::GvmContract;
+use vm_primitives::gvm::{GvmAccount, GvmContract};
 
 /// Request for the GetBalances RPC.
 ///
-/// Contains the entity identifier whose balances are being queried.
+/// Contains the account whose balances are being queried.
 #[derive(
     Debug,
     Clone,
@@ -26,18 +25,18 @@ use vm_primitives::gvm::GvmContract;
     JsonSchema,
 )]
 pub struct GetBalancesRequest {
-    entity_id: EntityId,
+    account: GvmAccount,
 }
 
 impl GetBalancesRequest {
     /// Creates a new GetBalances request.
-    pub fn new(entity_id: EntityId) -> Self {
-        Self { entity_id }
+    pub fn new(account: GvmAccount) -> Self {
+        Self { account }
     }
 
-    /// Returns the entity being queried.
-    pub fn entity_id(&self) -> EntityId {
-        self.entity_id
+    /// Returns the account being queried.
+    pub fn account(&self) -> GvmAccount {
+        self.account
     }
 }
 

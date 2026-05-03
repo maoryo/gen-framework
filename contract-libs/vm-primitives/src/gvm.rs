@@ -558,6 +558,217 @@ fn decode_bech32m_root_payload(
     Ok(arr)
 }
 
+/// Account identifier in the Gen VM.
+///
+/// `GvmAccount` is the GVM-facing name for an on-chain account. It is a
+/// newtype wrapper around [`EntityId`] paired with an implicit component
+/// index of [`GVM_ACCOUNT_COMPONENT_INDEX`] (= 0). It is used at the GVM
+/// API surface (RPC request/response types, contract entrypoints) to make
+/// the account-driven model explicit.
+///
+/// # Wire format
+///
+/// - `Display` / `FromStr`: bech32m string with HRP `grd@` over the
+///   36-byte payload `entity_id || GVM_ACCOUNT_COMPONENT_INDEX (0u32 LE)`.
+///   Same encoding as the first comma-separated part of
+///   [`GvmComponentId`]'s `Display`.
+/// - JSON serde: the bech32m string form (via `Display`/`FromStr`).
+/// - Borsh: 32 bytes — the wrapped [`EntityId`]. The implicit account
+///   component index is not serialized.
+#[derive(
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Debug,
+    BorshSerialize,
+    BorshDeserialize,
+    DescribeAbi,
+)]
+#[repr(transparent)]
+pub struct GvmAccount(EntityId);
+
+/// Errors returned when constructing a [`GvmAccount`] from a [`GvmContract`],
+/// [`GvmComponentId`], or its bech32m string form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum GvmAccountParseError {
+    /// String is not valid bech32m (HRP grd@) or has wrong payload length.
+    #[error("Invalid GvmAccount: invalid bech32m or wrong payload length")]
+    InvalidFormat,
+    /// Component index is non-zero. Only index 0 represents an account.
+    #[error("Invalid GvmAccount: component index must be 0, got {actual}")]
+    NonAccountComponentIndex {
+        /// The non-zero component index that was decoded.
+        actual: u32,
+    },
+    /// Component is at index 0 but is not the built-in account (a contract
+    /// has been installed at the account slot).
+    #[error("Invalid GvmAccount: component at index 0 is not the built-in account")]
+    NotBuiltinAccount,
+}
+
+impl GvmAccount {
+    /// Constructs a [`GvmAccount`] from an [`EntityId`].
+    pub const fn new(entity_id: EntityId) -> Self {
+        Self(entity_id)
+    }
+
+    /// Returns the wrapped [`EntityId`].
+    pub const fn entity_id(self) -> EntityId {
+        self.0
+    }
+
+    /// Returns the implicit component index used by every [`GvmAccount`].
+    pub const fn component_index() -> VmComponentIndex {
+        GVM_ACCOUNT_COMPONENT_INDEX
+    }
+}
+
+impl From<EntityId> for GvmAccount {
+    fn from(value: EntityId) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<GvmAccount> for EntityId {
+    fn from(value: GvmAccount) -> Self {
+        value.0
+    }
+}
+
+/// Every [`GvmAccount`] is the [`GvmContract`] with the same entity as deployer
+/// and component index [`GvmComponentIndex::ACCOUNT`].
+impl From<GvmAccount> for GvmContract {
+    fn from(account: GvmAccount) -> Self {
+        GvmContract::new(account.entity_id(), GvmComponentIndex::ACCOUNT)
+    }
+}
+
+/// Recovers a [`GvmAccount`] from a [`GvmContract`] whose component index is
+/// [`GvmComponentIndex::ACCOUNT`]. Fails for any non-account contract.
+impl TryFrom<GvmContract> for GvmAccount {
+    type Error = GvmAccountParseError;
+
+    fn try_from(contract: GvmContract) -> Result<Self, Self::Error> {
+        let idx: u32 = contract.component_index().into();
+        let expected_idx: u32 = u32::from(GVM_ACCOUNT_COMPONENT_INDEX);
+        if idx != expected_idx {
+            return Err(GvmAccountParseError::NonAccountComponentIndex { actual: idx });
+        }
+        Ok(Self::new(contract.deployer()))
+    }
+}
+
+/// Every [`GvmAccount`] has a canonical [`GvmComponentId`] for the built-in
+/// account component (index 0, default contract).
+impl From<GvmAccount> for GvmComponentId {
+    fn from(account: GvmAccount) -> Self {
+        GvmComponentId::account_for(account.entity_id())
+    }
+}
+
+/// Recovers a [`GvmAccount`] from a [`GvmComponentId`] that points at the
+/// built-in account component. Fails when the component is at a non-zero
+/// index, or at index 0 but with a user-installed contract.
+impl TryFrom<GvmComponentId> for GvmAccount {
+    type Error = GvmAccountParseError;
+
+    fn try_from(component_id: GvmComponentId) -> Result<Self, Self::Error> {
+        let header = component_id.header();
+        let idx: u32 = (*header.index()).into();
+        let expected_idx: u32 = u32::from(GVM_ACCOUNT_COMPONENT_INDEX);
+        if idx != expected_idx {
+            return Err(GvmAccountParseError::NonAccountComponentIndex { actual: idx });
+        }
+        if !header.is_account() {
+            return Err(GvmAccountParseError::NotBuiltinAccount);
+        }
+        Ok(Self::new(*component_id.component_entity_id()))
+    }
+}
+
+/// Display delegates to [`GvmContract`] so the bech32m HRP / 36-byte payload
+/// encoding stays in one place.
+impl fmt::Display for GvmAccount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&GvmContract::from(*self), f)
+    }
+}
+
+/// `FromStr` parses the bech32m form via [`GvmContract::from_str`] and then
+/// validates that the component index is [`GvmComponentIndex::ACCOUNT`].
+impl FromStr for GvmAccount {
+    type Err = GvmAccountParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let contract = GvmContract::from_str(s).map_err(|_| GvmAccountParseError::InvalidFormat)?;
+        Self::try_from(contract)
+    }
+}
+
+impl HashDigest for GvmAccount {
+    fn hash_digest<D: Digest>(&self, state: &mut D) {
+        self.0.hash_digest(state)
+    }
+}
+
+impl serde::Serialize for GvmAccount {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for GvmAccount {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::from_str(&s).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "std")]
+impl schemars::JsonSchema for GvmAccount {
+    fn schema_name() -> String {
+        "GvmAccount".to_string()
+    }
+
+    fn json_schema(_gen: &mut schemars::r#gen::SchemaGenerator) -> schemars::schema::Schema {
+        // Encoded form is bech32m of a fixed 36-byte payload, HRP "grd@".
+        // That yields exactly: 4 (HRP) + 1 (separator) + 58 (data) + 6 (checksum) = 69 chars.
+        // bech32 charset is the 32-char lowercase alphabet from BIP-0173.
+        // cspell:ignore qpzry tvdw khce
+        const ENCODED_LEN: u32 = 69;
+        let pattern = "^grd@1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{64}$".to_owned();
+        schemars::schema::SchemaObject {
+            instance_type: Some(schemars::schema::InstanceType::String.into()),
+            string: Some(Box::new(schemars::schema::StringValidation {
+                min_length: Some(ENCODED_LEN),
+                max_length: Some(ENCODED_LEN),
+                pattern: Some(pattern),
+            })),
+            metadata: Some(Box::new(schemars::schema::Metadata {
+                title: Some("GvmAccount".to_owned()),
+                description: Some(
+                    "Bech32m-encoded GvmAccount: HRP grd@ over 36 bytes (entity_id || 0u32_LE)."
+                        .to_string(),
+                ),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }
+        .into()
+    }
+}
+
 /// Errors that can occur while converting serialized component identifier bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum GvmContractBytesError {
@@ -2612,5 +2823,162 @@ mod tests {
             GvmContractCodeId::from_str(&as_string).expect("should parse own Display output");
 
         assert_eq!(original, parsed);
+    }
+
+    fn fixture_gvm_account() -> GvmAccount {
+        GvmAccount::new(EntityId::from_u64(0xdeadbeefcafebabe))
+    }
+
+    #[test]
+    fn gvm_account_display_starts_with_grd_hrp() {
+        let account = fixture_gvm_account();
+        let s = format!("{account}");
+        assert!(s.starts_with("grd@1"), "unexpected encoding: {s}");
+    }
+
+    #[test]
+    fn gvm_account_display_from_str_roundtrip() {
+        let account = fixture_gvm_account();
+        let s = format!("{account}");
+        let parsed = GvmAccount::from_str(&s).expect("parse own Display output");
+        assert_eq!(parsed, account);
+        assert_eq!(parsed.entity_id(), account.entity_id());
+    }
+
+    #[test]
+    fn gvm_account_from_str_rejects_non_zero_component_index() {
+        // Build a 36-byte payload with component_index = 7 and bech32m-encode it
+        // with the GVM HRP. GvmAccount must reject this.
+        let mut payload = [0u8; GVM_ROOT_BYTES_LEN];
+        payload[0..32].copy_from_slice(EntityId::from_u64(1).as_array());
+        payload[32..GVM_ROOT_BYTES_LEN].copy_from_slice(&7u32.to_le_bytes());
+        let s = encode_bech32m(GVM_COMPONENT_ID_HRP, &payload).expect("encode");
+        let err = GvmAccount::from_str(&s).expect_err("should reject non-account index");
+        assert_eq!(
+            err,
+            GvmAccountParseError::NonAccountComponentIndex { actual: 7 }
+        );
+    }
+
+    #[test]
+    fn gvm_account_from_str_rejects_invalid_format() {
+        let err = GvmAccount::from_str("not-a-valid-bech32m").expect_err("should reject");
+        assert_eq!(err, GvmAccountParseError::InvalidFormat);
+    }
+
+    #[test]
+    fn gvm_account_serde_roundtrip_uses_bech32m() {
+        let account = fixture_gvm_account();
+        let json = serde_json::to_string(&account).expect("serialize");
+        // The wire form is the bech32m string in quotes — not 0x-hex.
+        assert!(
+            json.starts_with("\"grd@1") && json.ends_with('"'),
+            "unexpected JSON wire form: {json}"
+        );
+        let decoded: GvmAccount = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(decoded, account);
+    }
+
+    #[test]
+    fn gvm_account_borsh_roundtrip_is_32_bytes() {
+        let account = fixture_gvm_account();
+        let bytes = to_vec(&account).expect("borsh serialize");
+        assert_eq!(bytes.len(), 32, "Borsh form must match wrapped EntityId");
+        let decoded: GvmAccount = from_slice(&bytes).expect("borsh deserialize");
+        assert_eq!(decoded, account);
+    }
+
+    #[test]
+    fn gvm_account_entity_id_from_into_roundtrip() {
+        let entity = EntityId::from_u64(42);
+        let account: GvmAccount = entity.into();
+        assert_eq!(account.entity_id(), entity);
+        let back: EntityId = account.into();
+        assert_eq!(back, entity);
+    }
+
+    #[test]
+    fn gvm_account_component_index_is_zero() {
+        let idx: u32 = u32::from(GvmAccount::component_index());
+        assert_eq!(idx, 0);
+    }
+
+    #[test]
+    fn gvm_account_to_gvm_contract_roundtrip() {
+        let account = fixture_gvm_account();
+        let contract: GvmContract = account.into();
+        assert_eq!(contract.deployer(), account.entity_id());
+        assert!(contract.component_index().is_account());
+
+        let recovered = GvmAccount::try_from(contract).expect("contract is an account");
+        assert_eq!(recovered, account);
+    }
+
+    #[test]
+    fn gvm_account_try_from_non_account_contract_rejected() {
+        let contract = GvmContract::new(
+            EntityId::from_u64(1),
+            GvmComponentIndex::specified(VmComponentIndex::new(5)),
+        );
+        let err = GvmAccount::try_from(contract).expect_err("non-account contract must reject");
+        assert_eq!(
+            err,
+            GvmAccountParseError::NonAccountComponentIndex { actual: 5 }
+        );
+    }
+
+    #[test]
+    fn gvm_account_to_gvm_component_id_roundtrip() {
+        let account = fixture_gvm_account();
+        let component_id: GvmComponentId = account.into();
+        assert!(component_id.header().is_account());
+
+        let recovered = GvmAccount::try_from(component_id).expect("component_id is the account");
+        assert_eq!(recovered, account);
+    }
+
+    #[test]
+    fn gvm_account_try_from_non_account_component_id_rejected() {
+        let entity_id = EntityId::from_u64(7);
+        let header = GvmComponentHeader::builder()
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::specified(VmComponentIndex::new(2)))
+            .contract(GvmContract::default())
+            .component_code_id(GvmComponentCodeId::default())
+            .build();
+        let component_id = GvmComponentId::new(entity_id, header);
+        let err = GvmAccount::try_from(component_id).expect_err("non-zero index must reject");
+        assert_eq!(
+            err,
+            GvmAccountParseError::NonAccountComponentIndex { actual: 2 }
+        );
+    }
+
+    #[test]
+    fn gvm_account_try_from_user_contract_at_index_zero_rejected() {
+        // index = 0 but contract is non-default (a user contract is "installed"
+        // at the account slot). This is not the built-in account.
+        let entity_id = EntityId::from_u64(8);
+        let non_default_contract = GvmContract::new(
+            EntityId::from_u64(99),
+            GvmComponentIndex::specified(VmComponentIndex::new(1)),
+        );
+        let header = GvmComponentHeader::builder()
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::ACCOUNT)
+            .contract(non_default_contract)
+            .component_code_id(GvmComponentCodeId::default())
+            .build();
+        let component_id = GvmComponentId::new(entity_id, header);
+        let err = GvmAccount::try_from(component_id)
+            .expect_err("user contract at slot 0 is not the built-in account");
+        assert_eq!(err, GvmAccountParseError::NotBuiltinAccount);
+    }
+
+    #[test]
+    fn gvm_account_display_matches_gvm_contract_display() {
+        let account = fixture_gvm_account();
+        let contract: GvmContract = account.into();
+        assert_eq!(format!("{account}"), format!("{contract}"));
     }
 }

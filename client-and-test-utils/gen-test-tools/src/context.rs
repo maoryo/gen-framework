@@ -96,7 +96,7 @@ impl TestContext {
 
         let gc = self.gen_client()?;
         let activation_id = gc
-            .faucet(entity_id)
+            .faucet(entity_id.into(), None)
             .await
             .map_err(|e| format!("failed to run faucet: {e}"))?;
 

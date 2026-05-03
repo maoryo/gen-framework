@@ -169,6 +169,15 @@ pub async fn transfer(&mut self, to: GvmComponentId, amount: u64) -> Result<()> 
 }
 ```
 
+Inside component `impl` blocks, plain `pub` methods are not treated as ABI entrypoints.
+Every public-facing contract method must be explicitly marked with one of
+`#[view]`, `#[public]`, `#[private]`, `#[owner]`, `#[deploy]`, `#[install]`, or
+`#[installation_request]`. If you intentionally want a public Rust helper that is
+not a contract entrypoint, annotate it with `#[genie::allow_pub_on_non_entrypoint]`.
+
+Conversely, any method marked with an entrypoint attribute must also be declared `pub`.
+Non-`pub` methods are treated as internal Rust helpers and should not carry entrypoint attributes.
+
 ### `#[private]` - Internal Methods
 
 Only callable by other components in the same contract. Used for callbacks.

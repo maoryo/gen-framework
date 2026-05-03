@@ -30,12 +30,11 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.10.6] - 2026-05-01
+## [v0.11.0] - 2026-05-03
 
 ### Fixed
 
-- Fixed local devcontainer scaffolding so Cargo no longer mounts onto the workspace-root `target/` directory before `gen genie init-contract --extract-here`, avoiding permission conflicts during the first in-container contract build.
-- Fixed scaffolded devcontainer configuration to use a dedicated `devcontainer_target/` build directory and document why it stays separate from the normal Cargo `target/` path.
+- Simplified `cargo genie init-contract` so shared Genie workspaces are detected automatically and new contracts are added as workspace members without a separate `--extract-here` flow.
 
 ## [v0.9.0] - 2026-03-17
 
