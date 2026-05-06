@@ -33,7 +33,7 @@ Generated Rust clients are typed payload builders.
 ### View flow
 
 1. A typed client method builds a `TypedViewPayload<R>`.
-2. The caller provides a sender entity id when required by the ABI.
+2. The caller provides a `GvmAccount` (injected by codegen as the first parameter of every view method).
 3. `.execute(&gen_client)` sends the view through `GenClient::view`.
 4. The payload decodes BORSH bytes into `R`.
 
@@ -74,7 +74,7 @@ Generated methods return payloads and typed component handles.
 
 Typical generated methods look like:
 
-- view method: `fn get(&self, sender_entity_id: EntityId) -> Result<TypedViewPayload<R>>`
+- view method: `fn get(&self, caller: GvmAccount) -> Result<TypedViewPayload<R>>`
 - activation method: `fn set(&self, value: u64) -> Result<TypedActivationPayload<()>>`
 
 `#[generate_contract_client]` builds on the same shape and additionally emits manifest-derived helpers such as `push_contract`, `deploy_contract`, and `install_*`.

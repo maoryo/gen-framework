@@ -1,8 +1,11 @@
 //! Test context providing RPC client and signer factory.
 
 use bon::Builder;
-use client_sdk::types::EntityId;
+use client_sdk::faucet::FaucetTransferOptions;
+use client_sdk::types::AmountInSubunits;
 use client_sdk::{GenClient, GenSigner};
+use futures::future::try_join_all;
+use gen_rpc_client::types::GvmAccount;
 use gen_rpc_client::{ActivationId, HttpClient};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -86,23 +89,54 @@ impl TestContext {
             .new_signer_in_shard(target_shard, shard_count)
     }
 
-    /// Bootstraps an entity by sending a `create_entity_with_id` activation
-    /// to the faucet entity and waiting for it to be committed.
+    /// Creates an empty canonically-owned account at `account` by submitting
+    /// a faucet-signed `create_entity_with_id` activation and waiting for it
+    /// to be committed.
     ///
     /// On the first call, waits for genesis migrations (block 2) to complete
     /// so the faucet entity is initialized.
-    pub async fn bootstrap_entity(&self, entity_id: EntityId) -> Result<ActivationId, String> {
+    pub async fn create_account(&self, account: GvmAccount) -> Result<ActivationId, String> {
         self.wait_for_faucet_ready().await?;
 
         let gc = self.gen_client()?;
         let activation_id = gc
-            .faucet(entity_id.into(), None)
+            .create_account(account)
             .await
-            .map_err(|e| format!("failed to run faucet: {e}"))?;
+            .map_err(|e| format!("failed to run create-account: {e}"))?;
 
         crate::activations::poll_activation_completed(&self.http_client, activation_id)
             .await
-            .map_err(|e| format!("bootstrap activation did not complete: {e}"))?;
+            .map_err(|e| format!("create-account activation did not complete: {e}"))?;
+
+        Ok(activation_id)
+    }
+
+    /// Submits a faucet transfer of `amount` to `account` and waits for the
+    /// activation tree to settle. If `account` does not yet exist, the FT
+    /// contract auto-creates it via the receive-failure callback, so a single
+    /// call can both create and fund a fresh account.
+    ///
+    /// Construct `options` via `FaucetTransferOptions::builder()`.
+    ///
+    /// On the first call, waits for genesis migrations (block 2) to complete
+    /// so the faucet entity is initialized.
+    pub async fn faucet(
+        &self,
+        account: GvmAccount,
+        amount: AmountInSubunits,
+        options: FaucetTransferOptions,
+    ) -> Result<ActivationId, String> {
+        self.wait_for_faucet_ready().await?;
+
+        let gc = self.gen_client()?;
+        let activation_id = gc
+            .faucet(account, amount, options)
+            .await
+            .map_err(|e| format!("failed to run faucet transfer: {e}"))?;
+
+        gc.wait_for_tree_completion(activation_id)
+            .await
+            .map_err(|e| format!("faucet activation tree did not settle: {e}"))?;
 
         Ok(activation_id)
     }
@@ -129,36 +163,34 @@ impl TestContext {
         GenClient::new_http(&self.rpc_url).map_err(|e| format!("failed to create gen client: {e}"))
     }
 
-    /// Bootstraps multiple entities in sequence.
-    pub async fn bootstrap_entities(
+    /// Creates accounts for multiple `accounts` concurrently.
+    pub async fn create_accounts(
         &self,
-        entity_ids: &[EntityId],
+        accounts: &[GvmAccount],
     ) -> Result<Vec<ActivationId>, String> {
-        let mut activation_ids = Vec::with_capacity(entity_ids.len());
-        for &entity_id in entity_ids {
-            let activation_id = self.bootstrap_entity(entity_id).await?;
-            activation_ids.push(activation_id);
-        }
-        Ok(activation_ids)
+        // Gate genesis-migration readiness once up front so each parallel
+        // `create_account` fast-paths through `wait_for_faucet_ready`.
+        self.wait_for_faucet_ready().await?;
+
+        try_join_all(accounts.iter().map(|&account| self.create_account(account))).await
     }
 
-    /// Generates a new signer and bootstraps its entity.
-    pub async fn new_bootstrapped_signer(&self) -> Result<(GenSigner, ActivationId), String> {
+    /// Generates a new signer and creates an account for its entity.
+    pub async fn new_signer_with_account(&self) -> Result<(GenSigner, ActivationId), String> {
         let signer = self.new_signer();
-        let entity_id = signer.entity_id();
-        let activation_id = self.bootstrap_entity(entity_id).await?;
+        let activation_id = self.create_account(signer.account()).await?;
         Ok((signer, activation_id))
     }
 
-    /// Generates a new signer in the specified shard and bootstraps its entity.
-    pub async fn new_bootstrapped_signer_in_shard(
+    /// Generates a new signer in the specified shard and creates an account
+    /// for its entity.
+    pub async fn new_signer_with_account_in_shard(
         &self,
         target_shard: u64,
         shard_count: u64,
     ) -> Result<(GenSigner, ActivationId), String> {
         let signer = self.new_signer_in_shard(target_shard, shard_count);
-        let entity_id = signer.entity_id();
-        let activation_id = self.bootstrap_entity(entity_id).await?;
+        let activation_id = self.create_account(signer.account()).await?;
         Ok((signer, activation_id))
     }
 }

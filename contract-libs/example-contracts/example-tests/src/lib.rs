@@ -22,8 +22,9 @@
 //!
 //! 1. **Create signers and entities.** `ctx.new_signer()` gives you a fresh
 //!    keypair; each signer has a corresponding on-chain `EntityId` you can
-//!    deploy contracts onto. `ctx.bootstrap_entities(&[...])` funds / boots
-//!    those entities so they are ready to submit transactions.
+//!    deploy contracts onto. `ctx.create_accounts(&[...])` creates the
+//!    on-chain accounts for those entities so they are ready to submit
+//!    transactions.
 //! 2. **Get a `gen_client`.** This is the RPC handle that actually talks to
 //!    the validator.
 //! 3. **Push the contract binary.** Uploads the compiled RISC-V binary and
@@ -32,9 +33,9 @@
 //! 4. **Deploy the contract.** Instantiates the code on an entity and runs
 //!    `#[deploy]`. The return value is a typed `Root` client you can use to
 //!    call methods on the running contract.
-//! 5. **Call methods and assert.** Views take the calling `entity_id`;
-//!    `#[public]`/`#[owner]`/`#[private]` transactions don't (the signer on
-//!    `.execute(&client, &signer)` supplies identity).
+//! 5. **Call methods and assert.** Views take the calling `account`
+//!    (`GvmAccount`); `#[public]`/`#[owner]`/`#[private]` transactions don't
+//!    (the signer on `.execute(&client, &signer)` supplies identity).
 //!
 //! Each individual step's doc comment explains what's new compared to the
 //! previous one so you can read them in order.
@@ -42,7 +43,7 @@
 use client_sdk::ActivationOptions;
 use client_sdk::activation_result::ActivationResultError;
 use client_sdk::errors::SdkError;
-use client_sdk::types::AmountInSubunits;
+use client_sdk::types::{AmountInSubunits, GvmAccount};
 use client_sdk_macros::generate_contract_client;
 use gen_test_tools::TestContext;
 use tracing::info;
@@ -131,12 +132,13 @@ pub async fn step_01_root_deployment(ctx: &TestContext) {
     // Fresh signer → fresh entity. The entity is the on-chain "account" that
     // will host the deployed contract's root component.
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    // Bootstrap funds / registers the entity so it can submit transactions.
-    ctx.bootstrap_entities(&[deployer_entity])
+    // Create/register the on-chain account so it can submit transactions.
+    // If the scenario needs balance, call `ctx.faucet(...)` explicitly.
+    ctx.create_accounts(&[deployer_account])
         .await
-        .expect("bootstrap should succeed");
+        .expect("create_accounts should succeed");
 
     // The RPC handle. Everything we do below flows through this client.
     let gen_client = ctx.gen_client().expect("gen client should be created");
@@ -144,17 +146,17 @@ pub async fn step_01_root_deployment(ctx: &TestContext) {
     // PUSH: upload the compiled RISC-V binary. Returns a `GvmContractCodeId`
     // — a content hash, not a running contract. One push can be reused to
     // deploy many instances.
-    let push_id = root_deployment::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = root_deployment::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("push should succeed");
 
-    // DEPLOY: instantiate the pushed code on `deployer_entity` and run its
+    // DEPLOY: instantiate the pushed code on `deployer_account` and run its
     // `#[deploy]` method. The returned handle would let us call methods — but
     // this contract has none, so we just drop it.
-    let _root = root_deployment::deploy_contract(deployer_entity, push_id)
+    let _root = root_deployment::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -181,15 +183,15 @@ pub async fn step_01_root_deployment(ctx: &TestContext) {
 pub async fn step_02_root_counter(ctx: &TestContext) {
     // Same boilerplate as step 1. From here on each step reuses this pattern.
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
-    let push_id = root_counter::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = root_counter::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
@@ -198,18 +200,18 @@ pub async fn step_02_root_counter(ctx: &TestContext) {
 
     // `deploy_contract` returns a typed handle — `root_counter::root::Root` —
     // whose methods are the ones from the contract. That's what we'll call.
-    let root_client = root_counter::deploy_contract(deployer_entity, push_id)
+    let root_client = root_counter::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("deploy should succeed");
 
-    // VIEW: `get_counter` takes a `sender_entity_id` because views need to
+    // VIEW: `get_counter` takes a `caller: GvmAccount` because views need to
     // know *who is reading* (for gas / access checks). They use `.execute(&gen_client)`
     // — no signer — because no transaction is produced.
     assert_eq!(
         root_client
-            .get_counter(deployer_entity)
+            .get_counter(deployer_account)
             .expect("get_counter payload should build")
             .execute(&gen_client)
             .await
@@ -218,7 +220,7 @@ pub async fn step_02_root_counter(ctx: &TestContext) {
         "Counter should start at 0",
     );
 
-    // TRANSACTION: `increment` takes no `entity_id` — the signer passed to
+    // TRANSACTION: `increment` takes no `account` — the signer passed to
     // `.execute_with_options(...)` supplies the caller identity.
     //
     // We tag each increment with a distinct `ActivationTag` so that the two
@@ -266,7 +268,7 @@ pub async fn step_02_root_counter(ctx: &TestContext) {
     // Read back via view — should agree with the last increment's return.
     assert_eq!(
         root_client
-            .get_counter(deployer_entity)
+            .get_counter(deployer_account)
             .expect("get_counter payload should build")
             .execute(&gen_client)
             .await
@@ -306,24 +308,24 @@ pub async fn step_03_multi_component(ctx: &TestContext) {
     // one for the resetter sub-component.
     let deployer = ctx.new_signer();
     let resetter_owner = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
-    let resetter_entity = resetter_owner.entity_id();
+    let deployer_account = deployer.account();
+    let resetter_account = resetter_owner.account();
 
-    ctx.bootstrap_entities(&[deployer_entity, resetter_entity])
+    ctx.create_accounts(&[deployer_account, resetter_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // Push + deploy the root counter, exactly like step 2.
-    let push_id = multi_component::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = multi_component::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("push should succeed");
 
-    let root_client = multi_component::deploy_contract(deployer_entity, push_id)
+    let root_client = multi_component::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -345,10 +347,10 @@ pub async fn step_03_multi_component(ctx: &TestContext) {
         1,
     );
 
-    // INSTALL the resetter component on `resetter_entity`, tied back to the
+    // INSTALL the resetter component on `resetter_account`, tied back to the
     // same contract instance as the root. The returned handle is a typed
     // client for that resetter.
-    let resetter_client = multi_component::install_resetter(resetter_entity, contract)
+    let resetter_client = multi_component::install_resetter(resetter_account, contract)
         .expect("install payload should build")
         .execute(&gen_client, &resetter_owner)
         .await
@@ -369,7 +371,7 @@ pub async fn step_03_multi_component(ctx: &TestContext) {
     // Confirm the root's state really did get mutated by the remote call.
     assert_eq!(
         root_client
-            .get_counter(deployer_entity)
+            .get_counter(deployer_account)
             .expect("get_counter payload should build")
             .execute(&gen_client)
             .await
@@ -399,24 +401,24 @@ pub async fn step_04_cross_contract_install(ctx: &TestContext) {
     // other hosts the new cross-contract-installer contract (step 4).
     let mc_deployer = ctx.new_signer();
     let cci_deployer = ctx.new_signer();
-    let mc_entity = mc_deployer.entity_id();
-    let cci_entity = cci_deployer.entity_id();
+    let mc_account = mc_deployer.account();
+    let cci_account = cci_deployer.account();
 
-    ctx.bootstrap_entities(&[mc_entity, cci_entity])
+    ctx.create_accounts(&[mc_account, cci_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // === Stage 1: deploy step 3's multi-component contract. ===
-    let mc_push = multi_component::push_contract(mc_entity, tokio::fs::read)
+    let mc_push = multi_component::push_contract(mc_account, tokio::fs::read)
         .await
         .expect("push mc payload")
         .execute(&gen_client, &mc_deployer)
         .await
         .expect("push mc should succeed");
 
-    let mc_root = multi_component::deploy_contract(mc_entity, mc_push)
+    let mc_root = multi_component::deploy_contract(mc_account, mc_push)
         .expect("deploy mc payload")
         .execute(&gen_client, &mc_deployer)
         .await
@@ -457,7 +459,7 @@ pub async fn step_04_cross_contract_install(ctx: &TestContext) {
         .expect("increment should succeed");
 
     // === Stage 2: deploy the cross-contract-install contract. ===
-    let cci_push = cross_contract_install::push_contract(cci_entity, tokio::fs::read)
+    let cci_push = cross_contract_install::push_contract(cci_account, tokio::fs::read)
         .await
         .expect("push cci payload")
         .execute(&gen_client, &cci_deployer)
@@ -467,7 +469,7 @@ pub async fn step_04_cross_contract_install(ctx: &TestContext) {
     // We pass `mc_contract` as a deploy parameter. Inside its `#[deploy]`,
     // this contract uses the resetter installer API to put a resetter on
     // itself. If the installation succeeds, the deploy itself succeeds.
-    let cci_root = cross_contract_install::deploy_contract(cci_entity, cci_push, mc_contract)
+    let cci_root = cross_contract_install::deploy_contract(cci_account, cci_push, mc_contract)
         .expect("deploy cci payload")
         .execute(&gen_client, &cci_deployer)
         .await
@@ -494,7 +496,7 @@ pub async fn step_04_cross_contract_install(ctx: &TestContext) {
     );
     assert_eq!(
         mc_root
-            .get_counter(mc_entity)
+            .get_counter(mc_account)
             .expect("get_counter payload")
             .execute(&gen_client)
             .await
@@ -522,15 +524,15 @@ pub async fn step_04_cross_contract_install(ctx: &TestContext) {
 /// as a client-side `Result::Err` when a transaction is rejected.
 pub async fn step_05_custom_errors(ctx: &TestContext) {
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
-    let push_id = custom_errors::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = custom_errors::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
@@ -538,7 +540,7 @@ pub async fn step_05_custom_errors(ctx: &TestContext) {
         .expect("push should succeed");
 
     // Deploy parameters live right after `push_id`. Here `3` is `max`.
-    let root_client = custom_errors::deploy_contract(deployer_entity, push_id, 3)
+    let root_client = custom_errors::deploy_contract(deployer_account, push_id, 3)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -546,7 +548,7 @@ pub async fn step_05_custom_errors(ctx: &TestContext) {
 
     // The view confirms the deploy parameter is actually in state.
     let max = root_client
-        .get_max(deployer_entity)
+        .get_max(deployer_account)
         .expect("get_max payload")
         .execute(&gen_client)
         .await
@@ -631,24 +633,24 @@ pub async fn step_05_custom_errors(ctx: &TestContext) {
 pub async fn step_06_async_error_handling(ctx: &TestContext) {
     let inner_deployer = ctx.new_signer();
     let outer_deployer = ctx.new_signer();
-    let inner_entity = inner_deployer.entity_id();
-    let outer_entity = outer_deployer.entity_id();
+    let inner_account = inner_deployer.account();
+    let outer_account = outer_deployer.account();
 
-    ctx.bootstrap_entities(&[inner_entity, outer_entity])
+    ctx.create_accounts(&[inner_account, outer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // === Stage 1: deploy step 5's counter with max=3. ===
-    let inner_push = custom_errors::push_contract(inner_entity, tokio::fs::read)
+    let inner_push = custom_errors::push_contract(inner_account, tokio::fs::read)
         .await
         .expect("push inner payload")
         .execute(&gen_client, &inner_deployer)
         .await
         .expect("push inner should succeed");
 
-    let inner_root = custom_errors::deploy_contract(inner_entity, inner_push, 3)
+    let inner_root = custom_errors::deploy_contract(inner_account, inner_push, 3)
         .expect("deploy inner payload")
         .execute(&gen_client, &inner_deployer)
         .await
@@ -657,7 +659,7 @@ pub async fn step_06_async_error_handling(ctx: &TestContext) {
     let inner_contract = inner_root.gvm_contract();
 
     // === Stage 2: deploy step 6's cyclic counter pointing at the inner. ===
-    let outer_push = async_error_handling::push_contract(outer_entity, tokio::fs::read)
+    let outer_push = async_error_handling::push_contract(outer_account, tokio::fs::read)
         .await
         .expect("push outer payload")
         .execute(&gen_client, &outer_deployer)
@@ -665,7 +667,7 @@ pub async fn step_06_async_error_handling(ctx: &TestContext) {
         .expect("push outer should succeed");
 
     let outer_root =
-        async_error_handling::deploy_contract(outer_entity, outer_push, inner_contract)
+        async_error_handling::deploy_contract(outer_account, outer_push, inner_contract)
             .expect("deploy outer payload")
             .execute(&gen_client, &outer_deployer)
             .await
@@ -723,7 +725,7 @@ pub async fn step_06_async_error_handling(ctx: &TestContext) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let observed = inner_root
-            .get_counter(inner_entity)
+            .get_counter(inner_account)
             .expect("get_counter payload")
             .execute(&gen_client)
             .await
@@ -759,15 +761,15 @@ pub async fn step_06_async_error_handling(ctx: &TestContext) {
 /// before clearing it (a small detail that trips up people new to the pattern).
 pub async fn step_07_events_and_context(ctx: &TestContext) {
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
-    let push_id = events_and_context::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = events_and_context::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
@@ -776,7 +778,7 @@ pub async fn step_07_events_and_context(ctx: &TestContext) {
 
     // Deploy parameter: `max_increment = 100`. Any single `increment` call
     // above that will be rejected by the contract.
-    let root_client = events_and_context::deploy_contract(deployer_entity, push_id, 100)
+    let root_client = events_and_context::deploy_contract(deployer_account, push_id, 100)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -785,7 +787,7 @@ pub async fn step_07_events_and_context(ctx: &TestContext) {
     // Sanity check: counter begins empty.
     assert_eq!(
         root_client
-            .get_counter(deployer_entity)
+            .get_counter(deployer_account)
             .expect("get_counter payload")
             .execute(&gen_client)
             .await
@@ -831,7 +833,7 @@ pub async fn step_07_events_and_context(ctx: &TestContext) {
     // Confirm post-reset state via the view.
     assert_eq!(
         root_client
-            .get_counter(deployer_entity)
+            .get_counter(deployer_account)
             .expect("get_counter payload")
             .execute(&gen_client)
             .await
@@ -860,22 +862,22 @@ pub async fn step_07_events_and_context(ctx: &TestContext) {
 /// removal, and the admin-only nature of `remove_player`.
 pub async fn step_08_collections_and_storage(ctx: &TestContext) {
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
-    let push_id = collections_and_storage::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = collections_and_storage::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("push should succeed");
 
-    let root_client = collections_and_storage::deploy_contract(deployer_entity, push_id)
+    let root_client = collections_and_storage::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -884,7 +886,7 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
     // Empty scoreboard to start.
     assert_eq!(
         root_client
-            .get_player_count(deployer_entity)
+            .get_player_count(deployer_account)
             .expect("get_player_count payload")
             .execute(&gen_client)
             .await
@@ -931,7 +933,7 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
     // and the standalone `total_updates` counter.
     assert_eq!(
         root_client
-            .get_player_count(deployer_entity)
+            .get_player_count(deployer_account)
             .expect("get_player_count payload")
             .execute(&gen_client)
             .await
@@ -942,7 +944,7 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
 
     assert_eq!(
         root_client
-            .get_total_updates(deployer_entity)
+            .get_total_updates(deployer_account)
             .expect("get_total_updates payload")
             .execute(&gen_client)
             .await
@@ -951,12 +953,12 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
         "Should have 3 total updates",
     );
 
-    // `get_score` takes two arguments: the view's own `entity_id`, then the
-    // contract-level `player` name. Views can take any parameters they need
-    // on top of the caller id.
+    // `get_score` takes two arguments: the view caller (`account: GvmAccount`),
+    // then the contract-level `player` name. Views can take any parameters
+    // they need on top of the caller account.
     assert_eq!(
         root_client
-            .get_score(deployer_entity, "Alice".to_owned())
+            .get_score(deployer_account, "Alice".to_owned())
             .expect("get_score payload")
             .execute(&gen_client)
             .await
@@ -979,7 +981,7 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
 
     assert_eq!(
         root_client
-            .get_player_count(deployer_entity)
+            .get_player_count(deployer_account)
             .expect("get_player_count payload")
             .execute(&gen_client)
             .await
@@ -1010,22 +1012,22 @@ pub async fn step_08_collections_and_storage(ctx: &TestContext) {
 /// without error.
 pub async fn step_09_entity_creation_and_callbacks(ctx: &TestContext) {
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
-    let push_id = entity_creation_and_callbacks::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = entity_creation_and_callbacks::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("push should succeed");
 
-    let root_client = entity_creation_and_callbacks::deploy_contract(deployer_entity, push_id)
+    let root_client = entity_creation_and_callbacks::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -1035,7 +1037,7 @@ pub async fn step_09_entity_creation_and_callbacks(ctx: &TestContext) {
     // at zero — nothing has happened yet.
     assert_eq!(
         root_client
-            .get_stats(deployer_entity)
+            .get_stats(deployer_account)
             .expect("get_stats payload")
             .execute(&gen_client)
             .await
@@ -1066,7 +1068,7 @@ pub async fn step_09_entity_creation_and_callbacks(ctx: &TestContext) {
     // Stats should now reflect both operations.
     assert_eq!(
         root_client
-            .get_stats(deployer_entity)
+            .get_stats(deployer_account)
             .expect("get_stats payload")
             .execute(&gen_client)
             .await
@@ -1089,11 +1091,11 @@ pub async fn step_09_entity_creation_and_callbacks(ctx: &TestContext) {
         .expect("ping_worker_async should accept the spawn");
 
     let worker_client = entity_creation_and_callbacks::worker::Worker::at(worker_id);
-    let worker_entity = *worker_id.component_entity_id();
+    let worker_account: GvmAccount = (*worker_id.component_entity_id()).into();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let observed = worker_client
-            .get_ping_count(worker_entity)
+            .get_ping_count(worker_account)
             .expect("get_ping_count payload")
             .execute(&gen_client)
             .await
@@ -1134,17 +1136,17 @@ pub async fn step_10_fungible_token_integration(ctx: &TestContext) {
     // where the FT is deployed by a different actor than the consumers.
     let ft_deployer = ctx.new_signer();
     let treasury_deployer = ctx.new_signer();
-    let ft_entity = ft_deployer.entity_id();
-    let treasury_entity = treasury_deployer.entity_id();
+    let ft_account = ft_deployer.account();
+    let treasury_account = treasury_deployer.account();
 
-    ctx.bootstrap_entities(&[ft_entity, treasury_entity])
+    ctx.create_accounts(&[ft_account, treasury_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // === Stage 1: deploy the fungible token contract. ===
-    let ft_push = fungible_token::push_contract(ft_entity, tokio::fs::read)
+    let ft_push = fungible_token::push_contract(ft_account, tokio::fs::read)
         .await
         .expect("push ft payload")
         .execute(&gen_client, &ft_deployer)
@@ -1156,7 +1158,7 @@ pub async fn step_10_fungible_token_integration(ctx: &TestContext) {
     // token with a large supply cap; none of these values is asserted
     // against later, they're just enough to make the deploy valid.
     let ft_root = fungible_token::deploy_contract(
-        ft_entity,
+        ft_account,
         ft_push,
         "Test Token".to_owned(),
         "TST".to_owned(),
@@ -1177,18 +1179,19 @@ pub async fn step_10_fungible_token_integration(ctx: &TestContext) {
     let ft_contract = ft_root.gvm_contract();
 
     // === Stage 2: deploy the treasury on top of the FT. ===
-    let treasury_push = fungible_token_integration::push_contract(treasury_entity, tokio::fs::read)
-        .await
-        .expect("push treasury payload")
-        .execute(&gen_client, &treasury_deployer)
-        .await
-        .expect("push treasury should succeed");
+    let treasury_push =
+        fungible_token_integration::push_contract(treasury_account, tokio::fs::read)
+            .await
+            .expect("push treasury payload")
+            .execute(&gen_client, &treasury_deployer)
+            .await
+            .expect("push treasury should succeed");
 
     // Treasury's `#[deploy]` takes the FT's contract ref. Inside that deploy
     // the treasury installs a holder of the FT on itself. If anything goes
     // wrong in that chain, this call will fail.
     let treasury_root =
-        fungible_token_integration::deploy_contract(treasury_entity, treasury_push, ft_contract)
+        fungible_token_integration::deploy_contract(treasury_account, treasury_push, ft_contract)
             .expect("deploy treasury payload")
             .execute(&gen_client, &treasury_deployer)
             .await
@@ -1198,7 +1201,7 @@ pub async fn step_10_fungible_token_integration(ctx: &TestContext) {
     // assert a specific value (it's generated), but we log it so a failing
     // run has something useful in the output.
     let holder_id = treasury_root
-        .get_holder_id(treasury_entity)
+        .get_holder_id(treasury_account)
         .expect("get_holder_id payload")
         .execute(&gen_client)
         .await
@@ -1208,7 +1211,7 @@ pub async fn step_10_fungible_token_integration(ctx: &TestContext) {
     // The FT contract ref, on the other hand, *is* deterministic — we gave
     // it to deploy, and reading it back should yield the same value.
     let stored_ft = treasury_root
-        .get_ft_contract(treasury_entity)
+        .get_ft_contract(treasury_account)
         .expect("get_ft_contract payload")
         .execute(&gen_client)
         .await
@@ -1241,17 +1244,17 @@ pub async fn step_11_default_routes(ctx: &TestContext) {
     // proxy itself.
     let counter_deployer = ctx.new_signer();
     let proxy_deployer = ctx.new_signer();
-    let counter_entity = counter_deployer.entity_id();
-    let proxy_entity = proxy_deployer.entity_id();
+    let counter_account = counter_deployer.account();
+    let proxy_account = proxy_deployer.account();
 
-    ctx.bootstrap_entities(&[counter_entity, proxy_entity])
+    ctx.create_accounts(&[counter_account, proxy_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // === Stage 1: deploy the target counter (reusing step 5's contract). ===
-    let counter_push = custom_errors::push_contract(counter_entity, tokio::fs::read)
+    let counter_push = custom_errors::push_contract(counter_account, tokio::fs::read)
         .await
         .expect("push counter payload")
         .execute(&gen_client, &counter_deployer)
@@ -1260,7 +1263,7 @@ pub async fn step_11_default_routes(ctx: &TestContext) {
 
     // `max=100` so we have lots of room to increment without tripping the
     // `MaxReached` error from step 5.
-    let counter_root = custom_errors::deploy_contract(counter_entity, counter_push, 100)
+    let counter_root = custom_errors::deploy_contract(counter_account, counter_push, 100)
         .expect("deploy counter payload")
         .execute(&gen_client, &counter_deployer)
         .await
@@ -1269,14 +1272,14 @@ pub async fn step_11_default_routes(ctx: &TestContext) {
     let counter_contract = counter_root.gvm_contract();
 
     // === Stage 2: deploy the proxy, pointing at the counter. ===
-    let proxy_push = default_routes::push_contract(proxy_entity, tokio::fs::read)
+    let proxy_push = default_routes::push_contract(proxy_account, tokio::fs::read)
         .await
         .expect("push proxy payload")
         .execute(&gen_client, &proxy_deployer)
         .await
         .expect("push proxy should succeed");
 
-    let proxy_root = default_routes::deploy_contract(proxy_entity, proxy_push, counter_contract)
+    let proxy_root = default_routes::deploy_contract(proxy_account, proxy_push, counter_contract)
         .expect("deploy proxy payload")
         .execute(&gen_client, &proxy_deployer)
         .await
@@ -1311,7 +1314,7 @@ pub async fn step_11_default_routes(ctx: &TestContext) {
 
     // And the proxy's own tally should have recorded exactly one call.
     let proxy_calls = proxy_root
-        .get_proxy_calls(proxy_entity)
+        .get_proxy_calls(proxy_account)
         .expect("get_proxy_calls payload")
         .execute(&gen_client)
         .await
@@ -1361,23 +1364,23 @@ pub async fn step_12_delegated_access(ctx: &TestContext) {
     // (Cross-entity delegation is a separate, more advanced pattern — see
     // the Gen docs — and is deliberately out of scope for this step.)
     let deployer = ctx.new_signer();
-    let deployer_entity = deployer.entity_id();
+    let deployer_account = deployer.account();
 
-    ctx.bootstrap_entities(&[deployer_entity])
+    ctx.create_accounts(&[deployer_account])
         .await
         .expect("bootstrap should succeed");
 
     let gen_client = ctx.gen_client().expect("gen client should be created");
 
     // === Stage 1: deploy the vault. ===
-    let push_id = delegated_access::push_contract(deployer_entity, tokio::fs::read)
+    let push_id = delegated_access::push_contract(deployer_account, tokio::fs::read)
         .await
         .expect("push payload should build")
         .execute(&gen_client, &deployer)
         .await
         .expect("push should succeed");
 
-    let vault_root = delegated_access::deploy_contract(deployer_entity, push_id)
+    let vault_root = delegated_access::deploy_contract(deployer_account, push_id)
         .expect("deploy payload should build")
         .execute(&gen_client, &deployer)
         .await
@@ -1412,7 +1415,7 @@ pub async fn step_12_delegated_access(ctx: &TestContext) {
     // shape). For this workshop step we install the manager to prove the
     // API surface compiles and deploys; the full delegated round-trip is
     // covered separately.
-    let _manager_client = delegated_access::install_manager(deployer_entity, vault_contract)
+    let _manager_client = delegated_access::install_manager(deployer_account, vault_contract)
         .expect("install manager payload")
         .execute(&gen_client, &deployer)
         .await
@@ -1433,7 +1436,7 @@ pub async fn step_12_delegated_access(ctx: &TestContext) {
     // Read back via the vault itself to confirm state.
     assert_eq!(
         vault_root
-            .get_balance(deployer_entity)
+            .get_balance(deployer_account)
             .expect("get_balance payload")
             .execute(&gen_client)
             .await

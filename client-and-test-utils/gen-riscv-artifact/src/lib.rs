@@ -26,11 +26,16 @@ const FRAME_DESERIALIZE_INITIAL_CAPACITY_IN_BYTES: usize = 1_024;
 
 const ABI_SECTION_NAME: &str = ".gen.abi";
 
-/// Reads embedded ABI data from a RISC-V ELF binary payload.
+/// Reads the raw embedded ABI JSON bytes from a RISC-V ELF binary
+/// without parsing them into a strongly-typed [`Abi`].
 ///
-/// Parses the ELF, locates the `.gen.abi` rodata section, validates its header
-/// (magic + version + JSON length), and deserializes the JSON payload into an [`Abi`].
-pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
+/// Parses the ELF, locates the `.gen.abi` rodata section, and validates
+/// the section header (magic + version + JSON length). Returns the
+/// canonical bytes the contract author shipped — useful when the caller
+/// needs to hash or store the JSON verbatim, since a parse / re-serialize
+/// round-trip is at the mercy of serde's struct field ordering rather
+/// than the bytes embedded in the artifact.
+pub fn read_abi_json_bytes_from_riscv(payload: &[u8]) -> Result<Vec<u8>, String> {
     let obj = object::File::parse(payload).map_err(|e| {
         format!("Failed to parse RISC-V ELF binary (section '{ABI_SECTION_NAME}'): {e}")
     })?;
@@ -118,10 +123,17 @@ pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
         ));
     }
 
-    let json_bytes = &section_data[ABI_HEADER_SIZE..json_end];
-    let json_str = core::str::from_utf8(json_bytes)
-        .map_err(|e| format!("Invalid UTF-8 in JSON data for section '{ABI_SECTION_NAME}': {e}"))?;
+    Ok(section_data[ABI_HEADER_SIZE..json_end].to_vec())
+}
 
+/// Reads embedded ABI data from a RISC-V ELF binary payload as a
+/// strongly-typed [`Abi`]. Thin wrapper over
+/// [`read_abi_json_bytes_from_riscv`] that decodes the canonical JSON
+/// bytes into [`AbiContract`].
+pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
+    let json_bytes = read_abi_json_bytes_from_riscv(payload)?;
+    let json_str = core::str::from_utf8(&json_bytes)
+        .map_err(|e| format!("Invalid UTF-8 in JSON data for section '{ABI_SECTION_NAME}': {e}"))?;
     let abi_contract: AbiContract = serde_json::from_str(json_str).map_err(|e| {
         format!("Failed to deserialize ABI v1 from section '{ABI_SECTION_NAME}': {e}")
     })?;

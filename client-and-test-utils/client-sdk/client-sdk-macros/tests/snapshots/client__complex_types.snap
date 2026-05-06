@@ -35,7 +35,7 @@ pub mod complex_types {
         ///View function `get_optional`.
         pub fn get_optional(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Option<u64>>,
         > {
@@ -45,7 +45,7 @@ pub mod complex_types {
                     self.component_id.clone(),
                     "get_optional",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -54,7 +54,7 @@ pub mod complex_types {
         ///View function `get_list`.
         pub fn get_list(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Vec<String>>,
         > {
@@ -64,7 +64,7 @@ pub mod complex_types {
                     self.component_id.clone(),
                     "get_list",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

@@ -189,7 +189,7 @@ async fn submit_activation_returns_id_and_records_request() {
 }
 
 #[tokio::test]
-async fn faucet_create_entity_returns_id_and_records_request() {
+async fn create_account_returns_id_and_records_request() {
     let mock = start_mock().await;
     let entity_id = test_entity_id(90);
     let expected = test_activation_id(91);
@@ -200,7 +200,7 @@ async fn faucet_create_entity_returns_id_and_records_request() {
 
     let result = mock
         .client
-        .faucet(entity_id.into(), None)
+        .create_account(entity_id.into())
         .await
         .expect("should succeed");
     assert_eq!(result, expected);
@@ -255,8 +255,6 @@ async fn faucet_create_entity_returns_id_and_records_request() {
 
 #[tokio::test]
 async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forget_transfer() {
-    use crate::faucet::FaucetTransferOptions;
-    use gen_types::AmountInSubunits;
     let mock = start_mock().await;
     let recipient = test_entity_id(101);
     let expected = test_activation_id(102);
@@ -266,12 +264,11 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
         .await;
 
     let faucet_entity = gen_reserved_entities::faucet::entity_id();
-    let options = FaucetTransferOptions::builder()
-        .amount(AmountInSubunits::new(1_000))
-        .build();
+    let amount = AmountInSubunits::new(1_000);
+    let options = FaucetTransferOptions::builder().build();
     let result = mock
         .client
-        .faucet(recipient.into(), Some(options))
+        .faucet(recipient.into(), amount, options)
         .await
         .expect("should succeed");
     assert_eq!(result, expected);
@@ -305,12 +302,17 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
         operation.payload().function_call().entry_point,
         crate::faucet::FAUCET_TRANSFER_METHOD,
     );
+    let (encoded_amount, _recipient_holder): (AmountInSubunits, GvmComponentId) =
+        borsh::from_slice(operation.payload().function_call().input.as_ref())
+            .expect("decode transfer args");
+    assert_eq!(
+        encoded_amount, amount,
+        "encoded amount must match the explicit `amount` argument"
+    );
 }
 
 #[tokio::test]
 async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
-    use crate::faucet::FaucetTransferOptions;
-    use gen_types::AmountInSubunits;
     let mock = start_mock().await;
     let recipient = test_entity_id(103);
     let expected = test_activation_id(104);
@@ -319,13 +321,13 @@ async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
         .push_response(Ok(expected))
         .await;
 
+    let amount = AmountInSubunits::new(1_000);
     let options = FaucetTransferOptions::builder()
-        .amount(AmountInSubunits::new(1_000))
         .with_confirmation(true)
         .build();
     let activation_id = mock
         .client
-        .faucet(recipient.into(), Some(options))
+        .faucet(recipient.into(), amount, options)
         .await
         .expect("should succeed");
     assert_eq!(
@@ -341,6 +343,13 @@ async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
     assert_eq!(
         operations[0].payload().function_call().entry_point,
         crate::faucet::FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD,
+    );
+    let (encoded_amount, _recipient_holder): (AmountInSubunits, GvmComponentId) =
+        borsh::from_slice(operations[0].payload().function_call().input.as_ref())
+            .expect("decode transfer args");
+    assert_eq!(
+        encoded_amount, amount,
+        "encoded amount must match the explicit `amount` argument"
     );
 }
 

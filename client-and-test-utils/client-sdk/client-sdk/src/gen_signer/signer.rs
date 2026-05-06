@@ -15,6 +15,7 @@ use gen_rpc_wire::{
 use std::fmt;
 use std::io;
 use thiserror::Error;
+use vm_primitives::gvm::GvmAccount;
 use vm_primitives::{
     EddsaPublicKey as WireEddsaPublicKey, EddsaSignature, EntityId, EntityIdSigner,
 };
@@ -279,6 +280,13 @@ impl GenSigner {
     /// Convenience: derive the canonical signer entity ID from the public key.
     pub fn entity_id(&self) -> EntityId {
         self.public_key.entity_id()
+    }
+
+    /// Convenience: returns this signer's `GvmAccount`, derived from its
+    /// canonical entity ID. Useful for passing to faucet / create-account
+    /// flows that take a `GvmAccount` recipient.
+    pub fn account(&self) -> GvmAccount {
+        self.entity_id().into()
     }
 
     /// Returns the `EntityIdSigner` that wraps this signer's entity ID,

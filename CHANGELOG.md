@@ -30,13 +30,6 @@ Move them under a new version header when cutting a release.
 
 ## [Unreleased]
 
-## [v0.11.1] - 2026-05-03
-
-### Fixed
-
-- `init-contract` now correctly detects existing shared workspaces in exported devcontainer bundles, adds new contract members in place, and avoids the broken nested auto-build path.
-- Wallet faucet funding now works reliably after prior entity bootstrap, and wallet transfers now succeed for entity-only and brand-new recipients.
-
 ## [v0.9.0] - 2026-03-17
 
 ### Fixed

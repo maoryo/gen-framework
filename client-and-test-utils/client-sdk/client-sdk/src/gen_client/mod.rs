@@ -14,6 +14,7 @@ use gen_rpc_wire::{
     ExternalActivationHeader, GenExternalActivation, GenReadOnlyActivation,
     GvmWireReadOnlyOperation, SignableGenExternalActivation,
 };
+use gen_types::AmountInSubunits;
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
     GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
@@ -806,22 +807,29 @@ impl GenClient {
 
     // -- Faucet helpers ---------------------------------------------------
 
-    /// Submits an activation signed by the faucet entity's well-known key.
+    /// Submits a faucet-signed `Account::create_entity_with_id(account)`
+    /// activation, creating an empty canonically-owned account at `account`.
     ///
-    /// Two flows:
+    /// # Errors
     ///
-    /// * `transfer.is_none()` — submits `Account::create_entity_with_id(account)`
-    ///   on the faucet entity, creating an empty canonically-owned account at
-    ///   `account`.
-    /// * `transfer.is_some()` — submits a faucet-signed `transfer` (or
-    ///   `transfer_with_confirmation` when `transfer.with_confirmation` is
-    ///   true) from the faucet's holder for `transfer.token_contract`
-    ///   (defaults to the genesis FT) to `account`'s holder. The FT
-    ///   contract auto-creates the recipient account if it doesn't exist,
-    ///   so passing a non-existent `account` produces a fully-set-up
-    ///   funded account from a single activation.
+    /// * `SdkError::Encode` if the payload cannot be built
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn create_account(&self, account: GvmAccount) -> Result<ActivationId> {
+        let payload =
+            crate::faucet::build_create_account_payload(account).map_err(SdkError::Encode)?;
+        let activation = self.sign_with_faucet_key(&payload)?;
+        self.submit_activation(&activation).await
+    }
+
+    /// Submits a faucet-signed `transfer` (or `transfer_with_confirmation`
+    /// when `options.with_confirmation` is true) from the faucet's holder
+    /// for `options.token_contract` (defaults to the genesis FT) to
+    /// `account`'s holder. If `account` does not exist, the FT contract
+    /// auto-creates it via the receive-failure callback, so a single
+    /// `faucet` activation can both create and fund a fresh account.
     ///
-    /// Construct `transfer` via `FaucetTransferOptions::builder()`.
+    /// Construct `options` via `FaucetTransferOptions::builder()`.
     ///
     /// # Errors
     ///
@@ -831,15 +839,11 @@ impl GenClient {
     pub async fn faucet(
         &self,
         account: GvmAccount,
-        transfer: Option<FaucetTransferOptions>,
+        amount: AmountInSubunits,
+        options: FaucetTransferOptions,
     ) -> Result<ActivationId> {
-        let payload =
-            match transfer {
-                None => crate::faucet::build_create_account_payload(account)
-                    .map_err(SdkError::Encode)?,
-                Some(options) => crate::faucet::build_transfer_payload(account, options)
-                    .map_err(SdkError::Encode)?,
-            };
+        let payload = crate::faucet::build_transfer_payload(account, amount, options)
+            .map_err(SdkError::Encode)?;
         let activation = self.sign_with_faucet_key(&payload)?;
         self.submit_activation(&activation).await
     }

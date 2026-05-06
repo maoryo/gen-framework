@@ -606,7 +606,7 @@ fn generate_payload_account_lifecycle_function(
     let (signature_prefix, args_expr, return_ty, function_name, wrapper_expr) = match kind {
         AccountLifecycleKind::Deploy => (
             quote!(
-                entity_id: ::client_sdk::types::EntityId,
+                account: ::client_sdk::types::GvmAccount,
                 contract_code_id: ::client_sdk::types::GvmContractCodeId
             ),
             quote! {
@@ -621,12 +621,13 @@ fn generate_payload_account_lifecycle_function(
             quote!(::client_sdk::payload::DeployPayload<Self>),
             quote!(::client_sdk::ecalls::types::ACCOUNT_DEPLOY_FUNC),
             quote!(::client_sdk::payload::DeployPayload::new(
-                activation, entity_id
+                activation,
+                account.entity_id()
             )),
         ),
         AccountLifecycleKind::Install => (
             quote!(
-                entity_id: ::client_sdk::types::EntityId,
+                account: ::client_sdk::types::GvmAccount,
                 root: ::client_sdk::types::GvmContract
             ),
             quote! {
@@ -643,7 +644,9 @@ fn generate_payload_account_lifecycle_function(
             quote!(::client_sdk::payload::InstallPayload<Self>),
             quote!(::client_sdk::ecalls::types::ACCOUNT_INSTALL_FUNC),
             quote!(::client_sdk::payload::InstallPayload::new(
-                activation, entity_id, root
+                activation,
+                account.entity_id(),
+                root
             )),
         ),
     };
@@ -657,7 +660,7 @@ fn generate_payload_account_lifecycle_function(
         ) -> ::client_sdk::errors::Result<#return_ty> {
             let args_bytes = { #args_expr };
             let activation = ::client_sdk::payload::build_activation_payload(
-                ::client_sdk::types::GvmComponentId::account_for(entity_id),
+                ::client_sdk::types::GvmComponentId::account_for(account.entity_id()),
                 #function_name,
                 args_bytes,
             )?;
@@ -716,7 +719,7 @@ pub fn generate_payload_function(
     )?;
 
     let (return_ty, payload_expr, param_count) = if is_view {
-        signature.insert(0, quote!(sender_entity_id: ::client_sdk::types::EntityId));
+        signature.insert(0, quote!(caller: ::client_sdk::types::GvmAccount));
         (
             quote!(::client_sdk::payload::TypedViewPayload<#payload_result_ty>),
             quote! {
@@ -725,7 +728,7 @@ pub fn generate_payload_function(
                     self.component_id.clone(),
                     #method_literal,
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             },

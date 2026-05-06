@@ -496,13 +496,13 @@ fn generate_deploy_contract_payload_api(
     Ok(Some(quote! {
         #allow_attr
         pub fn deploy_contract(
-            entity_id: ::client_sdk::types::EntityId,
+            account: ::client_sdk::types::GvmAccount,
             push_id: ::client_sdk::types::GvmContractCodeId,
             #(#signature),*
         ) -> ::client_sdk::errors::Result<::client_sdk::payload::DeployPayload<#root_mod::#root_client>>
         {
             #root_mod::#root_client::deploy(
-                entity_id,
+                account,
                 push_id,
                 #(#call_args),*
             )
@@ -550,12 +550,12 @@ fn generate_install_payload_helpers(
         install_helpers.push(quote! {
             #allow_attr
             pub fn #install_fn_ident(
-                entity_id: ::client_sdk::types::EntityId,
+                account: ::client_sdk::types::GvmAccount,
                 root: ::client_sdk::types::GvmContract,
                 #(#signature),*
             ) -> ::client_sdk::errors::Result<::client_sdk::payload::InstallPayload<#role_mod::#role_client>> {
                 #role_mod::#role_client::install(
-                    entity_id,
+                    account,
                     root,
                     #(#call_args),*
                 )
@@ -576,7 +576,7 @@ fn generate_push_payload_api(manifest_path: &LitStr) -> TokenStream2 {
             concat!(env!("CARGO_MANIFEST_DIR"), "/", #manifest_path_rel);
 
         pub async fn push_contract<ReadFile, ReadFut>(
-            entity_id: ::client_sdk::types::EntityId,
+            account: ::client_sdk::types::GvmAccount,
             read_file: ReadFile,
         ) -> ::client_sdk::push::PushResult<::client_sdk::payload::PushPayload>
         where
@@ -585,7 +585,7 @@ fn generate_push_payload_api(manifest_path: &LitStr) -> TokenStream2 {
         {
             ::client_sdk::payload::push_payload_from_manifest_with_reader(
                 ::std::path::Path::new(MANIFEST_PATH_ABS),
-                entity_id,
+                account.entity_id(),
                 read_file,
             )
             .await

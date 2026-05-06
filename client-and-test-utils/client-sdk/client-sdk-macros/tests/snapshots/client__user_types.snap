@@ -104,7 +104,7 @@ pub mod user_types {
         ///View function `get_status`.
         pub fn get_status(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
             player: Player,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Status>,
@@ -117,7 +117,7 @@ pub mod user_types {
                     self.component_id.clone(),
                     "get_status",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

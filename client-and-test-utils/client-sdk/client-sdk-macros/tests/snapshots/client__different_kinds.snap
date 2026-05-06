@@ -36,7 +36,7 @@ pub mod different_kinds {
         ///View function `view_method`.
         pub fn view_method(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
@@ -44,7 +44,7 @@ pub mod different_kinds {
                     self.component_id.clone(),
                     "view_method",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

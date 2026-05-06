@@ -80,9 +80,9 @@ fn expand_with_manifest_dir(
 ///
 /// fn query_value(
 ///     client: &counter::Counter,
-///     sender_entity_id: ::client_sdk::types::EntityId,
+///     caller: ::client_sdk::types::GvmAccount,
 /// ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
-///     client.get_value(sender_entity_id)
+///     client.get_value(caller)
 /// }
 /// ```
 ///
@@ -120,8 +120,8 @@ pub fn generate_component_client(attr: TokenStream, item: TokenStream) -> TokenS
 /// pub mod account {
 ///     // Custom items are preserved and included after the generated code
 ///     impl Account {
-///         pub fn for_entity(entity_id: ::client_sdk::types::EntityId) -> Self {
-///             Self::at(::client_sdk::types::GvmComponentId::account_for(entity_id))
+///         pub fn for_account(account: ::client_sdk::types::GvmAccount) -> Self {
+///             Self::at(::client_sdk::types::GvmComponentId::from(account))
 ///         }
 ///     }
 /// }
@@ -171,9 +171,9 @@ pub fn generate_builtin_client(attr: TokenStream, item: TokenStream) -> TokenStr
 /// pub mod fungible_token {}
 ///
 /// async fn push_all(
-///     entity_id: client_sdk::types::EntityId,
+///     pusher: client_sdk::types::GvmAccount,
 /// ) -> client_sdk::errors::Result<client_sdk::payload::PushPayload> {
-///     fungible_token::push_contract(entity_id, tokio::fs::read).await
+///     fungible_token::push_contract(pusher, tokio::fs::read).await
 /// }
 /// ```
 ///

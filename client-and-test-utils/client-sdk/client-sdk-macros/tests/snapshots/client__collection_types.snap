@@ -36,7 +36,7 @@ pub mod collection_types {
         ///View function `get_map`.
         pub fn get_map(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<
                 ::client_sdk::types::IndexMap<String, u64>,
@@ -48,7 +48,7 @@ pub mod collection_types {
                     self.component_id.clone(),
                     "get_map",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -57,7 +57,7 @@ pub mod collection_types {
         ///View function `get_set`.
         pub fn get_set(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<
                 ::client_sdk::types::IndexSet<String>,
@@ -69,7 +69,7 @@ pub mod collection_types {
                     self.component_id.clone(),
                     "get_set",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -78,7 +78,7 @@ pub mod collection_types {
         ///View function `get_vector`.
         pub fn get_vector(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Vec<u64>>,
         > {
@@ -88,7 +88,7 @@ pub mod collection_types {
                     self.component_id.clone(),
                     "get_vector",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -157,7 +157,7 @@ pub mod collection_types {
         ///View function `get_nested`.
         pub fn get_nested(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<
                 ::client_sdk::types::IndexMap<String, Vec<u64>>,
@@ -169,7 +169,7 @@ pub mod collection_types {
                     self.component_id.clone(),
                     "get_nested",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

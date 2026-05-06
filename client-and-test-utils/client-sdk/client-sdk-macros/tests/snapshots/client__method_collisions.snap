@@ -36,7 +36,7 @@ pub mod collisions {
         ///View function `get_value`.
         pub fn get_value(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
@@ -44,7 +44,7 @@ pub mod collisions {
                     self.component_id.clone(),
                     "get_value",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -53,7 +53,7 @@ pub mod collisions {
         ///View function `get_value`.
         pub fn get_value_1(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
             id: u64,
         ) -> ::client_sdk::errors::Result<::client_sdk::payload::TypedViewPayload<u64>> {
             let payload = {
@@ -62,7 +62,7 @@ pub mod collisions {
                     self.component_id.clone(),
                     "get_value",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

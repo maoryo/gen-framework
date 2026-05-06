@@ -52,11 +52,11 @@ fn fungible_token_holder_for(entity_id: EntityId, contract: GvmContract) -> GvmC
     GvmComponentId::new(entity_id, header)
 }
 
-/// Inputs for the funded `faucet` flow.
+/// Inputs for the funded `faucet` flow. Carries optional knobs (token
+/// contract, confirmation mode); the transfer amount is passed alongside
+/// these options as a separate argument.
 #[derive(Debug, Clone, Copy, bon::Builder)]
 pub struct FaucetTransferOptions {
-    /// Amount to transfer in subunits. Required.
-    amount: AmountInSubunits,
     /// Token contract to address. Defaults to the genesis FT (GEN).
     #[builder(default = fungible_token::contract())]
     token_contract: GvmContract,
@@ -68,10 +68,6 @@ pub struct FaucetTransferOptions {
 }
 
 impl FaucetTransferOptions {
-    pub fn amount(&self) -> AmountInSubunits {
-        self.amount
-    }
-
     pub fn token_contract(&self) -> GvmContract {
         self.token_contract
     }
@@ -104,16 +100,17 @@ pub fn build_create_account_payload(new_account: GvmAccount) -> Result<Activatio
 
 pub fn build_transfer_payload(
     recipient: GvmAccount,
+    amount: AmountInSubunits,
     options: FaucetTransferOptions,
 ) -> Result<ActivationPayload, String> {
-    if options.amount().is_zero() {
+    if amount.is_zero() {
         return Err("Faucet transfer amount must be > 0".to_owned());
     }
 
     let sender_holder = fungible_token_holder_for(faucet::entity_id(), options.token_contract());
     let recipient_holder =
         fungible_token_holder_for(recipient.entity_id(), options.token_contract());
-    let args_bytes = encode_args(&(options.amount(), recipient_holder))
+    let args_bytes = encode_args(&(amount, recipient_holder))
         .map_err(|e| format!("Failed to encode transfer args: {e}"))?;
     let method = if options.with_confirmation() {
         FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD
@@ -139,10 +136,9 @@ mod tests {
     #[test]
     fn build_transfer_payload_uses_genesis_ft_and_fire_and_forget_by_default() {
         let recipient = GvmAccount::from(EntityId::from_str_id("recipient-test"));
-        let options = FaucetTransferOptions::builder()
-            .amount(AmountInSubunits::new(123))
-            .build();
-        let payload = build_transfer_payload(recipient, options).expect("builds");
+        let options = FaucetTransferOptions::builder().build();
+        let payload =
+            build_transfer_payload(recipient, AmountInSubunits::new(123), options).expect("builds");
 
         assert_eq!(payload.target_entity_id(), faucet::entity_id());
         assert_eq!(payload.func(), FAUCET_TRANSFER_METHOD);
@@ -152,10 +148,10 @@ mod tests {
     fn build_transfer_payload_uses_confirmation_method_when_requested() {
         let recipient = GvmAccount::from(EntityId::from_str_id("recipient-test"));
         let options = FaucetTransferOptions::builder()
-            .amount(AmountInSubunits::new(123))
             .with_confirmation(true)
             .build();
-        let payload = build_transfer_payload(recipient, options).expect("builds");
+        let payload =
+            build_transfer_payload(recipient, AmountInSubunits::new(123), options).expect("builds");
 
         assert_eq!(payload.target_entity_id(), faucet::entity_id());
         assert_eq!(payload.func(), FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD);
@@ -163,9 +159,7 @@ mod tests {
 
     #[test]
     fn faucet_transfer_options_default_token_contract_is_genesis_ft() {
-        let options = FaucetTransferOptions::builder()
-            .amount(AmountInSubunits::new(1))
-            .build();
+        let options = FaucetTransferOptions::builder().build();
         assert_eq!(options.token_contract(), fungible_token::contract());
         assert!(!options.with_confirmation());
     }
@@ -173,10 +167,8 @@ mod tests {
     #[test]
     fn build_transfer_payload_rejects_zero_amount() {
         let recipient = GvmAccount::from(EntityId::from_str_id("recipient-test"));
-        let options = FaucetTransferOptions::builder()
-            .amount(AmountInSubunits::new(0))
-            .build();
-        let err = build_transfer_payload(recipient, options)
+        let options = FaucetTransferOptions::builder().build();
+        let err = build_transfer_payload(recipient, AmountInSubunits::new(0), options)
             .expect_err("zero amount should be rejected at the SDK boundary");
         assert!(
             err.contains("must be > 0"),

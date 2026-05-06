@@ -36,7 +36,7 @@ pub mod imported_types {
         ///View function `get_component_id`.
         pub fn get_component_id(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<::client_sdk::types::GvmComponentId>,
         > {
@@ -46,7 +46,7 @@ pub mod imported_types {
                     self.component_id.clone(),
                     "get_component_id",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -55,7 +55,7 @@ pub mod imported_types {
         ///View function `get_caller`.
         pub fn get_caller(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<::client_sdk::types::CallerIdentity>,
         > {
@@ -65,7 +65,7 @@ pub mod imported_types {
                     self.component_id.clone(),
                     "get_caller",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -98,7 +98,7 @@ pub mod imported_types {
         ///View function `get_components`.
         pub fn get_components(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<
                 Vec<::client_sdk::types::GvmComponentId>,
@@ -110,7 +110,7 @@ pub mod imported_types {
                     self.component_id.clone(),
                     "get_components",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
@@ -119,7 +119,7 @@ pub mod imported_types {
         ///View function `find_component`.
         pub fn find_component(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
             id: ::client_sdk::types::GvmComponentId,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<
@@ -134,7 +134,7 @@ pub mod imported_types {
                     self.component_id.clone(),
                     "find_component",
                     args_bytes,
-                    sender_entity_id,
+                    caller.entity_id(),
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };
