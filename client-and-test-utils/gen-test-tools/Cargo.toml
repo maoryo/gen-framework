@@ -15,6 +15,7 @@ bon = { workspace = true }
 borsh = { workspace = true }
 bytes = { workspace = true }
 client-sdk = { workspace = true, features = ["http"] }
+futures = { workspace = true }
 gen-digest = { workspace = true }
 gen-rpc-client = { workspace = true }
 hex = { workspace = true }

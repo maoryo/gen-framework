@@ -1,12 +1,13 @@
 use super::conversions::crypto_signature_to_wire;
-use super::{GenPublicKey, GenSigner, SignerError};
+use super::{EddsaSigner, GenPublicKey, GenSigner, SignerError};
 use crate::gen_client::ActivationPayload;
+use crate::test_utils::MockEddsaSigner;
 use gen_activation_wire::decode_gvm_external_operations_payload;
 use gen_crypto::eddsa::{
     Bip44Account, Bip44AddressIndex, Bip44Change, Bip44CoinType, Bip44Path,
     DEFAULT_BIP44_DERIVATION_PATH, EddsaPrivateKey as CryptoEddsaPrivateKey,
 };
-use gen_crypto::keygen_seed::{KEYGEN_SEED_LENGTH_IN_BYTES, KeyGenSeed};
+use gen_crypto::seed::{SEED_LENGTH_IN_BYTES, Seed};
 use gen_rpc_wire::{
     ActivationTag, ChainId, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION,
     EXTERNAL_ACTIVATION_VERSION, ExternalActivationHeader, ExternalActivationOperationsPayload,
@@ -195,7 +196,7 @@ fn from_mnemonic_with_path_changes_public_key_for_different_address_index() {
 
 #[test]
 fn from_slip10_seed_matches_explicit_default_path() {
-    let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
+    let seed_bytes = Seed::new([0x42u8; SEED_LENGTH_IN_BYTES]);
     let from_default = GenSigner::from_slip10_seed(&seed_bytes).expect("default path");
     let from_explicit =
         GenSigner::from_slip10_seed_with_path(&seed_bytes, &DEFAULT_BIP44_DERIVATION_PATH)
@@ -209,7 +210,7 @@ fn from_slip10_seed_matches_explicit_default_path() {
 
 #[test]
 fn from_slip10_seed_with_path_changes_public_key_for_different_address_index() {
-    let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
+    let seed_bytes = Seed::new([0x42u8; SEED_LENGTH_IN_BYTES]);
     let signer0 =
         GenSigner::from_slip10_seed_with_path(&seed_bytes, &bip44_path(0, 0, 0)).expect("path 0");
     let signer1 =
@@ -430,23 +431,19 @@ fn build_signable_activation_uses_payload_and_signer_public_key() {
 }
 
 #[test]
-fn build_signable_activation_from_public_key_matches_signer_builder() {
+fn payload_to_signable_matches_signer_builder() {
     let signer = GenSigner::generate();
     let header = test_header();
     let payload = test_activation_payload();
 
-    let activation_from_public_key = GenSigner::build_signable_activation_from_public_key(
-        &payload,
-        header.clone(),
-        ActivationTag::ZERO,
-        signer.public_key(),
-    )
-    .expect("build signable activation from public key");
+    let activation_from_payload = payload
+        .to_signable(signer.public_key(), header.clone(), ActivationTag::ZERO)
+        .expect("build signable from payload");
     let activation_from_signer = signer
         .build_signable_activation(&payload, header)
         .expect("build signable activation from signer");
 
-    assert_eq!(activation_from_public_key, activation_from_signer);
+    assert_eq!(activation_from_payload, activation_from_signer);
 }
 
 #[test]
@@ -499,13 +496,9 @@ fn pinned_detached_signing_vector_matches_expected_bytes() {
     let header = test_header();
     let payload = test_activation_payload();
 
-    let activation_from_public_key = GenSigner::build_signable_activation_from_public_key(
-        &payload,
-        header.clone(),
-        ActivationTag::ZERO,
-        signer.public_key(),
-    )
-    .expect("build signable activation from public key");
+    let activation_from_payload = payload
+        .to_signable(signer.public_key(), header.clone(), ActivationTag::ZERO)
+        .expect("build signable from payload");
     let activation_from_signer = signer
         .build_signable_activation(&payload, header.clone())
         .expect("build signable activation from signer");
@@ -513,7 +506,7 @@ fn pinned_detached_signing_vector_matches_expected_bytes() {
         .sign_activation_payload(&payload, header)
         .expect("sign activation payload");
 
-    assert_eq!(activation_from_public_key, activation_from_signer);
+    assert_eq!(activation_from_payload, activation_from_signer);
 
     let signable_buffer = activation_from_signer.signable_buffer();
     let signature = signed_activation.signature();
@@ -541,4 +534,65 @@ fn mnemonic_derived_signer_signs_activation_deterministically() {
 
     assert_eq!(signer_a.public_key(), signer_b.public_key());
     assert_eq!(activation_a, activation_b);
+}
+
+#[tokio::test]
+async fn eddsa_signer_trait_matches_inherent_signing() {
+    let signer = GenSigner::generate();
+    let activation = test_signable_activation(None, signer.public_key().to_wire_public_key());
+
+    let inherent = signer.sign(&activation).expect("inherent sign");
+    let trait_signed = EddsaSigner::sign_activation(&signer, activation)
+        .await
+        .expect("trait sign_activation");
+
+    assert_eq!(trait_signed, inherent);
+}
+
+#[tokio::test]
+async fn pinned_byo_test_vector_matches_canonical_pre_image_and_signature() {
+    const EXPECTED_SIGNABLE_BUFFER_HEX: &str = "01010000007b00000000000000000000000000000000000000000000000000000000000000640000000000000001000000001ec088a34e71ccc806438a6e56c281268785135af880fda7d779f06fc48e7cc3";
+    const EXPECTED_SIGNATURE_HEX: &str = "46d9e9e2f3a5e4867a685faf94659d124364e2b10673d7e6efd265c8db8aa1e41f6add8d970d1cb30a7c4a02fbdfdf11b899ac4a022ff219563254879001e901";
+
+    let private_key_bytes: [u8; 32] = [
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ];
+    let signer = GenSigner::from_private_key_bytes(&private_key_bytes).expect("valid key");
+    let pubkey =
+        GenPublicKey::from_bytes(&signer.public_key().to_bytes()).expect("pubkey from bytes");
+
+    let signable = test_activation_payload()
+        .to_signable(&pubkey, test_header(), ActivationTag::ZERO)
+        .expect("build signable from pubkey");
+    let buffer = signable.signable_buffer();
+    assert_eq!(hex::encode(buffer.as_ref()), EXPECTED_SIGNABLE_BUFFER_HEX);
+
+    let signature = signer
+        .sign_bytes(buffer.as_ref())
+        .await
+        .expect("sign canonical pre-image");
+    assert_eq!(hex::encode(signature.to_bytes()), EXPECTED_SIGNATURE_HEX);
+}
+
+#[tokio::test]
+async fn mock_eddsa_signer_signature_verifies_and_matches_gen_signer() {
+    let secret = [73u8; 32];
+    let mock = MockEddsaSigner::from_secret_bytes(&secret);
+    let gen_signer = GenSigner::from_private_key_bytes(&secret).expect("valid key");
+    let activation = test_signable_activation(None, mock.public_key().to_wire_public_key());
+
+    let mock_signed = EddsaSigner::sign_activation(&mock, activation.clone())
+        .await
+        .expect("mock sign_activation");
+    let gen_signed = gen_signer.sign(&activation).expect("gen sign");
+
+    assert_eq!(mock_signed.signature(), gen_signed.signature());
+    GenSigner::verify(
+        mock.public_key(),
+        activation.signable_buffer().as_ref(),
+        mock_signed.signature(),
+    )
+    .expect("dalek-produced signature must verify via SDK");
 }

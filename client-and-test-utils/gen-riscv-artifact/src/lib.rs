@@ -26,11 +26,16 @@ const FRAME_DESERIALIZE_INITIAL_CAPACITY_IN_BYTES: usize = 1_024;
 
 const ABI_SECTION_NAME: &str = ".gen.abi";
 
-/// Reads embedded ABI data from a RISC-V ELF binary payload.
+/// Reads the raw embedded ABI JSON bytes from a RISC-V ELF binary
+/// without parsing them into a strongly-typed [`Abi`].
 ///
-/// Parses the ELF, locates the `.gen.abi` rodata section, validates its header
-/// (magic + version + JSON length), and deserializes the JSON payload into an [`Abi`].
-pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
+/// Parses the ELF, locates the `.gen.abi` rodata section, and validates
+/// the section header (magic + version + JSON length). Returns the
+/// canonical bytes the contract author shipped — useful when the caller
+/// needs to hash or store the JSON verbatim, since a parse / re-serialize
+/// round-trip is at the mercy of serde's struct field ordering rather
+/// than the bytes embedded in the artifact.
+pub fn read_abi_json_bytes_from_riscv(payload: &[u8]) -> Result<Vec<u8>, String> {
     let obj = object::File::parse(payload).map_err(|e| {
         format!("Failed to parse RISC-V ELF binary (section '{ABI_SECTION_NAME}'): {e}")
     })?;
@@ -118,10 +123,17 @@ pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
         ));
     }
 
-    let json_bytes = &section_data[ABI_HEADER_SIZE..json_end];
-    let json_str = core::str::from_utf8(json_bytes)
-        .map_err(|e| format!("Invalid UTF-8 in JSON data for section '{ABI_SECTION_NAME}': {e}"))?;
+    Ok(section_data[ABI_HEADER_SIZE..json_end].to_vec())
+}
 
+/// Reads embedded ABI data from a RISC-V ELF binary payload as a
+/// strongly-typed [`Abi`]. Thin wrapper over
+/// [`read_abi_json_bytes_from_riscv`] that decodes the canonical JSON
+/// bytes into [`AbiContract`].
+pub fn read_abi_json_from_riscv(payload: &[u8]) -> Result<Abi, String> {
+    let json_bytes = read_abi_json_bytes_from_riscv(payload)?;
+    let json_str = core::str::from_utf8(&json_bytes)
+        .map_err(|e| format!("Invalid UTF-8 in JSON data for section '{ABI_SECTION_NAME}': {e}"))?;
     let abi_contract: AbiContract = serde_json::from_str(json_str).map_err(|e| {
         format!("Failed to deserialize ABI v1 from section '{ABI_SECTION_NAME}': {e}")
     })?;
@@ -265,6 +277,42 @@ pub enum AbiExtractionError {
     ArtifactBuild(#[from] RiscvCodeArtifactError),
 }
 
+/// Typed 128-bit digest for a [`RiscvCodeArtifact`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
+pub struct RiscvCodeArtifactDigest([u8; 16]);
+
+impl RiscvCodeArtifactDigest {
+    pub fn new(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+
+    pub fn as_bytes(&self) -> &[u8; 16] {
+        &self.0
+    }
+
+    pub fn into_inner(self) -> [u8; 16] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for RiscvCodeArtifactDigest {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_ref()
+    }
+}
+
+impl From<[u8; 16]> for RiscvCodeArtifactDigest {
+    fn from(bytes: [u8; 16]) -> Self {
+        Self::new(bytes)
+    }
+}
+
+impl From<RiscvCodeArtifactDigest> for [u8; 16] {
+    fn from(digest: RiscvCodeArtifactDigest) -> Self {
+        digest.into_inner()
+    }
+}
+
 #[derive(Clone, Copy, Debug, FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
 #[repr(C, packed)]
 struct ArtifactWireHeader {
@@ -296,7 +344,7 @@ pub struct RiscvCodeArtifact {
     /// Entry-point metadata.
     entry_points: Arc<BTreeMap<String, EntryPointConfiguration>>,
     /// Optional transpilation digest (server-computed).
-    digest: Option<[u8; 16]>,
+    digest: Option<RiscvCodeArtifactDigest>,
 }
 
 // we serialize the frame directly, as it carries the inner metadata and elf bytes.
@@ -323,7 +371,7 @@ impl RiscvCodeArtifact {
     pub fn compute_digest(
         bytes: &[u8],
         entry_points: &BTreeMap<String, EntryPointConfiguration>,
-    ) -> [u8; 16] {
+    ) -> RiscvCodeArtifactDigest {
         let mut hasher = Sha256::new();
         hasher.update((bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
@@ -342,17 +390,17 @@ impl RiscvCodeArtifact {
         let digest_256 = hasher.finalize();
         let mut digest = [0_u8; 16];
         digest.copy_from_slice(&digest_256[..16]);
-        digest
+        RiscvCodeArtifactDigest::new(digest)
     }
 
-    pub fn digest(&self) -> Option<[u8; 16]> {
+    pub fn digest(&self) -> Option<RiscvCodeArtifactDigest> {
         self.digest
     }
 
     /// Computes and stores digest in the artifact metadata/frame.
     ///
     /// Use this before serialization in any path that persists or sends artifacts.
-    pub fn populate_digest(&mut self) -> Result<[u8; 16], RiscvCodeArtifactError> {
+    pub fn populate_digest(&mut self) -> Result<RiscvCodeArtifactDigest, RiscvCodeArtifactError> {
         let digest = Self::compute_digest(self.elf_bytes.as_ref(), self.entry_points.as_ref());
         self.rebuild_with_digest(Some(digest))?;
         Ok(digest)
@@ -376,7 +424,7 @@ impl RiscvCodeArtifact {
 
     fn rebuild_with_digest(
         &mut self,
-        digest: Option<[u8; 16]>,
+        digest: Option<RiscvCodeArtifactDigest>,
     ) -> Result<(), RiscvCodeArtifactError> {
         let updated = Self::from_elf_and_metadata_with_digest(
             self.name().to_string(),
@@ -466,7 +514,7 @@ impl RiscvCodeArtifact {
         name: String,
         elf_bytes: Bytes,
         entry_points: BTreeMap<String, EntryPointConfiguration>,
-        digest: Option<[u8; 16]>,
+        digest: Option<RiscvCodeArtifactDigest>,
     ) -> Result<Self, RiscvCodeArtifactError> {
         let metadata_bytes =
             serialize_metadata_into_growable_buffer(&name, &entry_points, &digest)?;
@@ -635,7 +683,7 @@ fn decode_wire_payload_from_frame(
     let digest = if metadata_tail.is_empty() {
         None
     } else {
-        Option::<[u8; 16]>::deserialize_reader(&mut metadata_tail)
+        Option::<RiscvCodeArtifactDigest>::deserialize_reader(&mut metadata_tail)
             .map_err(|source| RiscvCodeArtifactError::DigestDeserialize { source })?
     };
 
@@ -710,7 +758,7 @@ fn deserialize_wire_payload_from_reader<R: BorshRead>(
 fn serialize_metadata_into_growable_buffer(
     name: &str,
     entry_points: &BTreeMap<String, EntryPointConfiguration>,
-    digest: &Option<[u8; 16]>,
+    digest: &Option<RiscvCodeArtifactDigest>,
 ) -> Result<Vec<u8>, RiscvCodeArtifactError> {
     let mut metadata_bytes = Vec::new();
     name.serialize(&mut metadata_bytes)

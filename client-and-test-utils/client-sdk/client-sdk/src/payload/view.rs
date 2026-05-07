@@ -1,12 +1,12 @@
 use bon::bon;
-use vm_primitives::gvm::GvmComponentId;
-use vm_primitives::{ComponentCall, EntityId, UserOperationMetadata};
+use vm_primitives::gvm::{GvmAccount, GvmComponentId};
+use vm_primitives::{ComponentCall, UserOperationMetadata};
 
 /// A prepared read-only call.
 #[derive(Clone, Debug)]
 pub struct ViewPayload {
     component_call: ComponentCall,
-    sender_entity_id: EntityId,
+    sender_account: GvmAccount,
 }
 
 #[bon]
@@ -21,7 +21,7 @@ impl ViewPayload {
         component_id: GvmComponentId,
         #[builder(into)] function: String,
         args_bytes: Vec<u8>,
-        sender_entity_id: EntityId,
+        sender_account: GvmAccount,
         metadata: Option<UserOperationMetadata>,
     ) -> Self {
         let mut component_call = ComponentCall::new(component_id, &function, args_bytes);
@@ -30,15 +30,15 @@ impl ViewPayload {
         }
         Self {
             component_call,
-            sender_entity_id,
+            sender_account,
         }
     }
 
     /// Creates a `ViewPayload` from a pre-built `ComponentCall`.
-    pub fn from_component_call(component_call: ComponentCall, sender_entity_id: EntityId) -> Self {
+    pub fn from_component_call(component_call: ComponentCall, sender_account: GvmAccount) -> Self {
         Self {
             component_call,
-            sender_entity_id,
+            sender_account,
         }
     }
 
@@ -63,8 +63,8 @@ impl ViewPayload {
         self.component_call.call_data.input.as_ref()
     }
 
-    pub fn sender_entity_id(&self) -> EntityId {
-        self.sender_entity_id
+    pub fn sender_account(&self) -> GvmAccount {
+        self.sender_account
     }
 
     pub fn metadata(&self) -> Option<&UserOperationMetadata> {

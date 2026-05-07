@@ -2,12 +2,11 @@ use super::*;
 use gen_activation_wire::decode_gvm_external_operations_payload;
 use gen_rpc_wire::GvmWireExternalOperation;
 use vm_primitives::BlockIndex;
-use vm_primitives::external_activation::ActivationTag;
 
 #[test]
 fn build_view_payload_produces_correct_wire_format() {
     let client = test_client();
-    let view = test_view_payload(test_component_id(), test_entity_id(10));
+    let view = test_view_payload(test_component_id(), GvmAccount::from(test_entity_id(10)));
 
     let wire_bytes = client
         .build_view_payload(&view)

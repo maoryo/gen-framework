@@ -69,12 +69,12 @@ pub(super) fn test_activation_id(seed: u8) -> ActivationId {
     )
 }
 
-pub(super) fn test_view_payload(component_id: GvmComponentId, sender: EntityId) -> ViewPayload {
+pub(super) fn test_view_payload(component_id: GvmComponentId, sender: GvmAccount) -> ViewPayload {
     ViewPayload::builder()
         .component_id(component_id)
         .function(FUNC_GET_BALANCE)
         .args_bytes(borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh view args"))
-        .sender_entity_id(sender)
+        .sender_account(sender)
         .build()
 }
 

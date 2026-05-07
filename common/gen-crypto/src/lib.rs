@@ -13,8 +13,8 @@ pub mod ecdsa;
 /// Module for Edwards-curve Digital Signature Algorithm (EdDSA)
 pub mod eddsa;
 
-/// KeyGen seed material used for wallet/root-seed derivation.
-pub mod keygen_seed;
+/// Seed material used for wallet/root-seed derivation.
+pub mod seed;
 
 /// BIP-39 mnemonic generation and secret phrase handling.
 pub mod mnemonic;

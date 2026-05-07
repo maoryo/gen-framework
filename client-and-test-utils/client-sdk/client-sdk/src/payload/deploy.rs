@@ -8,7 +8,7 @@ use super::{ActivationPayload, FromComponentId};
 use crate::activation_options::ActivationOptions;
 use crate::activation_result::{ActivationResultError, TraceOutcome};
 use crate::errors::{Result, SdkError};
-use crate::gen_signer::GenSigner;
+use crate::gen_signer::EddsaSigner;
 use crate::payload_runtime::ActivationRuntime;
 use crate::types::NewComponent;
 
@@ -43,20 +43,20 @@ impl<C: FromComponentId> DeployPayload<C> {
         Ok(C::at(component_id))
     }
 
-    pub async fn submit(
+    pub async fn submit<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
     ) -> Result<ActivationId> {
         client
             .sign_and_submit_activation(signer, self.activation())
             .await
     }
 
-    pub async fn submit_with_options(
+    pub async fn submit_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {
         client
@@ -64,15 +64,19 @@ impl<C: FromComponentId> DeployPayload<C> {
             .await
     }
 
-    pub async fn execute(&self, client: &impl ActivationRuntime, signer: &GenSigner) -> Result<C> {
+    pub async fn execute<S: EddsaSigner>(
+        &self,
+        client: &impl ActivationRuntime,
+        signer: &S,
+    ) -> Result<C> {
         self.execute_with_options(client, signer, &ActivationOptions::default())
             .await
     }
 
-    pub async fn execute_with_options(
+    pub async fn execute_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> Result<C> {
         let activation_id = self.submit_with_options(client, signer, options).await?;

@@ -40,7 +40,8 @@ pub use crate::errors::SdkError;
 pub use crate::gen_client::{GenClient, GenClientConfig};
 pub use crate::gen_signer::{
     Bip44Account, Bip44AddressIndex, Bip44Change, Bip44CoinType, Bip44Path, Bip44Purpose,
-    DEFAULT_BIP44_DERIVATION_PATH, GenPublicKey, GenSigner, SignerError,
+    DEFAULT_BIP44_DERIVATION_PATH, EddsaSigner, EddsaSignerOpError, GenPublicKey, GenSigner,
+    SignerError,
 };
 pub use crate::payload_runtime::{ActivationRuntime, PayloadRuntime, ViewRuntime};
 pub use crate::push::{
@@ -48,7 +49,15 @@ pub use crate::push::{
 };
 pub use crate::wait_strategy::{NoWaitStrategy, WaitStrategy};
 
+pub use dynamic_codecs::{DynamicValue, decode_result};
+pub use gen_contract_metadata::abi::Abi;
+pub use gen_rpc_client::ClientConfig;
 pub use gen_rpc_client::types::{ActivationId, ActivationInfo};
+pub use gen_rpc_wire::{
+    ActivationTag, ExternalActivationHeader, ExternalActivationSignableBuffer,
+    GenExternalActivation, SignableGenExternalActivation,
+};
 pub use rpc_types::BlockIndex as RpcBlockIndex;
+pub use vm_primitives::EddsaSignature;
 
 pub use crate::wait_strategy::TokioSleepStrategy;

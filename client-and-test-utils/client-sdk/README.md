@@ -1,6 +1,15 @@
-# Client SDK (Rust)
+# Rust Client SDK for Contract Development
 
 This directory hosts the canonical Rust implementation of the Gen client SDK.
+This README is for contract developers and test authors who need generated typed
+clients, ABI-driven codegen, and lifecycle helpers such as `push_contract`,
+`deploy_contract`, and `install_*`.
+
+If you are building an off-chain app or service that only needs to query chain
+state or submit transactions against already deployed contracts, start with
+[Rust Client SDK for Queries and Transactions](query-and-transact/README.md)
+instead.
+
 The current SDK is payload-first:
 
 - `GenClient` owns RPC access, view execution, activation submission, and waiting.
@@ -56,11 +65,11 @@ async fn main() -> Result<(), client_sdk::SdkError> {
     let component_id: GvmComponentId = todo!("obtain deployed component id");
     let counter = counter::Counter::at(component_id);
 
-    let current: u64 = counter.get(signer.entity_id())?.execute(&gen_client).await?;
+    let current: u64 = counter.get(signer.account())?.execute(&gen_client).await?;
     println!("Counter value: {current}");
 
     counter.set(42)?.execute(&gen_client, &signer).await?;
-    let updated: u64 = counter.get(signer.entity_id())?.execute(&gen_client).await?;
+    let updated: u64 = counter.get(signer.account())?.execute(&gen_client).await?;
     println!("Updated counter value: {updated}");
 
     Ok(())
@@ -80,15 +89,15 @@ pub mod fungible_token {}
 async fn main() -> Result<(), client_sdk::SdkError> {
     let gen_client = GenClient::new_http("http://localhost:8080")?;
     let signer = GenSigner::from_private_key_bytes(&[9; 32])?;
-    let deployer_entity = signer.entity_id();
+    let deployer_account = signer.account();
 
-    let contract_code_id = fungible_token::push_contract(deployer_entity, tokio::fs::read)
+    let contract_code_id = fungible_token::push_contract(deployer_account, tokio::fs::read)
         .await?
         .execute(&gen_client, &signer)
         .await?;
 
     let root = fungible_token::deploy_contract(
-        deployer_entity,
+        deployer_account,
         contract_code_id,
         "Token".to_owned(),
         "TKN".to_owned(),
@@ -104,7 +113,7 @@ async fn main() -> Result<(), client_sdk::SdkError> {
     .await?;
 
     let total_supply = root
-        .total_supply(deployer_entity)?
+        .total_supply(deployer_account)?
         .execute(&gen_client)
         .await?;
 

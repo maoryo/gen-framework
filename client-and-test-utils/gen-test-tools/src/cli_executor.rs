@@ -66,14 +66,14 @@ impl CliOutput {
 /// to run the same CLI operations in different environments (subprocess,
 /// container, or library mode).
 ///
-/// Each executor is initialized with the server URL and stores it internally.
+/// Each executor is initialized with the RPC URL and stores it internally.
 #[async_trait]
 pub trait CliExecutor: Send + Sync {
     /// Executes a CLI client command with the given arguments.
     ///
-    /// For subprocess execution, this runs `gen client --server-url <url> <args...>`.
+    /// For subprocess execution, this runs `gen client --rpc-url <url> <args...>`.
     /// For container execution, the CLI runs inside the container and may use
-    /// the container-local default server URL.
+    /// the container-local default RPC URL.
     ///
     /// # Arguments
     ///
@@ -91,9 +91,9 @@ pub trait CliExecutor: Send + Sync {
 
     /// Executes a CLI wallet command with the given arguments.
     ///
-    /// For subprocess execution, this runs `gen wallet --server-url <url> <args...>`.
+    /// For subprocess execution, this runs `gen wallet --rpc-url <url> <args...>`.
     /// For container execution, the CLI runs inside the container and may use
-    /// the container-local default server URL.
+    /// the container-local default RPC URL.
     ///
     /// # Arguments
     ///
@@ -109,12 +109,12 @@ pub trait CliExecutor: Send + Sync {
     /// Returns `CliExecutorError::ExecutionFailed` when the command cannot be executed.
     async fn run_wallet_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError>;
 
-    /// Returns the server URL this executor is configured to use.
+    /// Returns the RPC URL this executor is configured to use.
     ///
     /// # Returns
     ///
-    /// The server URL as a string slice.
-    fn server_url(&self) -> &str;
+    /// The RPC URL as a string slice.
+    fn rpc_url(&self) -> &str;
 }
 
 /// CLI executor that runs commands via external subprocess.
@@ -125,27 +125,21 @@ pub trait CliExecutor: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct SubprocessCliExecutor {
     cli_path: PathBuf,
-    server_url: String,
+    rpc_url: String,
 }
 
 impl SubprocessCliExecutor {
-    /// Creates a new subprocess executor with the given server URL.
+    /// Creates a new subprocess executor with the given RPC URL.
     ///
     /// Resolves CLI path from `GEN_CLI_PATH` env var or `gen` in PATH.
-    pub fn new(server_url: String) -> Self {
+    pub fn new(rpc_url: String) -> Self {
         let cli_path = resolve_cli_path();
-        Self {
-            cli_path,
-            server_url,
-        }
+        Self { cli_path, rpc_url }
     }
 
-    /// Creates a new subprocess executor with a specific CLI path and server URL.
-    pub fn with_path(cli_path: PathBuf, server_url: String) -> Self {
-        Self {
-            cli_path,
-            server_url,
-        }
+    /// Creates a new subprocess executor with a specific CLI path and RPC URL.
+    pub fn with_path(cli_path: PathBuf, rpc_url: String) -> Self {
+        Self { cli_path, rpc_url }
     }
 
     /// Returns the CLI binary path.
@@ -159,8 +153,8 @@ impl CliExecutor for SubprocessCliExecutor {
     async fn run_client_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError> {
         let mut cmd = Command::new(&self.cli_path);
         cmd.arg("client")
-            .arg("--server-url")
-            .arg(&self.server_url)
+            .arg("--rpc-url")
+            .arg(&self.rpc_url)
             .args(args);
 
         let output = cmd
@@ -178,8 +172,8 @@ impl CliExecutor for SubprocessCliExecutor {
     async fn run_wallet_command(&self, args: &[&str]) -> Result<CliOutput, CliExecutorError> {
         let mut cmd = Command::new(&self.cli_path);
         cmd.arg("wallet")
-            .arg("--server-url")
-            .arg(&self.server_url)
+            .arg("--rpc-url")
+            .arg(&self.rpc_url)
             .args(args);
 
         let output = cmd
@@ -194,8 +188,8 @@ impl CliExecutor for SubprocessCliExecutor {
         Ok(CliOutput::new(stdout, stderr, exit_code))
     }
 
-    fn server_url(&self) -> &str {
-        &self.server_url
+    fn rpc_url(&self) -> &str {
+        &self.rpc_url
     }
 }
 
@@ -206,16 +200,13 @@ impl CliExecutor for SubprocessCliExecutor {
 #[derive(Clone)]
 pub struct ContainerCliExecutor {
     container: Arc<ValidatorContainer>,
-    server_url: String,
+    rpc_url: String,
 }
 
 impl ContainerCliExecutor {
-    /// Creates a new container executor with the given container reference and server URL.
-    pub fn new(container: Arc<ValidatorContainer>, server_url: String) -> Self {
-        Self {
-            container,
-            server_url,
-        }
+    /// Creates a new container executor with the given container reference and RPC URL.
+    pub fn new(container: Arc<ValidatorContainer>, rpc_url: String) -> Self {
+        Self { container, rpc_url }
     }
 }
 
@@ -235,8 +226,8 @@ impl CliExecutor for ContainerCliExecutor {
             .map_err(|e| CliExecutorError::ExecutionFailed(e.to_string()))
     }
 
-    fn server_url(&self) -> &str {
-        &self.server_url
+    fn rpc_url(&self) -> &str {
+        &self.rpc_url
     }
 }
 

@@ -35,7 +35,7 @@ pub mod multi_return {
         ///View function `get_all`.
         pub fn get_all(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<(u64, bool, String)>,
         > {
@@ -45,7 +45,7 @@ pub mod multi_return {
                     self.component_id.clone(),
                     "get_all",
                     args_bytes,
-                    sender_entity_id,
+                    caller,
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

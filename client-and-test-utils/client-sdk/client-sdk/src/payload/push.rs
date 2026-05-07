@@ -8,7 +8,7 @@ use super::ActivationPayload;
 use crate::activation_options::ActivationOptions;
 use crate::activation_result::TraceOutcome;
 use crate::errors::{Result, SdkError, TracePollingError};
-use crate::gen_signer::GenSigner;
+use crate::gen_signer::EddsaSigner;
 use crate::payload_runtime::ActivationRuntime;
 use crate::push::{PushError, PushResult};
 
@@ -79,20 +79,20 @@ impl PushPayload {
         ))
     }
 
-    pub async fn submit(
+    pub async fn submit<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
     ) -> Result<ActivationId> {
         client
             .sign_and_submit_activation(signer, self.activation())
             .await
     }
 
-    pub async fn submit_with_options(
+    pub async fn submit_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {
         client
@@ -100,19 +100,19 @@ impl PushPayload {
             .await
     }
 
-    pub async fn execute(
+    pub async fn execute<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
     ) -> PushResult<GvmContractCodeId> {
         self.execute_with_options(client, signer, &ActivationOptions::default())
             .await
     }
 
-    pub async fn execute_with_options(
+    pub async fn execute_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> PushResult<GvmContractCodeId> {
         let activation_id = self.submit_with_options(client, signer, options).await?;

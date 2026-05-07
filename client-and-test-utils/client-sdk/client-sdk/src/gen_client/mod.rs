@@ -14,6 +14,7 @@ use gen_rpc_wire::{
     ExternalActivationHeader, GenExternalActivation, GenReadOnlyActivation,
     GvmWireReadOnlyOperation, SignableGenExternalActivation,
 };
+use gen_types::AmountInSubunits;
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
     GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
@@ -26,7 +27,9 @@ use rpc_types::{
 use vm_primitives::gvm::{GvmAccount, GvmComponentId, GvmContract, GvmContractCodeId};
 use vm_primitives::{
     ComponentId, EddsaSignature, H256, TransactionId,
-    external_activation::{ChainId, ExternalActivationVersion, PayloadEncodingVersion},
+    external_activation::{
+        ActivationTag, ChainId, ExternalActivationVersion, PayloadEncodingVersion,
+    },
 };
 
 pub use crate::payload::{ActivationPayload, ViewPayload};
@@ -38,7 +41,7 @@ use crate::activation_result::TraceOutcome;
 use crate::activation_tree::{ActivationTree, collect_activation_tree};
 use crate::errors::{ActivationPollingError, Result, SdkError, TransportError};
 use crate::faucet::FaucetTransferOptions;
-use crate::gen_signer::{GenPublicKey, GenSigner, SignerError};
+use crate::gen_signer::{EddsaSigner, GenPublicKey, GenSigner, SignerError};
 use crate::wait_strategy::{TokioSleepStrategy, WaitStrategy};
 
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
@@ -107,7 +110,7 @@ impl GenClientConfig {
 ///
 /// `GenClient` holds no sender or signer identity. State-changing calls remain
 /// unsigned until they are turned into canonical signable activations, while
-/// read-only calls keep the caller on `ViewPayload.sender_entity_id`.
+/// read-only calls keep the caller on `ViewPayload.sender_account`.
 #[derive(Clone)]
 pub struct GenClient {
     client: HttpClient,
@@ -225,11 +228,10 @@ impl GenClient {
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<SignableGenExternalActivation> {
-        Ok(GenSigner::build_signable_activation_from_public_key(
-            payload,
+        Ok(payload.to_signable(
+            signer_public_key,
             self.header_for(options),
             options.tag_or_default(),
-            signer_public_key,
         )?)
     }
 
@@ -381,6 +383,9 @@ impl GenClient {
     /// 2. sign the `ActivationPayload` with `signer`
     /// 3. submit the signed activation
     ///
+    /// `signer` may be any [`EddsaSigner`] — the in-process [`GenSigner`]
+    /// or a custom KMS / HSM adapter.
+    ///
     /// # Arguments
     ///
     /// * `signer` - The signer that will authorize the activation
@@ -392,13 +397,14 @@ impl GenClient {
     ///
     /// # Errors
     ///
-    /// * `SdkError::Signer` if activation signing fails
+    /// * `SdkError::Signer` if building the canonical activation fails
+    /// * `SdkError::EddsaSigner` if the signer adapter rejects the request
     /// * `SdkError::Encode` if payload serialization fails
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn sign_and_submit_activation(
+    pub async fn sign_and_submit_activation<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
     ) -> Result<ActivationId> {
         self.sign_and_submit_activation_with_options(signer, payload, &ActivationOptions::default())
@@ -407,17 +413,15 @@ impl GenClient {
 
     /// Builds, signs, and submits a transaction in one step, using
     /// caller-supplied activation options.
-    pub async fn sign_and_submit_activation_with_options(
+    pub async fn sign_and_submit_activation_with_options<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {
-        let activation = signer.sign_activation_payload_with_tag(
-            payload,
-            self.header_for(options),
-            options.tag_or_default(),
-        )?;
+        let signable =
+            self.build_signable_activation_with_options(signer.public_key(), payload, options)?;
+        let activation = signer.sign_activation(signable).await?;
         self.submit_activation(&activation).await
     }
 
@@ -496,9 +500,9 @@ impl GenClient {
     /// * `SdkError::Transport` if a network-level failure occurs
     /// * `SdkError::ActivationPolling` if polling times out
     /// * `SdkError::TracePolling` if the trace has unexpected structure
-    pub async fn sign_and_submit_and_wait_activation(
+    pub async fn sign_and_submit_and_wait_activation<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
     ) -> Result<TraceOutcome> {
         self.sign_and_submit_and_wait_activation_with_options(
@@ -511,9 +515,9 @@ impl GenClient {
 
     /// Builds, signs, submits, and waits for a transaction in one step, using
     /// caller-supplied activation options.
-    pub async fn sign_and_submit_and_wait_activation_with_options(
+    pub async fn sign_and_submit_and_wait_activation_with_options<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<TraceOutcome> {
@@ -806,22 +810,29 @@ impl GenClient {
 
     // -- Faucet helpers ---------------------------------------------------
 
-    /// Submits an activation signed by the faucet entity's well-known key.
+    /// Submits a faucet-signed `Account::create_entity_with_id(account)`
+    /// activation, creating an empty canonically-owned account at `account`.
     ///
-    /// Two flows:
+    /// # Errors
     ///
-    /// * `transfer.is_none()` — submits `Account::create_entity_with_id(account)`
-    ///   on the faucet entity, creating an empty canonically-owned account at
-    ///   `account`.
-    /// * `transfer.is_some()` — submits a faucet-signed `transfer` (or
-    ///   `transfer_with_confirmation` when `transfer.with_confirmation` is
-    ///   true) from the faucet's holder for `transfer.token_contract`
-    ///   (defaults to the genesis FT) to `account`'s holder. The FT
-    ///   contract auto-creates the recipient account if it doesn't exist,
-    ///   so passing a non-existent `account` produces a fully-set-up
-    ///   funded account from a single activation.
+    /// * `SdkError::Encode` if the payload cannot be built
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn create_account(&self, account: GvmAccount) -> Result<ActivationId> {
+        let payload =
+            crate::faucet::build_create_account_payload(account).map_err(SdkError::Encode)?;
+        let activation = self.sign_with_faucet_key(&payload, ActivationTag::ZERO)?;
+        self.submit_activation(&activation).await
+    }
+
+    /// Submits a faucet-signed `transfer` (or `transfer_with_confirmation`
+    /// when `options.with_confirmation` is true) from the faucet's holder
+    /// for `options.token_contract` (defaults to the genesis FT) to
+    /// `account`'s holder. If `account` does not exist, the FT contract
+    /// auto-creates it via the receive-failure callback, so a single
+    /// `faucet` activation can both create and fund a fresh account.
     ///
-    /// Construct `transfer` via `FaucetTransferOptions::builder()`.
+    /// Construct `options` via `FaucetTransferOptions::builder()`.
     ///
     /// # Errors
     ///
@@ -831,16 +842,12 @@ impl GenClient {
     pub async fn faucet(
         &self,
         account: GvmAccount,
-        transfer: Option<FaucetTransferOptions>,
+        amount: AmountInSubunits,
+        options: FaucetTransferOptions,
     ) -> Result<ActivationId> {
-        let payload =
-            match transfer {
-                None => crate::faucet::build_create_account_payload(account)
-                    .map_err(SdkError::Encode)?,
-                Some(options) => crate::faucet::build_transfer_payload(account, options)
-                    .map_err(SdkError::Encode)?,
-            };
-        let activation = self.sign_with_faucet_key(&payload)?;
+        let payload = crate::faucet::build_transfer_payload(account, amount, options)
+            .map_err(SdkError::Encode)?;
+        let activation = self.sign_with_faucet_key(&payload, options.tag())?;
         self.submit_activation(&activation).await
     }
 
@@ -879,18 +886,18 @@ impl GenClient {
         Self::encode_borsh_payload(&signed_activation)
     }
 
-    fn sign_with_faucet_key(&self, payload: &ActivationPayload) -> Result<GenExternalActivation> {
+    fn sign_with_faucet_key(
+        &self,
+        payload: &ActivationPayload,
+        tag: ActivationTag,
+    ) -> Result<GenExternalActivation> {
         let faucet_private_key_bytes =
             zeroize::Zeroizing::new(crate::faucet::private_key().to_bytes());
         let faucet_signer =
             GenSigner::from_private_key_bytes(&faucet_private_key_bytes).map_err(SdkError::from)?;
         let options = ActivationOptions::default();
         faucet_signer
-            .sign_activation_payload_with_tag(
-                payload,
-                self.header_for(&options),
-                options.tag_or_default(),
-            )
+            .sign_activation_payload_with_tag(payload, self.header_for(&options), tag)
             .map_err(SdkError::from)
     }
 

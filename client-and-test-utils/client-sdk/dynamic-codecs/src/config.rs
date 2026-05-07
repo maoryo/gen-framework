@@ -6,17 +6,19 @@ use std::num::NonZeroU32;
 ///
 /// This is a conservative limit to prevent unbounded memory allocation.
 /// For vectors of larger types, the effective limit will be proportionally smaller.
-pub(crate) const DEFAULT_MAX_VECTOR_LENGTH: NonZeroU32 = NonZeroU32::new(10 * 1024 * 1024).unwrap();
+pub(crate) const DEFAULT_MAX_VECTOR_LENGTH: NonZeroU32 =
+    const { NonZeroU32::new(10 * 1024 * 1024).unwrap() };
 
 /// Default maximum recursion depth for nested structures.
 ///
 /// This prevents stack overflow from deeply nested structs, enums, or containers.
-pub(crate) const DEFAULT_MAX_RECURSION_DEPTH: NonZeroU32 = NonZeroU32::new(64).unwrap();
+pub(crate) const DEFAULT_MAX_RECURSION_DEPTH: NonZeroU32 = const { NonZeroU32::new(64).unwrap() };
 
 /// Default maximum string length (10MB).
 ///
 /// This prevents unbounded string allocation.
-pub(crate) const DEFAULT_MAX_STRING_LENGTH: NonZeroU32 = NonZeroU32::new(10 * 1024 * 1024).unwrap();
+pub(crate) const DEFAULT_MAX_STRING_LENGTH: NonZeroU32 =
+    const { NonZeroU32::new(10 * 1024 * 1024).unwrap() };
 
 /// Configuration for encoding limits.
 #[derive(Debug, Clone)]

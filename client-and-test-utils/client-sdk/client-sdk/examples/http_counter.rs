@@ -22,10 +22,7 @@ async fn main() -> Result<(), SdkError> {
     let signer = GenSigner::from_private_key_bytes(&[13; 32])?;
     let contract = counter::Counter::at(test_component_id());
 
-    let value: u64 = contract
-        .get(signer.entity_id())?
-        .execute(&gen_client)
-        .await?;
+    let value: u64 = contract.get(signer.account())?.execute(&gen_client).await?;
     println!("Counter value: {value}");
     Ok(())
 }

@@ -120,7 +120,7 @@ cargo test
 GEN_VALIDATOR_MODE=subprocess cargo test
 ```
 
-This mode starts a shared validator subprocess using `gen run-local-validator`.
+This mode starts a shared validator subprocess using `gen service validator local`.
 
 ### TestContainer Mode
 

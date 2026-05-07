@@ -25,7 +25,7 @@ use vm_primitives::{
 
 use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_bytes};
 use crate::errors::{Result, SdkError};
-use crate::gen_signer::GenSigner;
+use crate::gen_signer::EddsaSigner;
 
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
@@ -315,6 +315,9 @@ where
 /// converts them to RiscvCodeArtifact, and creates an external activation payload for
 /// pushing the code to the Account.
 ///
+/// `signer` may be any [`EddsaSigner`] — the in-process [`GenSigner`] or a
+/// custom KMS / HSM adapter.
+///
 /// # Arguments
 ///
 /// * `manifest_path` - Path to the ContractArtifactsManifest JSON file
@@ -328,9 +331,9 @@ where
 /// # Errors
 ///
 /// Returns `PushError` if any step fails (file I/O, parsing, validation, etc.)
-pub async fn push_payload_from_manifest(
+pub async fn push_payload_from_manifest<S: EddsaSigner>(
     manifest_path: impl AsRef<Path>,
-    signer: &GenSigner,
+    signer: &S,
 ) -> PushResult<Base64Bytes> {
     let manifest_path_ref = manifest_path.as_ref();
     let code_artifacts = code_artifacts_from_manifest_with_reader(manifest_path_ref, read).await?;
@@ -338,7 +341,7 @@ pub async fn push_payload_from_manifest(
     let serialized_artifacts =
         borsh::to_vec(&code_artifacts).map_err(PushError::SerializeArtifactsFailed)?;
 
-    let target_entity_id = signer.entity_id();
+    let target_entity_id = signer.public_key().entity_id();
 
     let account_component_id = GvmComponentId::new(
         target_entity_id,
@@ -368,8 +371,16 @@ pub async fn push_payload_from_manifest(
         .function(ACCOUNT_PUSH_FUNC)
         .args_bytes(serialized_artifacts)
         .build();
+    let signable = signable_payload
+        .to_signable(
+            signer.public_key(),
+            header,
+            gen_rpc_wire::ActivationTag::ZERO,
+        )
+        .map_err(SdkError::from)?;
     let payload = signer
-        .sign_activation_payload(&signable_payload, header)
+        .sign_activation(signable)
+        .await
         .map_err(SdkError::from)?;
 
     // Serialize payload to borsh bytes

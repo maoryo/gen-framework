@@ -67,7 +67,7 @@ pub mod tuple_structs {
         ///View function `get`.
         pub fn get(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Coordinates>,
         > {
@@ -77,7 +77,7 @@ pub mod tuple_structs {
                     self.component_id.clone(),
                     "get",
                     args_bytes,
-                    sender_entity_id,
+                    caller,
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

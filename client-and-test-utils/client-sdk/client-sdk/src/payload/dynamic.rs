@@ -1,6 +1,6 @@
 use borsh::BorshSerialize;
 use vm_primitives::EntityId;
-use vm_primitives::gvm::GvmComponentId;
+use vm_primitives::gvm::{GvmAccount, GvmComponentId};
 
 use super::{ActivationPayload, PushPayload, ViewPayload};
 use crate::errors::{Result, SdkError};
@@ -35,13 +35,13 @@ pub fn build_view_payload(
     component: GvmComponentId,
     function: &str,
     args_bytes: Vec<u8>,
-    sender_entity_id: EntityId,
+    sender_account: GvmAccount,
 ) -> Result<ViewPayload> {
     Ok(ViewPayload::builder()
         .component_id(component)
         .function(function)
         .args_bytes(args_bytes)
-        .sender_entity_id(sender_entity_id)
+        .sender_account(sender_account)
         .build())
 }
 

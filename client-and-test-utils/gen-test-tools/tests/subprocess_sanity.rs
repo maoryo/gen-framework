@@ -25,7 +25,7 @@ async fn rpc_sanity_test() {
         .expect("should be able to get block 0");
 
     let (signer, activation_id) = ctx
-        .new_bootstrapped_signer()
+        .new_signer_with_account()
         .await
         .expect("should be able to bootstrap a new entity");
     let entity_id = signer.entity_id();

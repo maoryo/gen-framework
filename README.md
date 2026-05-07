@@ -1,24 +1,23 @@
 # Gen Framework
 
-Genie smart contract SDK and libraries for the Gen Virtual Machine (GVM).
+The unified entrypoint for working with the Gen blockchain — write smart contracts
+with Genie, build off-chain scripts and dApps with the client SDK, or operate
+accounts and submit transactions with the `gen` CLI.
 
 ## Contents
 
 - [What is Gen?](#what-is-gen)
-- [What is Gen Framework?](#what-is-gen-framework)
-- [Setup for Contract Developers](#setup-for-contract-developers)
+- [What is the Gen Framework?](#what-is-the-gen-framework)
+- [Setup](#setup)
   - [Flow 1: Devcontainer](#flow-1-devcontainer)
     - [1A) GitHub Codespaces](#1a-github-codespaces)
     - [1B) Local Devcontainer (VS Code / Cursor)](#1b-local-devcontainer-vs-code--cursor)
   - [Flow 2: Local Toolchain + `gen` Binary (No Devcontainer)](#flow-2-local-toolchain--gen-binary-no-devcontainer)
-- [Initialize a Contract](#initialize-a-contract)
-- [Build and Test](#build-and-test)
-  - [Recommended test workflows](#recommended-test-workflows)
-  - [Troubleshooting contract tests](#troubleshooting-contract-tests)
+- [Choose Your Path](#choose-your-path)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.11.1**.
-> All commands below use this version. To use a different version, replace `0.11.1` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.12.0**.
+> All commands below use this version. To use a different version, replace `0.12.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -32,25 +31,25 @@ At a high level:
 - **Modular contract model**: contracts are built from components/roles that can interact locally and remotely.
 - **Developer tooling**: the `gen` CLI and SDKs support scaffolding, building, deployment, and testing.
 
-## What is Gen Framework?
+## What is the Gen Framework?
 
-Gen Framework is the full contract development stack for Gen.
+Gen Framework is the umbrella that ships every toolkit you need to work with the
+Gen blockchain. One release, three primary use cases:
 
-At its core is **Genie**, our Rust RISC-V smart contract framework: you write contracts in Rust with Genie APIs/macros, then compile them into GVM-compatible artifacts.
+- **Genie SDK** — write Rust smart contracts that compile to GVM-compatible artifacts. Macros for components/roles, async messaging, storage primitives, and project scaffolds.
+- **Client SDK (`client-sdk`, `client-sdk-macros`)** — typed Rust clients for off-chain code: build payloads, sign with a `GenSigner`, submit via `GenClient`. Use it from scripts, dApps, indexers, or integration tests.
+- **`gen` CLI** — wallet management, contract lifecycle (`push` → `deploy` → `install`), reads, transfers, and node operation. Drives the chain from a shell.
 
-Around Genie, Gen Framework also provides:
+Supporting infrastructure used by all three:
 
-- **Contract libraries and primitives**: shared crates used by contracts for common patterns and interfaces.
-- **Client SDK + macros (`client-sdk`, `client-sdk-macros`)**: typed clients for calling contract components from tests and off-chain code.
-- **Test tooling (`gen-test-tools`)**: utilities for integration-style contract testing.
-- **`gen genie` CLI workflows**: project scaffolding (`init-contract`), environment setup (`install-env`), and contract builds (`build`, `build-all`).
-- **Project templates/scaffolds**: generated workspace structure with a contract crate and matching tests crate, already wired to framework dependencies.
+- Contract libraries and primitives (Genesis framework, common roles).
+- Test tooling (`gen-test-tools`, validator-mode helpers).
+- Build tooling (`gen genie` / `cargo genie`) for contract compilation and project scaffolding.
 
-## Setup for Contract Developers
+## Setup
 
-This guide is for contract developers working in their own repository, where `gen-framework` is consumed as a dependency source in generated `Cargo.toml` files.
-
-Choose one top-level flow. They are independent.
+This setup gets you everything you need for **any** of the three usage paths below.
+You only run it once. Pick one of the two flows — they are independent.
 
 ### Flow 1: Devcontainer
 
@@ -74,12 +73,12 @@ Choose one top-level flow. They are independent.
 
 ##### Steps
 
-1. Create your contract repository directory and download the devcontainer bundle:
+1. Create your working directory and download the devcontainer bundle:
 
    ```bash
-   mkdir my-contracts-repo && cd my-contracts-repo
+   mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -88,17 +87,17 @@ Choose one top-level flow. They are independent.
    ```bash
    git add .
    git commit -m "Initial commit"
-   gh repo create my-contracts-repo --private --source . --push
+   gh repo create my-gen-workspace --private --source . --push
    ```
 
-3. Create a Codespaces user secret named `GH_TOKEN` and associate it with your contract repository.
+3. Create a Codespaces user secret named `GH_TOKEN` and associate it with your repository.
    The secret value must be a GitHub token that can read `gen-bc/gen-framework-preview`.
 
    Using GitHub CLI:
 
    ```bash
    gh auth refresh -h github.com -s codespace
-   gh secret set GH_TOKEN --user --app codespaces --repos <your-github-user>/my-contracts-repo --body "$(gh auth token)"
+   gh secret set GH_TOKEN --user --app codespaces --repos <your-github-user>/my-gen-workspace --body "$(gh auth token)"
    ```
 
    If `gh auth refresh` says `GH_TOKEN` is already being used for authentication,
@@ -113,22 +112,21 @@ Choose one top-level flow. They are independent.
 
    - Go to **Settings > Codespaces > Secrets**
    - Create a new secret named `GH_TOKEN`
-   - Set repository access to `<your-github-user>/my-contracts-repo`
+   - Set repository access to `<your-github-user>/my-gen-workspace`
 
 4. Create a Codespace from the repository:
 
    ```bash
-   gh codespace create -R <your-github-user>/my-contracts-repo
+   gh codespace create -R <your-github-user>/my-gen-workspace
    ```
 
-   Or open the repository on GitHub and click **Code > Codespaces > New with options**.
-   If `GH_TOKEN` is not already configured for this repository, GitHub will
-   prompt you for it on that page because this devcontainer recommends it.
+   Or open the [Codespaces page for your repository](https://github.com/codespaces/new?repo=<your-github-user>/my-gen-workspace)
+   and click **Create codespace**. If `GH_TOKEN` is not already configured for this
+   repository, GitHub will prompt you for it on that page because this devcontainer
+   recommends it.
 
 5. Wait for the devcontainer setup to complete.
-6. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
-   In the exported devcontainer bundle, `init-contract` detects the current
-   repository root and scaffolds the shared workspace in place automatically.
+6. Continue at [Choose Your Path](#choose-your-path).
 
 #### 1B) Local Devcontainer (VS Code / Cursor)
 
@@ -155,12 +153,12 @@ Choose one top-level flow. They are independent.
 
 ##### Steps
 
-1. Create your contract repository directory (this is where you will run and test your contracts), then download and extract `devcontainer.tar.gz`:
+1. Create your working directory, then download and extract `devcontainer.tar.gz`:
 
    ```bash
-   mkdir my-contracts-repo && cd my-contracts-repo
+   mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -180,19 +178,18 @@ Choose one top-level flow. They are independent.
    ```
 
 4. Click **Reopen in Container**.
-5. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
-   In the exported devcontainer bundle, `init-contract` detects the current
-   repository root and scaffolds the shared workspace in place automatically.
+5. Continue at [Choose Your Path](#choose-your-path).
 
 If `GH_TOKEN` is missing, devcontainer setup now fails explicitly so the
 missing GitHub auth is visible immediately. Set `GH_TOKEN` on the host, reopen
 in container, or run `gh auth login` inside the container and re-run
 `.devcontainer/post-create.sh`.
 
-The extracted bundle also includes the IDE integration and helper scripts
-(the same files that `init-contract` scaffolds automatically):
+The extracted bundle also includes IDE integration and helper scripts (the
+same files that `gen genie init-contract` scaffolds automatically when you start a
+contract project):
 
-- `.vscode/launch.json` — Run and Debug panel entries for building the contract and running contract tests
+- `.vscode/launch.json` — Run and Debug panel entries for building contracts and running contract tests
 - `.vscode/settings.json` — routes Rust Analyzer test/debug buttons through the validator-aware cargo wrapper
 - `.vscode/bin/cargo` — cargo shim that ensures a local validator for test commands
 - `scripts/` — `genie-build.sh`, `ensure-local-validator.sh`, `cargo-with-local-validator.sh`, `test-with-local-validator.sh`
@@ -213,24 +210,14 @@ The extracted bundle also includes the IDE integration and helper scripts
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.11.1 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.11.1
+   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.12.0
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
    `gen-cli:latest` Docker image so `gen-test-tools` can use `test-container`
    mode without a manual `docker build`.
 
-2. Create your contract repository directory (this is where you will run and test your contracts):
-
-   ```bash
-   mkdir my-contracts-repo && cd my-contracts-repo
-   git init
-   ```
-
-3. Initialize your contract using the example in [Initialize a Contract](#initialize-a-contract).
-
-`init-contract` scaffolds the IDE integration (`.vscode/`) and helper scripts
-(`scripts/`) automatically — no extra setup needed.
+2. Continue at [Choose Your Path](#choose-your-path).
 
 <details>
 <summary>Manual setup (without install script)</summary>
@@ -249,21 +236,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.11.1 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -283,85 +270,24 @@ If you prefer to install manually:
 
 </details>
 
-## Initialize a Contract
+## Choose Your Path
 
-`init-contract` writes workspace dependencies (`genie`, `client-sdk`, `gen-test-tools`, etc.) into your generated `Cargo.toml`.
+Setup done. Pick the toolkit that matches what you want to do next — each path
+has a dedicated onboarding guide that takes you from zero to a working first
+action, plus links to the full reference docs once you're ready.
 
-`init-contract` now infers the workspace layout from the current directory:
+| If you want to... | Onboarding guide | Reference docs |
+|---|---|---|
+| Write smart contracts in Rust | [Smart Contracts](developer-guide/SMART_CONTRACTS.md) | [example-contracts](contract-libs/example-contracts/README.md), [genie](contract-libs/genie/README.md) |
+| Write a script or app that talks to the chain | [Client SDK](developer-guide/CLIENT_SDK.md) | [client-sdk](client-and-test-utils/client-sdk/README.md) |
+| Manage a wallet, send transactions, run a node | [CLI](developer-guide/CLI.md) | [gen-cli](../cli/gen-cli/README.md), [WALLET](../cli/client/src/WALLET.md) |
 
-- In an exported devcontainer bundle root, it scaffolds the shared workspace in place.
-- In an existing Genie workspace root, it adds the new contract and its test crate as workspace members.
-- Otherwise, it creates a new nested workspace directory named after the contract (for example `my-contract/`).
-
-### Pin to a specific framework version (recommended for reproducibility)
-
-```bash
-gen genie init-contract \
-  --name my-contract \
-  --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.11.1
-```
-
-To list available release versions (tags):
-
-```bash
-gh release list -R gen-bc/gen-framework-preview
-```
-
-Avoid floating references (`#main` or no ref) for production projects, because generated dependencies can change unexpectedly over time.
-
-## Build and Test
-
-If `init-contract` created a nested workspace, change into that generated
-directory first. If it scaffolded a devcontainer/shared workspace in place, the
-current directory is already the workspace root.
-
-```bash
-# Only needed for nested workspaces
-cd my-contract
-
-# From the workspace root
-gen genie build my-contract
-```
-
-To run tests:
-
-```bash
-cargo test -p my-contract-tests
-```
-
-By default the test fixture starts a validator subprocess for each test run and
-tears it down when it finishes — no extra setup required. The IDE integration
-and helper scripts improve on this by keeping a single validator running across
-runs (see [Recommended test workflows](#recommended-test-workflows)).
-
-### Recommended test workflows
-
-`init-contract` scaffolds `.vscode/` and `scripts/` so the workflows below
-work out of the box (the devcontainer bundle includes the same files).
-
-| Environment | Recommended workflow | Notes |
-|-------------|----------------------|-------|
-| VS Code / Cursor | Click **Run Test** or **Debug** on any `#[test]`, or use the Run and Debug panel entries | The `.vscode/bin/cargo` shim starts a local validator automatically via `scripts/ensure-local-validator.sh` |
-| Terminal | `./scripts/test-with-local-validator.sh -p my-contract-tests` | Same as the IDE flow: starts a background validator, sets `GEN_VALIDATOR_MODE=external`, runs `cargo test` |
-| Docker (test-container) | `GEN_VALIDATOR_MODE=test-container cargo test -p my-contract-tests` | Requires `gen-cli:latest` image; `install.sh` builds it automatically when Docker is reachable |
-| Manual | Run `gen run-local-validator` in one terminal, then `GEN_VALIDATOR_MODE=external cargo test -p my-contract-tests` in another | Full control; no helper scripts needed |
-
-### Troubleshooting contract tests
-
-- **`cargo test` in the devcontainer fails because the validator is unavailable**
-  - The bundled devcontainer exports `GEN_VALIDATOR_MODE=external`.
-  - IDE test/debug buttons should start the validator automatically through the cargo wrapper.
-  - Direct shell `cargo test` should also use the wrapper because the devcontainer PATH prefers `.vscode/bin`.
-  - If you bypass that PATH ordering, start the validator first with `./scripts/ensure-local-validator.sh`.
-- **Docker is installed but tests still fall back to subprocess mode**
-  - Make sure the Docker daemon is running.
-  - Make sure `gen-cli:latest` exists locally. Re-run `install.sh` if needed.
-- **You want deterministic mode selection**
-  - Set `GEN_VALIDATOR_MODE` explicitly to `external`, `test-container`, or `subprocess`.
-- **You are not using VS Code**
-  - Use `./scripts/test-with-local-validator.sh` instead of relying on editor tasks.
+The three paths are independent — pick whichever fits the task at hand, or follow
+multiple in sequence (e.g. build a contract, then write a script that calls it,
+then operate it from the CLI).
 
 ## More Information
 
-See [developer-guide/GETTING_STARTED.md](developer-guide/GETTING_STARTED.md) for a full walkthrough, contract structure, and troubleshooting.
+- [Smart Contracts onboarding](developer-guide/SMART_CONTRACTS.md) — initialize, build, and test a contract from scratch.
+- [Client SDK onboarding](developer-guide/CLIENT_SDK.md) — write your first off-chain script in Rust.
+- [CLI onboarding](developer-guide/CLI.md) — your first five minutes with `gen` (wallet → faucet → transfer).

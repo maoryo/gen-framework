@@ -5,16 +5,19 @@ use crate::activation_options::ActivationOptions;
 use crate::activation_result::TraceOutcome;
 use crate::errors::Result;
 use crate::gen_client::GenClient;
-use crate::gen_signer::GenSigner;
+use crate::gen_signer::EddsaSigner;
 use crate::payload::{ActivationPayload, ViewPayload};
 
 #[async_trait(?Send)]
 /// Runtime surface for signed activation payload execution.
+///
+/// `signer` is any [`EddsaSigner`] — the in-process
+/// [`GenSigner`](crate::GenSigner) or a custom KMS / HSM adapter.
 pub trait ActivationRuntime {
     /// Signs and submits an activation payload with default activation options.
-    async fn sign_and_submit_activation(
+    async fn sign_and_submit_activation<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
     ) -> Result<ActivationId> {
         self.sign_and_submit_activation_with_options(signer, payload, &ActivationOptions::default())
@@ -22,9 +25,9 @@ pub trait ActivationRuntime {
     }
 
     /// Signs and submits an activation payload using caller-supplied options.
-    async fn sign_and_submit_activation_with_options(
+    async fn sign_and_submit_activation_with_options<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<ActivationId>;
@@ -47,9 +50,9 @@ impl<T: ActivationRuntime + ViewRuntime> PayloadRuntime for T {}
 
 #[async_trait(?Send)]
 impl ActivationRuntime for GenClient {
-    async fn sign_and_submit_activation_with_options(
+    async fn sign_and_submit_activation_with_options<S: EddsaSigner>(
         &self,
-        signer: &GenSigner,
+        signer: &S,
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {

@@ -1,6 +1,6 @@
 mod derivation;
 
-use crate::keygen_seed::KeyGenSeed;
+use crate::seed::Seed;
 use borsh::{BorshDeserialize, BorshSerialize};
 use fastcrypto::ed25519::{Ed25519KeyPair, Ed25519PrivateKey, Ed25519PublicKey, Ed25519Signature};
 use fastcrypto::error::FastCryptoError;
@@ -268,8 +268,8 @@ impl EddsaPrivateKey {
     /// The seed bytes are passed directly into the SLIP-0010 Ed25519
     /// derivation flow. Callers are responsible for generating these bytes
     /// with a cryptographically secure random source.
-    pub fn from_keygen_seed_with_path(
-        seed_bytes: &KeyGenSeed,
+    pub fn from_seed_with_path(
+        seed_bytes: &Seed,
         path: &Bip44Path,
     ) -> Result<Self, EddsaDerivationError> {
         let path_segments = path.segments();
@@ -574,7 +574,7 @@ impl BorshDeserialize for EddsaPublicKey {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keygen_seed::KEYGEN_SEED_LENGTH_IN_BYTES;
+    use crate::seed::SEED_LENGTH_IN_BYTES;
     use ed25519_dalek::{Signature, SigningKey, ed25519::signature::SignerMut};
     use googletest::prelude::*;
     use rand::{RngCore, SeedableRng, rngs::StdRng};
@@ -797,22 +797,22 @@ mod tests {
 
     #[test]
     fn same_slip10_seed_same_path_is_deterministic() {
-        let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
+        let seed_bytes = Seed::new([0x42u8; SEED_LENGTH_IN_BYTES]);
         let path = bip44_path(0, 0, 0);
-        let key1 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &path)
-            .expect("first derivation");
-        let key2 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &path)
-            .expect("second derivation");
+        let key1 =
+            EddsaPrivateKey::from_seed_with_path(&seed_bytes, &path).expect("first derivation");
+        let key2 =
+            EddsaPrivateKey::from_seed_with_path(&seed_bytes, &path).expect("second derivation");
 
         assert_eq!(key1.to_bytes(), key2.to_bytes());
     }
 
     #[test]
     fn slip10_seed_path_changes_derived_key_material() {
-        let seed_bytes = KeyGenSeed::new([0x42u8; KEYGEN_SEED_LENGTH_IN_BYTES]);
-        let key0 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &bip44_path(0, 0, 0))
+        let seed_bytes = Seed::new([0x42u8; SEED_LENGTH_IN_BYTES]);
+        let key0 = EddsaPrivateKey::from_seed_with_path(&seed_bytes, &bip44_path(0, 0, 0))
             .expect("path 0");
-        let key1 = EddsaPrivateKey::from_keygen_seed_with_path(&seed_bytes, &bip44_path(0, 0, 1))
+        let key1 = EddsaPrivateKey::from_seed_with_path(&seed_bytes, &bip44_path(0, 0, 1))
             .expect("path 1");
 
         assert_ne!(key0.to_bytes(), key1.to_bytes());

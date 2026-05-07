@@ -104,7 +104,7 @@ Behavior and side effects:
   - `local-validator.pid`
   - `local-validator.log`
   - `local-validator.lock`
-- starts `gen run-local-validator` in the background with `nohup`
+- starts `gen service validator local` in the background with `nohup`
 - uses a lock directory to avoid concurrent duplicate starts
 - leaves the validator process running for later test reuse
 

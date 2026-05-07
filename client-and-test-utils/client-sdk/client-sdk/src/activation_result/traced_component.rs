@@ -10,7 +10,7 @@ use gen_rpc_client::types::ActivationInfo;
 /// # Example
 ///
 /// ```ignore
-/// let result = my_protocol::install_issuer(entity, &client, contract).await?;
+/// let result = my_protocol::install_issuer(account, &client, contract).await?;
 ///
 /// // Access events from the installation
 /// for info in result.trace() {

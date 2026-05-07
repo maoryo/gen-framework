@@ -93,9 +93,9 @@ let gen_client = client_sdk::GenClient::new_http("http://localhost:8080")?;
 let signer = client_sdk::GenSigner::from_private_key_bytes(&[7; 32])?;
 let counter = counter::Counter::at(component_id);
 
-let before = counter.get(signer.entity_id())?.execute(&gen_client).await?;
+let before = counter.get(signer.account())?.execute(&gen_client).await?;
 counter.set(42)?.execute(&gen_client, &signer).await?;
-let after = counter.get(signer.entity_id())?.execute(&gen_client).await?;
+let after = counter.get(signer.account())?.execute(&gen_client).await?;
 ```
 
 That is the canonical Rust flow the rest of the repo should document and use.

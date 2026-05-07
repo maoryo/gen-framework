@@ -1,20 +1,22 @@
 use super::conversions::{crypto_signature_to_wire, wire_signature_to_crypto};
+use super::eddsa_signer::EddsaSigner;
 use crate::gen_client::ActivationPayload;
-use gen_activation_wire::{GvmWirePayloadError, encode_gvm_external_operations_payload};
+use async_trait::async_trait;
+use gen_activation_wire::GvmWirePayloadError;
 use gen_crypto::eddsa::{
     Bip44Path, DEFAULT_BIP44_DERIVATION_PATH, EddsaDerivationError, EddsaError as CryptoEddsaError,
     EddsaKeyPair as CryptoEddsaKeyPair, EddsaPrivateKey as CryptoEddsaPrivateKey,
     EddsaPublicKey as CryptoEddsaPublicKey, EddsaSignature as CryptoEddsaSignature,
 };
-use gen_crypto::keygen_seed::KeyGenSeed;
+use gen_crypto::seed::Seed;
 use gen_crypto::seed_identity::SeedIdentity;
 use gen_rpc_wire::{
-    ActivationTag, ExternalActivationHeader, ExternalActivationOperationsPayload,
-    GenExternalActivation, GvmWireExternalOperation, SignableGenExternalActivation,
+    ActivationTag, ExternalActivationHeader, GenExternalActivation, SignableGenExternalActivation,
 };
 use std::fmt;
 use std::io;
 use thiserror::Error;
+use vm_primitives::gvm::GvmAccount;
 use vm_primitives::{
     EddsaPublicKey as WireEddsaPublicKey, EddsaSignature, EntityId, EntityIdSigner,
 };
@@ -177,16 +179,16 @@ impl GenSigner {
     /// Construct from raw 32-byte SLIP-0010 seed material using a custom
     /// SLIP-0010 derivation path.
     pub fn from_slip10_seed_with_path(
-        seed_bytes: &KeyGenSeed,
+        seed_bytes: &Seed,
         path: &Bip44Path,
     ) -> Result<Self, SignerError> {
-        let private_key = CryptoEddsaPrivateKey::from_keygen_seed_with_path(seed_bytes, path)?;
+        let private_key = CryptoEddsaPrivateKey::from_seed_with_path(seed_bytes, path)?;
         Ok(Self::from_crypto_private_key(private_key))
     }
 
     /// Construct from raw 32-byte SLIP-0010 seed material using the default Gen
     /// BIP-44-style path.
-    pub fn from_slip10_seed(seed_bytes: &KeyGenSeed) -> Result<Self, SignerError> {
+    pub fn from_slip10_seed(seed_bytes: &Seed) -> Result<Self, SignerError> {
         Self::from_slip10_seed_with_path(seed_bytes, &DEFAULT_BIP44_DERIVATION_PATH)
     }
 
@@ -281,6 +283,13 @@ impl GenSigner {
         self.public_key.entity_id()
     }
 
+    /// Convenience: returns this signer's `GvmAccount`, derived from its
+    /// canonical entity ID. Useful for passing to faucet / create-account
+    /// flows that take a `GvmAccount` recipient.
+    pub fn account(&self) -> GvmAccount {
+        self.entity_id().into()
+    }
+
     /// Returns the `EntityIdSigner` that wraps this signer's entity ID,
     /// suitable for inclusion in canonical wire `GenExternalActivation`.
     pub fn entity_id_signer(&self) -> EntityIdSigner {
@@ -339,7 +348,7 @@ impl GenSigner {
         header: ExternalActivationHeader,
         tag: ActivationTag,
     ) -> Result<SignableGenExternalActivation, SignerError> {
-        Self::build_signable_activation_from_public_key(payload, header, tag, self.public_key())
+        payload.to_signable(self.public_key(), header, tag)
     }
 
     /// Builds and signs a canonical external activation from an unsigned payload.
@@ -373,33 +382,6 @@ impl GenSigner {
         Ok(())
     }
 
-    fn activation_operations_payload(
-        payload: &ActivationPayload,
-    ) -> Result<ExternalActivationOperationsPayload, SignerError> {
-        let wire_operation =
-            GvmWireExternalOperation::from_component_call(payload.component_call().clone());
-        let encoded_payload = encode_gvm_external_operations_payload(&[wire_operation])
-            .map_err(SignerError::ActivationPayloadEncoding)?;
-        Ok(ExternalActivationOperationsPayload::new(encoded_payload))
-    }
-
-    /// Builds the canonical unsigned activation from a payload, header, and public key.
-    pub fn build_signable_activation_from_public_key(
-        payload: &ActivationPayload,
-        header: ExternalActivationHeader,
-        tag: ActivationTag,
-        signer_public_key: &GenPublicKey,
-    ) -> Result<SignableGenExternalActivation, SignerError> {
-        let operations_payload = Self::activation_operations_payload(payload)?;
-        Ok(SignableGenExternalActivation::builder()
-            .header(header)
-            .tag(tag)
-            .to(payload.target_entity_id())
-            .signer(signer_public_key.to_wire_public_key())
-            .operations_payload(operations_payload)
-            .build())
-    }
-
     fn from_crypto_private_key(private_key: CryptoEddsaPrivateKey) -> Self {
         let public_key = GenPublicKey::from_crypto_public_key(
             CryptoEddsaPublicKey::from_private_key(&private_key),
@@ -423,5 +405,22 @@ impl fmt::Debug for GenSigner {
 impl fmt::Display for GenSigner {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "GenSigner({})", self.public_key)
+    }
+}
+
+#[async_trait(?Send)]
+impl EddsaSigner for GenSigner {
+    type Error = SignerError;
+
+    fn public_key(&self) -> &GenPublicKey {
+        &self.public_key
+    }
+
+    async fn sign_bytes(&self, message: &[u8]) -> Result<EddsaSignature, Self::Error> {
+        Ok(self.sign_raw(message))
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 }

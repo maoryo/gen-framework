@@ -29,7 +29,12 @@
 //! ```
 
 mod fixtures;
+#[cfg(test)]
+mod mock_eddsa_signer;
 mod mock_rpc;
+
+#[cfg(test)]
+pub use mock_eddsa_signer::MockEddsaSigner;
 
 // Re-export fixtures (excluding ZERO_POLL_INTERVAL which is also in mock_rpc)
 pub use fixtures::{

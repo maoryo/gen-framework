@@ -447,7 +447,7 @@ impl SimpleTokenSetup {
         let deployer_entity = deployer_signer.entity_id();
         let holder_entity = holder_signer.entity_id();
 
-        ctx.bootstrap_entities(&[deployer_entity, holder_entity])
+        ctx.create_accounts(&[deployer_signer.account(), holder_signer.account()])
             .await
             .expect("bootstrap should succeed");
 
@@ -455,7 +455,7 @@ impl SimpleTokenSetup {
             .gen_client()
             .expect("gen client creation should succeed");
 
-        let push_id = fungible_token::push_contract(deployer_entity, tokio::fs::read)
+        let push_id = fungible_token::push_contract(deployer_entity.into(), tokio::fs::read)
             .await
             .expect("build push payload")
             .execute(&gen_client, &deployer_signer)
@@ -465,7 +465,7 @@ impl SimpleTokenSetup {
         let contract_code_id = push_id;
         let deploy_params = DeployParams::default();
         let root = fungible_token::deploy_contract(
-            deployer_entity,
+            deployer_entity.into(),
             push_id,
             deploy_params.name.clone(),
             deploy_params.symbol.clone(),
@@ -482,13 +482,13 @@ impl SimpleTokenSetup {
         .await
         .expect("deploy should succeed");
 
-        let issuer = fungible_token::install_issuer(deployer_entity, root.gvm_contract())
+        let issuer = fungible_token::install_issuer(deployer_entity.into(), root.gvm_contract())
             .expect("build issuer install payload")
             .execute(&gen_client, &deployer_signer)
             .await
             .expect("issuer installation should succeed");
 
-        let holder = fungible_token::install_holder(holder_entity, root.gvm_contract())
+        let holder = fungible_token::install_holder(holder_entity.into(), root.gvm_contract())
             .expect("build holder install payload")
             .execute(&gen_client, &holder_signer)
             .await
@@ -539,15 +539,19 @@ impl FullTokenSetup {
         let holder_1_entity = holder_1_signer.entity_id();
         let holder_2_entity = holder_2_signer.entity_id();
 
-        ctx.bootstrap_entities(&[deployer_entity, holder_1_entity, holder_2_entity])
-            .await
-            .expect("bootstrap should succeed");
+        ctx.create_accounts(&[
+            deployer_signer.account(),
+            holder_1_signer.account(),
+            holder_2_signer.account(),
+        ])
+        .await
+        .expect("bootstrap should succeed");
 
         let gen_client = ctx
             .gen_client()
             .expect("gen client creation should succeed");
 
-        let push_id = fungible_token::push_contract(deployer_entity, tokio::fs::read)
+        let push_id = fungible_token::push_contract(deployer_entity.into(), tokio::fs::read)
             .await
             .expect("build push payload")
             .execute(&gen_client, &deployer_signer)
@@ -557,7 +561,7 @@ impl FullTokenSetup {
         let contract_code_id = push_id;
         let deploy_params = DeployParams::default();
         let root = fungible_token::deploy_contract(
-            deployer_entity,
+            deployer_entity.into(),
             push_id,
             deploy_params.name.clone(),
             deploy_params.symbol.clone(),
@@ -574,20 +578,20 @@ impl FullTokenSetup {
         .await
         .expect("deploy should succeed");
 
-        let issuer = fungible_token::install_issuer(deployer_entity, root.gvm_contract())
+        let issuer = fungible_token::install_issuer(deployer_entity.into(), root.gvm_contract())
             .expect("build issuer install payload")
             .execute(&gen_client, &deployer_signer)
             .await
             .expect("issuer installation should succeed");
 
-        let holder_1 = fungible_token::install_holder(holder_1_entity, root.gvm_contract())
+        let holder_1 = fungible_token::install_holder(holder_1_entity.into(), root.gvm_contract())
             .expect("build holder 1 install payload")
             .execute(&gen_client, &holder_1_signer)
             .await
             .expect("holder 1 installation should succeed");
         let holder_1_component_id = *holder_1.component_id();
 
-        let holder_2 = fungible_token::install_holder(holder_2_entity, root.gvm_contract())
+        let holder_2 = fungible_token::install_holder(holder_2_entity.into(), root.gvm_contract())
             .expect("build holder 2 install payload")
             .execute(&gen_client, &holder_2_signer)
             .await

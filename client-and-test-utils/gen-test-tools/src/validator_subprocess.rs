@@ -1,7 +1,7 @@
 //! Validator subprocess management for integration tests.
 //!
 //! This module provides [`ValidatorSubprocess`] which starts the local validator
-//! using the `gen run-local-validator` command as a subprocess.
+//! using the `gen service validator local` command as a subprocess.
 
 use bon::Builder;
 use gen_rpc_client::{ClientConfig, HttpClient, new_http_client};
@@ -90,7 +90,7 @@ impl ValidatorSubprocessConfig {
 
 /// Manages a validator running as a subprocess.
 ///
-/// The subprocess is started using `gen run-local-validator`. Stdout and stderr
+/// The subprocess is started using `gen service validator local`. Stdout and stderr
 /// are inherited from the parent process, so validator logs appear in test output.
 ///
 /// The subprocess is automatically terminated when this struct is dropped.
@@ -109,7 +109,7 @@ impl ValidatorSubprocess {
     /// Starts a new validator subprocess with the given configuration.
     ///
     /// This function will:
-    /// 1. Spawn `gen run-local-validator` as a child process
+    /// 1. Spawn `gen service validator local` as a child process
     /// 2. Wait for the RPC endpoint to become reachable
     /// 3. Return the subprocess handle
     ///
@@ -156,7 +156,7 @@ impl ValidatorSubprocess {
 
         // Build and spawn the command
         let mut cmd = Command::new(cli_path);
-        cmd.arg("run-local-validator");
+        cmd.args(["service", "validator", "local"]);
 
         if let Some(path) = config.config_path() {
             cmd.arg("--config").arg(path);

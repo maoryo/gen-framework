@@ -379,6 +379,18 @@ impl SignableGenExternalActivation {
         self.tag
     }
 
+    /// Returns a copy of this activation with a different tag while preserving
+    /// the original header, target encoding, signer, and payload bytes.
+    pub fn with_tag(&self, tag: ActivationTag) -> Self {
+        Self::from_canonical_parts(
+            self.header.clone(),
+            tag,
+            self.to,
+            self.signer,
+            self.operations_payload.clone(),
+        )
+    }
+
     pub(super) fn explicit_to(&self) -> Option<EntityId> {
         self.to
     }

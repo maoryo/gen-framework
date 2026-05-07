@@ -2,8 +2,8 @@ use borsh::BorshSerialize;
 use gen_rpc_client::types::ActivationInfo;
 use vm_primitives::VmComponentIndex;
 use vm_primitives::gvm::{
-    ComponentOwner, ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
-    GvmComponentId, GvmComponentIndex, GvmContract, GvmPushIndex, VmBytes,
+    ComponentOwner, ComponentTypeIndex, ContractVersion, GvmAccount, GvmComponentCodeId,
+    GvmComponentHeader, GvmComponentId, GvmComponentIndex, GvmContract, GvmPushIndex, VmBytes,
 };
 use vm_primitives::{ComponentCall, EntityId};
 
@@ -84,7 +84,7 @@ fn outcome_with_result<T: BorshSerialize>(result: T) -> TraceOutcome {
 #[test]
 fn payload_fields_are_readable() {
     let component_id = crate::test_utils::test_component_id();
-    let sender = test_entity_id(5);
+    let sender = GvmAccount::from(test_entity_id(5));
     let args = vec![1, 2, 3];
 
     let tx = ActivationPayload::builder()
@@ -103,13 +103,13 @@ fn payload_fields_are_readable() {
         .component_id(component_id)
         .function(FUNC_GET_BALANCE)
         .args_bytes(args)
-        .sender_entity_id(sender)
+        .sender_account(sender)
         .build();
 
     assert_eq!(view.component(), &component_id);
     assert_eq!(view.func(), FUNC_GET_BALANCE);
     assert_eq!(view.args_bytes(), &[1, 2, 3]);
-    assert_eq!(view.sender_entity_id(), sender);
+    assert_eq!(view.sender_account(), sender);
 }
 
 #[test]
@@ -136,12 +136,12 @@ fn view_payload_from_component_call() {
         FUNC_GET_BALANCE,
         vec![7, 8, 9],
     );
-    let sender = test_entity_id(9);
+    let sender = GvmAccount::from(test_entity_id(9));
 
     let payload = ViewPayload::from_component_call(component_call.clone(), sender);
 
     assert_eq!(payload.component_call(), &component_call);
-    assert_eq!(payload.sender_entity_id(), sender);
+    assert_eq!(payload.sender_account(), sender);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn typed_view_payload_decodes_view_bytes() {
             .component_id(test_component(test_entity_id(2)))
             .function("get")
             .args_bytes(borsh::to_vec(&()).expect("encode"))
-            .sender_entity_id(test_entity_id(9))
+            .sender_account(GvmAccount::from(test_entity_id(9)))
             .build(),
     );
 

@@ -37,7 +37,7 @@ pub mod counter {
             ///View function `get`.
             pub fn get(
                 &self,
-                sender_entity_id: ::client_sdk::types::EntityId,
+                caller: ::client_sdk::types::GvmAccount,
             ) -> ::client_sdk::errors::Result<
                 ::client_sdk::payload::TypedViewPayload<u64>,
             > {
@@ -47,7 +47,7 @@ pub mod counter {
                         self.component_id.clone(),
                         "get",
                         args_bytes,
-                        sender_entity_id,
+                        caller,
                     )?;
                     ::client_sdk::payload::TypedViewPayload::new(payload)
                 };
@@ -88,7 +88,7 @@ pub mod counter {
         env!("CARGO_MANIFEST_DIR"), "/", "tests/fixtures/protocol_counter_modules.json"
     );
     pub async fn push_contract<ReadFile, ReadFut>(
-        entity_id: ::client_sdk::types::EntityId,
+        account: ::client_sdk::types::GvmAccount,
         read_file: ReadFile,
     ) -> ::client_sdk::push::PushResult<::client_sdk::payload::PushPayload>
     where
@@ -97,7 +97,7 @@ pub mod counter {
     {
         ::client_sdk::payload::push_payload_from_manifest_with_reader(
                 ::std::path::Path::new(MANIFEST_PATH_ABS),
-                entity_id,
+                account.entity_id(),
                 read_file,
             )
             .await

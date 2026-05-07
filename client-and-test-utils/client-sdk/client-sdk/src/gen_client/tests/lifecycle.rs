@@ -119,7 +119,7 @@ async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
 #[case::all_defaults(ActivationOptions::default())]
 #[case::custom_tag(
     ActivationOptions::builder()
-        .tag(vm_primitives::external_activation::ActivationTag::new(77))
+        .tag(ActivationTag::new(77))
         .build()
 )]
 #[case::custom_valid_until_block(
@@ -129,7 +129,7 @@ async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
 )]
 #[case::custom_both(
     ActivationOptions::builder()
-        .tag(vm_primitives::external_activation::ActivationTag::new(3))
+        .tag(ActivationTag::new(3))
         .valid_until_block(vm_primitives::BlockIndex::new(500))
         .build()
 )]

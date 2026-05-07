@@ -140,7 +140,7 @@ impl ValidatorContainerConfig {
 /// Manages a validator running in a Docker container via testcontainers.
 ///
 /// The container is started using the `gen-cli` Docker image with the
-/// `run-local-validator` command. The RPC port (30001) is mapped to a random
+/// `service validator local` command. The RPC port (30001) is mapped to a random
 /// available host port.
 ///
 /// The container is automatically stopped and removed when this struct is dropped.
@@ -182,7 +182,7 @@ impl ValidatorContainer {
         // may vary. Instead, we rely on wait_for_rpc_ready() which polls the RPC endpoint.
         let mut image = GenericImage::new(config.image_name(), config.image_tag())
             .with_exposed_port(ContainerPort::Tcp(DEFAULT_RPC_PORT))
-            .with_cmd(["gen", "run-local-validator", "--embedded-config"]);
+            .with_cmd(["gen", "service", "validator", "local", "--embedded-config"]);
 
         // Add bind mounts for configured volumes
         for volume in config.volumes() {

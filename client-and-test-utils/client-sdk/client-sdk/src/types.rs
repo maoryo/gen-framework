@@ -12,9 +12,9 @@ pub use gen_riscv_artifact::RiscvCodeArtifact;
 pub use vm_primitives::ActivationId;
 pub use vm_primitives::EntityId;
 pub use vm_primitives::gvm::{
-    ComponentOwner, ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmComponentCodeId,
-    GvmComponentHeader, GvmComponentId, GvmComponentIndex, GvmContract, GvmContractCodeId,
-    GvmPushIndex, InstalledComponentInfo, VmBytes,
+    ComponentOwner, ComponentTypeIndex, ContractVersion, DefaultGvmOrigin, GvmAccount,
+    GvmComponentCodeId, GvmComponentHeader, GvmComponentId, GvmComponentIndex, GvmContract,
+    GvmContractCodeId, GvmPushIndex, InstalledComponentInfo, VmBytes,
 };
 
 // Collection types from vm-primitives for Borsh-serializable maps and sets

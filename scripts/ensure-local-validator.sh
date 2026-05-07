@@ -66,7 +66,7 @@ running_pid_from_file() {
     local validator_cmdline
     validator_cmdline="$(ps -o args= -p "${validator_pid}" 2>/dev/null || true)"
     if kill -0 "${validator_pid}" 2>/dev/null &&
-        [[ "${validator_cmdline}" == *run-local-validator* ]]; then
+        [[ "${validator_cmdline}" == *"service validator local"* ]]; then
         printf '%s\n' "${validator_pid}"
         return 0
     fi
@@ -76,7 +76,7 @@ running_pid_from_file() {
 }
 
 start_validator() {
-    local -a validator_cmd=("${GEN_CLI_PATH}" run-local-validator)
+    local -a validator_cmd=("${GEN_CLI_PATH}" service validator local)
     if [[ -n "${GEN_VALIDATOR_CONFIG:-}" ]]; then
         validator_cmd+=(--config "${GEN_VALIDATOR_CONFIG}")
     else
@@ -88,7 +88,7 @@ start_validator() {
         exit 1
     fi
 
-    echo "Starting local validator with ${GEN_CLI_PATH} run-local-validator"
+    echo "Starting local validator with ${GEN_CLI_PATH} service validator local"
     : > "${LOG_FILE}"
     nohup "${validator_cmd[@]}" </dev/null >>"${LOG_FILE}" 2>&1 &
     local validator_pid=$!

@@ -8,7 +8,7 @@ use super::ActivationPayload;
 use crate::activation_options::ActivationOptions;
 use crate::activation_result::{ActivationResultError, TraceOutcome};
 use crate::errors::{Result, SdkError};
-use crate::gen_signer::GenSigner;
+use crate::gen_signer::EddsaSigner;
 use crate::payload_runtime::ActivationRuntime;
 
 #[derive(Clone, Debug)]
@@ -45,20 +45,20 @@ impl<R> TypedActivationPayload<R> {
         outcome.result()
     }
 
-    pub async fn submit(
+    pub async fn submit<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
     ) -> Result<ActivationId> {
         client
             .sign_and_submit_activation(signer, self.activation())
             .await
     }
 
-    pub async fn submit_with_options(
+    pub async fn submit_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {
         client
@@ -66,7 +66,11 @@ impl<R> TypedActivationPayload<R> {
             .await
     }
 
-    pub async fn execute(&self, client: &impl ActivationRuntime, signer: &GenSigner) -> Result<R>
+    pub async fn execute<S: EddsaSigner>(
+        &self,
+        client: &impl ActivationRuntime,
+        signer: &S,
+    ) -> Result<R>
     where
         R: BorshDeserialize,
     {
@@ -74,10 +78,10 @@ impl<R> TypedActivationPayload<R> {
             .await
     }
 
-    pub async fn execute_with_options(
+    pub async fn execute_with_options<S: EddsaSigner>(
         &self,
         client: &impl ActivationRuntime,
-        signer: &GenSigner,
+        signer: &S,
         options: &ActivationOptions,
     ) -> Result<R>
     where

@@ -5,7 +5,7 @@ use jsonrpsee::core::client::Error as JsonRpseeError;
 use thiserror::Error;
 
 use crate::activation_result::ActivationResultError;
-use crate::gen_signer::SignerError;
+use crate::gen_signer::{EddsaSignerOpError, SignerError};
 
 /// Result alias for SDK operations.
 pub type Result<T, E = SdkError> = core::result::Result<T, E>;
@@ -207,9 +207,21 @@ pub enum SdkError {
     /// Activation signing failed.
     #[error(transparent)]
     Signer(#[from] SignerError),
+    /// EdDSA signer adapter (e.g. KMS / HSM / hardware wallet) failed.
+    #[error("eddsa signer error: {0}")]
+    EddsaSigner(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
     /// Activation result decoding/extraction error.
     #[error(transparent)]
     ActivationResult(#[from] ActivationResultError),
+}
+
+impl<E> From<EddsaSignerOpError<E>> for SdkError
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    fn from(err: EddsaSignerOpError<E>) -> Self {
+        SdkError::EddsaSigner(Box::new(err))
+    }
 }
 
 impl From<JsonRpseeError> for SdkError {

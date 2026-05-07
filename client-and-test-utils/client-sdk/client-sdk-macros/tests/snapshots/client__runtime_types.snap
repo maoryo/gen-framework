@@ -117,7 +117,7 @@ pub mod runtime_types {
         ///View function `get_record`.
         pub fn get_record(
             &self,
-            sender_entity_id: ::client_sdk::types::EntityId,
+            caller: ::client_sdk::types::GvmAccount,
         ) -> ::client_sdk::errors::Result<
             ::client_sdk::payload::TypedViewPayload<Record>,
         > {
@@ -127,7 +127,7 @@ pub mod runtime_types {
                     self.component_id.clone(),
                     "get_record",
                     args_bytes,
-                    sender_entity_id,
+                    caller,
                 )?;
                 ::client_sdk::payload::TypedViewPayload::new(payload)
             };

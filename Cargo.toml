@@ -189,6 +189,9 @@ version = "=0.8.0"
 [workspace.dependencies.fungible-token]
 path = "contract-libs/genesis-framework/fungible-token"
 
+[workspace.dependencies.futures]
+version = "=0.3.31"
+
 [workspace.dependencies.futures-task]
 default-features = false
 version = "=0.3.31"
@@ -496,6 +499,7 @@ non_zero_suggestions = "deny"
 panic_in_result_fn = "deny"
 precedence_bits = "deny"
 return_and_then = "deny"
+same_functions_in_if_condition = "deny"
 shadow_reuse = "deny"
 shadow_same = "deny"
 shadow_unrelated = "deny"
@@ -563,4 +567,4 @@ license = "<TBD>"
 publish = false
 repository = "<TBD>"
 rust-version = "1.95.0"
-version = "0.11.1"
+version = "0.12.0"
