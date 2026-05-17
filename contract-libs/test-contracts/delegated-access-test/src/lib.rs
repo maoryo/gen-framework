@@ -24,15 +24,19 @@ pub use crate::delegated_access_test::DelegatedAccessTestClient;
 #[contract]
 pub mod delegated_access_test {
     pub mod root {
-        use genie::{Result, deploy, installation_request};
+        use genie::{GvmContract, Result, deploy, installation_request};
 
         /// Root component - minimal implementation
-        pub struct DelegatedAccessTestRoot;
+        pub struct DelegatedAccessTestRoot {
+            fungible_token_contract: GvmContract,
+        }
 
         impl DelegatedAccessTestRoot {
             #[deploy]
-            pub async fn deploy() -> Result<Self> {
-                Ok(Self)
+            pub async fn deploy(fungible_token_contract: GvmContract) -> Result<Self> {
+                Ok(Self {
+                    fungible_token_contract,
+                })
             }
 
             /// Called when a component requests installation.
@@ -40,8 +44,8 @@ pub mod delegated_access_test {
             pub async fn installation_request(
                 &mut self,
                 _component_type: DelegatedAccessTestComponents,
-            ) -> Result<()> {
-                Ok(())
+            ) -> Result<GvmContract> {
+                Ok(self.fungible_token_contract)
             }
         }
     }
@@ -49,11 +53,11 @@ pub mod delegated_access_test {
     /// Worker component that can own a holder and call other workers
     pub mod worker {
         use borsh::{BorshDeserialize, BorshSerialize};
-        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::Storage;
         use genie::{
             AbacAttribute, AbacAttributes, AmountInSubunits, CallOptions, DefaultGvmOrigin,
-            GrantScope, GvmComponentId, Result, UserDelegatedAccessModifier,
+            GrantScope, GvmComponentId, GvmContract, Result, UserDelegatedAccessModifier,
             UserDelegatedAccessModifierContainer, UserOperationMetadata, install, owner, private,
             view,
         };
@@ -62,7 +66,7 @@ pub mod delegated_access_test {
         #[derive(BorshSerialize, BorshDeserialize, Clone)]
         struct WorkerConfig {
             /// The holder component owned by this worker
-            my_holder: ft_gen_token::Holder,
+            my_holder: ft_impl::Holder,
         }
 
         /// Worker component implementation
@@ -97,14 +101,12 @@ pub mod delegated_access_test {
 
             /// Installs the worker component with its own holder.
             ///
-            /// This test intentionally uses the fixed `gen_token` instance installer because the
-            /// contract is validating delegated-access behavior, not fungible-token selection.
             /// # Errors
             ///
             /// Returns error if installation or storage operations fail
             #[install]
-            pub async fn install() -> Result<Self> {
-                let my_holder = ft_gen_token::Holder::install().await?;
+            pub async fn install(fungible_token_contract: GvmContract) -> Result<Self> {
+                let my_holder = ft_impl::Holder::install(fungible_token_contract).await?;
                 Self::set_default_route(*my_holder).await?;
 
                 Storage::save(WorkerConfig { my_holder })?;
@@ -280,7 +282,7 @@ pub mod delegated_access_test {
                 holder: GvmComponentId,
                 amount: AmountInSubunits,
             ) -> Result<()> {
-                let holder_ref: ft_gen_token::Holder = holder.try_into()?;
+                let holder_ref: ft_impl::Holder = holder.try_into()?;
                 holder_ref.local.burn(amount)?;
                 Ok(())
             }

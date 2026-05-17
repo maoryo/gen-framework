@@ -1,13 +1,16 @@
+use gen_rpc_client::types::ActivationStatus;
+use gen_rpc_wire::DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS;
+
 use super::*;
 use crate::errors::TracePollingError;
 use rstest::rstest;
 use vm_primitives::EntityId;
 
-const STATUS_PENDING: &str = "pending";
-const STATUS_RUNNING: &str = "running";
+const STATUS_PENDING: ActivationStatus = ActivationStatus::Pending;
+const STATUS_RUNNING: ActivationStatus = ActivationStatus::Running;
 
 fn activation_info_with_continuations(
-    status: &str,
+    status: ActivationStatus,
     continuations: Vec<ActivationId>,
     events: Vec<gen_rpc_client::types::Event>,
 ) -> ActivationInfo {
@@ -62,9 +65,13 @@ async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
         start_mock_with_poll_config(ActivationInfoPollConfig::new(ZERO_POLL_INTERVAL, 3)).await;
     let payload = test_activation_payload(test_component_id());
     let signer = test_signer(13);
+    let options = ActivationOptions::builder()
+        .valid_until_block(BlockIndex::new(456))
+        .build();
     let signable_activation = mock
         .client
-        .build_signable_activation(signer.public_key(), &payload)
+        .build_signable_activation_with_options(signer.public_key(), &payload, &options)
+        .await
         .expect("build signable activation");
     let activation = signer.sign(&signable_activation).expect("sign activation");
     let activation_id = test_activation_id(30);
@@ -103,7 +110,7 @@ async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
         &payload,
         &signer,
         mock.client.config(),
-        &ActivationOptions::default(),
+        &options,
     );
 
     let activation_requests = mock.service.get_activation.take_all_requests().await;
@@ -124,13 +131,13 @@ async fn submit_activation_and_wait_submits_then_returns_raw_result_bytes() {
 )]
 #[case::custom_valid_until_block(
     ActivationOptions::builder()
-        .valid_until_block(vm_primitives::BlockIndex::new(9999))
+        .valid_until_block(BlockIndex::new(9999))
         .build()
 )]
 #[case::custom_both(
     ActivationOptions::builder()
         .tag(ActivationTag::new(3))
-        .valid_until_block(vm_primitives::BlockIndex::new(500))
+        .valid_until_block(BlockIndex::new(500))
         .build()
 )]
 #[tokio::test]
@@ -143,6 +150,14 @@ async fn sign_and_submit_and_wait_activation_with_options_forwards_options_and_r
     let signer = test_signer(14);
     let activation_id = test_activation_id(31);
     let ok_bytes = borsh::to_vec(&TEST_VIEW_VALUE).expect("borsh result");
+    if options.valid_until_block().is_none() {
+        mock.service
+            .get_current_block_index
+            .push_response(Ok(GetCurrentBlockIndexResponse::new(
+                TEST_CURRENT_BLOCK_INDEX.into(),
+            )))
+            .await;
+    }
     mock.service
         .submit_activation
         .push_response(Ok(activation_id))
@@ -164,13 +179,30 @@ async fn sign_and_submit_and_wait_activation_with_options_forwards_options_and_r
 
     let submit_request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(submit_request);
-    assert_gen_external_activation_matches(
+    let expected_valid_until_block = options.valid_until_block().unwrap_or_else(|| {
+        BlockIndex::new(TEST_CURRENT_BLOCK_INDEX)
+            .saturating_add(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS)
+    });
+    assert_gen_external_activation_matches_with_valid_until_block(
         &decoded,
         &payload,
         &signer,
         mock.client.config(),
         &options,
+        expected_valid_until_block,
     );
+    if options.valid_until_block().is_none() {
+        assert_eq!(
+            mock.service.get_current_block_index.request_count().await,
+            1
+        );
+        let _request = mock.service.get_current_block_index.take_request().await;
+    } else {
+        assert_eq!(
+            mock.service.get_current_block_index.request_count().await,
+            0
+        );
+    }
 }
 
 #[tokio::test]

@@ -28,37 +28,34 @@
 //   cost of a larger generator (~400-600 lines).
 // ---------------------------------------------------------------------------
 
-import { compile, type JSONSchema } from "json-schema-to-typescript";
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import {compile, type JSONSchema} from 'json-schema-to-typescript';
+import {readFileSync, writeFileSync} from 'node:fs';
+import {resolve, dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import prettier from 'prettier';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SPEC_PATH = resolve(
-  __dirname,
-  "../../gen-rpc-client/spec/openrpc.json",
-);
-const TYPES_OUTPUT = resolve(__dirname, "../packages/rpc-types/src/types.ts");
+const SPEC_PATH = resolve(__dirname, '../../gen-rpc-client/spec/openrpc.json');
+const TYPES_OUTPUT = resolve(__dirname, '../packages/rpc-types/src/types.ts');
 const CLIENT_OUTPUT = resolve(
   __dirname,
-  "../packages/rpc-client/src/client.ts",
+  '../packages/rpc-client/src/client.ts',
 );
 
 const HEADER =
-  "// This file is auto-generated from the OpenRPC spec. Do not edit.\n// Regenerate with: yarn generate\n\n";
-
+  '// This file is auto-generated from the OpenRPC spec. Do not edit.\n// Regenerate with: yarn generate\n\n';
 
 interface OpenRpcSpec {
   methods: OpenRpcMethod[];
-  components: { schemas: Record<string, JsonSchema> };
+  components: {schemas: Record<string, JsonSchema>};
 }
 
 interface OpenRpcMethod {
   name: string;
   description?: string;
   params: OpenRpcParam[];
-  result: { schema: JsonSchema };
-  tags?: { name: string }[];
+  result: {schema: JsonSchema};
+  tags?: {name: string}[];
 }
 
 interface OpenRpcParam {
@@ -87,11 +84,15 @@ interface JsonSchema {
   [key: string]: unknown;
 }
 
+function parseJsonAsUnknown(input: string): unknown {
+  return JSON.parse(input) as unknown;
+}
+
 // ---------------------------------------------------------------------------
 // Type generator: JSON Schema -> TypeScript via json-schema-to-typescript
 // ---------------------------------------------------------------------------
 
-const ROOT_TITLE = "_Root";
+const ROOT_TITLE = '_Root';
 
 async function generateTypes(
   schemas: Record<string, JsonSchema>,
@@ -99,9 +100,10 @@ async function generateTypes(
   // OpenRPC uses "#/components/schemas/" for $ref paths, but
   // json-schema-to-typescript expects standard JSON Schema "#/definitions/".
   const raw = JSON.stringify(schemas);
-  const definitions: Record<string, JsonSchema> = JSON.parse(
-    raw.replaceAll("#/components/schemas/", "#/definitions/"),
+  const parsedDefinitions = parseJsonAsUnknown(
+    raw.replaceAll('#/components/schemas/', '#/definitions/'),
   );
+  const definitions = parsedDefinitions as Record<string, JsonSchema>;
 
   for (const [name, schema] of Object.entries(definitions)) {
     // json-schema-to-typescript uses the `title` field to name generated types.
@@ -116,10 +118,10 @@ async function generateTypes(
     // occurrences (inside method params/returns) are handled separately in
     // resolveTypeName() since they aren't part of the definitions object.
     if (
-      (schema.type === "integer" || schema.type === "number") &&
-      (schema.format === "uint128" || schema.format === "int128")
+      (schema.type === 'integer' || schema.type === 'number') &&
+      (schema.format === 'uint128' || schema.format === 'int128')
     ) {
-      schema.type = "string";
+      schema.type = 'string';
       delete schema.format;
       delete schema.minimum;
     }
@@ -127,13 +129,13 @@ async function generateTypes(
 
   const bundled = {
     title: ROOT_TITLE,
-    type: "object",
+    type: 'object',
     definitions,
     additionalProperties: false,
   } as JSONSchema;
 
   const ts = await compile(bundled, ROOT_TITLE, {
-    bannerComment: "",
+    bannerComment: '',
     unknownAny: true,
     additionalProperties: false,
     format: true,
@@ -141,8 +143,14 @@ async function generateTypes(
   });
 
   let cleaned = ts
-    .replace(new RegExp(`export interface ${ROOT_TITLE} \\{[^}]*\\}\n*`, "s"), "")
-    .replace(/\s*\*\s*This interface was referenced by `_Root`'s JSON-Schema\n\s*\* via the `definition` "[^"]+"\.\n/g, "");
+    .replace(
+      new RegExp(`export interface ${ROOT_TITLE} \\{[^}]*\\}\n*`, 's'),
+      '',
+    )
+    .replace(
+      /\s*\*\s*This interface was referenced by `_Root`'s JSON-Schema\n\s*\* via the `definition` "[^"]+"\.\n/g,
+      '',
+    );
 
   cleaned = cleaned.replace(
     /export type (\w+) = (string|number);/g,
@@ -150,11 +158,11 @@ async function generateTypes(
       `export type ${name} = ${base} & { readonly __brand: "${name}" };`,
   );
 
-  return HEADER + cleaned.trim() + "\n";
+  return HEADER + cleaned.trim() + '\n';
 }
 
 function refName(ref: string): string {
-  const name = ref.split("/").pop();
+  const name = ref.split('/').pop();
   if (!name) {
     throw new Error(`Invalid $ref format: "${ref}"`);
   }
@@ -166,7 +174,7 @@ function refName(ref: string): string {
 // ---------------------------------------------------------------------------
 
 function stripGenPrefix(wireName: string): string {
-  return wireName.startsWith("gen_") ? wireName.slice(4) : wireName;
+  return wireName.startsWith('gen_') ? wireName.slice(4) : wireName;
 }
 
 function toCamelCase(wireName: string): string {
@@ -179,11 +187,11 @@ function paramNameToCamel(snakeName: string): string {
 }
 
 function resolveUnionType(variants: JsonSchema[]): string {
-  const nonNull = variants.filter((s) => s.type !== "null");
-  const hasNull = variants.some((s) => s.type === "null");
+  const nonNull = variants.filter(s => s.type !== 'null');
+  const hasNull = variants.some(s => s.type === 'null');
   const parts = nonNull.map(resolveTypeName);
-  if (hasNull) parts.push("null");
-  return parts.join(" | ");
+  if (hasNull) parts.push('null');
+  return parts.join(' | ');
 }
 
 function resolveTypeName(schema: JsonSchema): string {
@@ -192,19 +200,19 @@ function resolveTypeName(schema: JsonSchema): string {
   if (schema.oneOf) return resolveUnionType(schema.oneOf);
 
   if (schema.allOf) {
-    return schema.allOf.map(resolveTypeName).join(" & ");
+    return schema.allOf.map(resolveTypeName).join(' & ');
   }
 
-  if (schema.type === "boolean") return "boolean";
-  if (schema.type === "string") return "string";
-  if (schema.type === "integer" || schema.type === "number") {
-    if (schema.format === "uint128" || schema.format === "int128") {
-      return "string";
+  if (schema.type === 'boolean') return 'boolean';
+  if (schema.type === 'string') return 'string';
+  if (schema.type === 'integer' || schema.type === 'number') {
+    if (schema.format === 'uint128' || schema.format === 'int128') {
+      return 'string';
     }
-    return "number";
+    return 'number';
   }
 
-  return "unknown";
+  return 'unknown';
 }
 
 function collectUsedTypes(methods: OpenRpcMethod[]): Set<string> {
@@ -237,54 +245,52 @@ function generateClientClass(
   methods: OpenRpcMethod[],
 ): string {
   let output = `export class ${className} {\n`;
-  output += `  constructor(private readonly transport: JsonRpcTransport) {}\n`;
+  output += '  constructor(private readonly transport: JsonRpcTransport) {}\n';
 
   for (const method of methods) {
     const fnName = toCamelCase(method.name);
     const returnType = resolveTypeName(method.result.schema);
 
-    const params = method.params.map((p) => {
+    const params = method.params.map(p => {
       const name = paramNameToCamel(p.name);
       const type = resolveTypeName(p.schema);
       return `${name}: ${type}`;
     });
 
-    const paramNames = method.params.map((p) => paramNameToCamel(p.name));
+    const paramNames = method.params.map(p => paramNameToCamel(p.name));
 
-    output += "\n";
+    output += '\n';
     if (method.description) {
-      const safeDesc = method.description.replace(/\*\//g, "*\\/");
+      const safeDesc = method.description.replace(/\*\//g, '*\\/');
       output += `  /** ${safeDesc} */\n`;
     }
-    output += `  async ${fnName}(${params.join(", ")}): Promise<${returnType}> {\n`;
-    output += `    return this.transport.request("${method.name}", [${paramNames.join(", ")}]);\n`;
-    output += `  }\n`;
+    output += `  async ${fnName}(${params.join(', ')}): Promise<${returnType}> {\n`;
+    output += `    return this.transport.request("${method.name}", [${paramNames.join(', ')}]);\n`;
+    output += '  }\n';
   }
 
-  output += "}\n";
+  output += '}\n';
   return output;
 }
 
 function generateClient(methods: OpenRpcMethod[]): string {
-  const production = methods.filter(
-    (m) => !m.tags?.some((t) => t.name === "Test"),
-  );
-  const test = methods.filter((m) => m.tags?.some((t) => t.name === "Test"));
+  const production = methods.filter(m => !m.tags?.some(t => t.name === 'Test'));
+  const test = methods.filter(m => m.tags?.some(t => t.name === 'Test'));
 
   const usedTypes = collectUsedTypes(methods);
   const sortedTypes = [...usedTypes].sort();
   const typeImports =
     sortedTypes.length > 0
-      ? `import type { ${sortedTypes.join(", ")} } from "@gen/rpc-types";\n`
-      : "";
+      ? `import type { ${sortedTypes.join(', ')} } from "@gen/rpc-types";\n`
+      : '';
 
   let output = HEADER;
-  output += `import type { JsonRpcTransport } from "./transport.js";\n`;
+  output += 'import type { JsonRpcTransport } from "./transport.js";\n';
   output += typeImports;
-  output += "\n";
-  output += generateClientClass("GenRpcClient", production);
-  output += "\n";
-  output += generateClientClass("GenRpcTestClient", test);
+  output += '\n';
+  output += generateClientClass('GenRpcClient', production);
+  output += '\n';
+  output += generateClientClass('GenRpcTestClient', test);
 
   return output;
 }
@@ -294,49 +300,67 @@ function generateClient(methods: OpenRpcMethod[]): string {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  const isTest = process.argv.includes("--test");
+  const isTest = process.argv.includes('--test');
 
-  const specJson = readFileSync(SPEC_PATH, "utf-8");
-  const spec: OpenRpcSpec = JSON.parse(specJson);
+  const specJson = readFileSync(SPEC_PATH, 'utf-8');
+  const parsedSpec = parseJsonAsUnknown(specJson);
+  const spec = parsedSpec as OpenRpcSpec;
 
   const sortedMethods = [...spec.methods].sort((a, b) =>
     a.name.localeCompare(b.name),
   );
 
   const typesContent = await generateTypes(spec.components.schemas);
-  const clientContent = generateClient(sortedMethods);
+  const rawClientContent = generateClient(sortedMethods);
+  const prettierConfig = await prettier.resolveConfig(CLIENT_OUTPUT);
+  const clientContent = await prettier.format(rawClientContent, {
+    ...prettierConfig,
+    parser: 'typescript',
+  });
 
   if (isTest) {
-    const filesToCheck: { path: string; expected: string; label: string }[] = [
-      { path: TYPES_OUTPUT, expected: typesContent, label: "packages/rpc-types/src/types.ts" },
-      { path: CLIENT_OUTPUT, expected: clientContent, label: "packages/rpc-client/src/client.ts" },
+    const filesToCheck: {path: string; expected: string; label: string}[] = [
+      {
+        path: TYPES_OUTPUT,
+        expected: typesContent,
+        label: 'packages/rpc-types/src/types.ts',
+      },
+      {
+        path: CLIENT_OUTPUT,
+        expected: clientContent,
+        label: 'packages/rpc-client/src/client.ts',
+      },
     ];
 
     let failed = false;
     for (const file of filesToCheck) {
       try {
-        const existing = readFileSync(file.path, "utf-8");
+        const existing = readFileSync(file.path, 'utf-8');
         if (existing !== file.expected) {
-          console.error(`FAIL: ${file.label} is out of date. Run \`yarn generate\` to update.`);
+          console.error(
+            `FAIL: ${file.label} is out of date. Run \`yarn generate\` to update.`,
+          );
           failed = true;
         }
       } catch {
-        console.error(`FAIL: ${file.label} does not exist. Run \`yarn generate\` to create it.`);
+        console.error(
+          `FAIL: ${file.label} does not exist. Run \`yarn generate\` to create it.`,
+        );
         failed = true;
       }
     }
 
     if (failed) process.exit(1);
 
-    console.log("OK: Generated files are up to date.");
+    console.log('OK: Generated files are up to date.');
     return;
   }
 
   writeFileSync(TYPES_OUTPUT, typesContent);
   writeFileSync(CLIENT_OUTPUT, clientContent);
 
-  const testCount = sortedMethods.filter((m) =>
-    m.tags?.some((t) => t.name === "Test"),
+  const testCount = sortedMethods.filter(m =>
+    m.tags?.some(t => t.name === 'Test'),
   ).length;
   console.log(
     `Generated ${sortedMethods.length} methods (${testCount} test-only)`,
@@ -345,4 +369,7 @@ async function main() {
   console.log(`  -> ${CLIENT_OUTPUT}`);
 }
 
-main();
+void main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

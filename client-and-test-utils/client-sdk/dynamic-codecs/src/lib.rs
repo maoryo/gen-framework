@@ -41,12 +41,12 @@
 //! let abi: AbiContract = serde_json::from_str(abi_json).unwrap();
 //!
 //! // Encode arguments for a method call
-//! let encoded = encode_args(&abi, "set_value", &[json!(42u64)]).unwrap();
+//! let encoded = encode_args(&abi, "set_value", &[json!("42")]).unwrap();
 //! assert_eq!(encoded, 42u64.to_le_bytes()); // Borsh encodes u64 as little-endian
 //!
 //! // Decode result from a view call (same bytes work for decoding)
 //! let result = decode_result(&abi, "get_value", &encoded).unwrap();
-//! assert_eq!(result.to_json(), json!(42));
+//! assert_eq!(result.to_json(), json!("42"));
 //! ```
 
 mod codec;
@@ -107,6 +107,22 @@ pub fn encode_args_with_config(
 ) -> Result<Vec<u8>> {
     let codec = codec_for_abi(abi)?;
     codec.encode_args(abi, method_name, args, config)
+}
+
+/// Decode method arguments from the codec's binary format using the ABI.
+pub fn decode_args(abi: &AbiContract, method_name: &str, bytes: &[u8]) -> Result<DynamicValue> {
+    decode_args_with_config(abi, method_name, bytes, &DecodeConfig::default())
+}
+
+/// Decode method arguments with custom limits using the ABI's codec.
+pub fn decode_args_with_config(
+    abi: &AbiContract,
+    method_name: &str,
+    bytes: &[u8],
+    config: &DecodeConfig,
+) -> Result<DynamicValue> {
+    let codec = codec_for_abi(abi)?;
+    codec.decode_args(abi, method_name, bytes, config)
 }
 
 /// Decode method result bytes using the codec declared by the ABI (Borsh today).
@@ -439,5 +455,77 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(err.to_string().contains("Missing required parameters"));
+    }
+
+    // =============================================================================
+    // decode_args / decode_args_with_config tests
+    // =============================================================================
+
+    #[test]
+    fn decode_args_single_u64() {
+        let abi = make_primitives_abi();
+        let bytes = 42u64.to_le_bytes();
+        let result = decode_args(&abi, "set_u64", &bytes).expect("decode should succeed");
+        assert_eq!(result.to_json(), json!("42"));
+    }
+
+    #[test]
+    fn decode_args_with_config_single_u64() {
+        let abi = make_primitives_abi();
+        let bytes = 99u64.to_le_bytes();
+        let result = decode_args_with_config(&abi, "set_u64", &bytes, &DecodeConfig::default())
+            .expect("decode should succeed");
+        assert_eq!(result.to_json(), json!("99"));
+    }
+
+    #[test]
+    fn decode_args_empty_params_empty_bytes() {
+        let abi = make_primitives_abi();
+        let result = decode_args(&abi, "void_method", &[]).expect("decode should succeed");
+        assert_eq!(result.to_json(), json!([]));
+    }
+
+    #[test]
+    fn decode_args_empty_params_trailing_bytes_errors() {
+        let abi = make_primitives_abi();
+        let result = decode_args(&abi, "void_method", &[0x01]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(matches!(err, DynamicCodecError::TrailingBytes { .. }));
+    }
+
+    #[test]
+    fn decode_args_trailing_bytes_errors() {
+        let abi = make_primitives_abi();
+        let mut bytes = 42u64.to_le_bytes().to_vec();
+        bytes.push(0xFF);
+        let result = decode_args(&abi, "set_u64", &bytes);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(matches!(err, DynamicCodecError::TrailingBytes { .. }));
+    }
+
+    #[test]
+    fn decode_args_method_not_found() {
+        let abi = make_primitives_abi();
+        let result = decode_args(&abi, "nonexistent", &[]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn decode_args_multi_param() {
+        let abi = make_multi_param_abi();
+        let mut bytes = Vec::new();
+        // Borsh string: 4-byte LE length + UTF-8
+        let name = "hello";
+        bytes.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(name.as_bytes());
+        // u64 LE
+        bytes.extend_from_slice(&7u64.to_le_bytes());
+        // bool
+        bytes.push(1);
+
+        let result = decode_args(&abi, "test_method", &bytes).expect("decode should succeed");
+        assert_eq!(result.to_json(), json!(["hello", "7", true]));
     }
 }

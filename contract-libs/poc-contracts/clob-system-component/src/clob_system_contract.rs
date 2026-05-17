@@ -229,7 +229,7 @@ pub mod clob_system {
         use crate::order_types::Side;
         use borsh::{BorshDeserialize, BorshSerialize};
         use fungible_token::FungibleTokenClient;
-        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::Component;
         use genie::{
             AmountInSubunits, GvmComponentId, GvmContract, Result, install, owner, private, view,
@@ -519,9 +519,8 @@ pub mod clob_system {
                 };
 
                 // Transfer assets from locked holder to target Balance Manager's token holder (same entity)
-                let target_ref: ft_gen_token::Holder =
-                    target_balance_manager_token_holder.try_into()?;
-                let locked_ref: ft_gen_token::Holder = locked_assets_holder.try_into()?;
+                let target_ref: ft_impl::Holder = target_balance_manager_token_holder.try_into()?;
+                let locked_ref: ft_impl::Holder = locked_assets_holder.try_into()?;
                 locked_ref.local.transfer_same_entity(amount, target_ref)?;
 
                 Ok(())
@@ -564,9 +563,8 @@ pub mod clob_system {
 
                 // Transfer assets from locked holder to target Balance Manager's token holder (different entity)
                 // Use async remote transfer with confirmation since target is on a different entity
-                let target_ref: ft_gen_token::Holder =
-                    target_balance_manager_token_holder.try_into()?;
-                let locked_ref: ft_gen_token::Holder = locked_assets_holder.try_into()?;
+                let target_ref: ft_impl::Holder = target_balance_manager_token_holder.try_into()?;
+                let locked_ref: ft_impl::Holder = locked_assets_holder.try_into()?;
                 locked_ref
                     .remote
                     .transfer_with_confirmation(amount, target_ref)

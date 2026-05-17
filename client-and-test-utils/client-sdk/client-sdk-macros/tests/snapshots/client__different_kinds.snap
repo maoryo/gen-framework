@@ -41,7 +41,7 @@ pub mod different_kinds {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "view_method",
                     args_bytes,
                     caller,
@@ -62,7 +62,7 @@ pub mod different_kinds {
                     (u64,),
                 >(&(value,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "public_method",
                     args_bytes,
                 )?;
@@ -79,7 +79,7 @@ pub mod different_kinds {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "owner_method",
                     args_bytes,
                 )?;

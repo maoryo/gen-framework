@@ -3,6 +3,7 @@ use gen_rpc_client::types::ActivationInfo;
 use gen_rpc_client::{GenJsonRpcError, RpcErrorData, rpc_error_data_from_error_object};
 use jsonrpsee::core::client::Error as JsonRpseeError;
 use thiserror::Error;
+use tonic::{Code as GrpcCode, Status as GrpcStatus};
 
 use crate::activation_result::ActivationResultError;
 use crate::gen_signer::{EddsaSignerOpError, SignerError};
@@ -91,7 +92,7 @@ pub enum TransportError {
     #[error("invalid url: {message}")]
     InvalidUrl { message: String },
 
-    /// Failed to build an HTTP client or other transport backend.
+    /// Failed to build a JSON-RPC client or other transport backend.
     #[error("failed to construct transport backend: {message}")]
     BackendInitFailed { message: String },
 
@@ -213,6 +214,10 @@ pub enum SdkError {
     /// Activation result decoding/extraction error.
     #[error(transparent)]
     ActivationResult(#[from] ActivationResultError),
+    /// A faucet request exceeded the per-request amount limit enforced by
+    /// the client SDK.
+    #[error("faucet amount {requested} exceeds per-request limit of {limit} subunits")]
+    FaucetAmountExceedsLimit { requested: u128, limit: u128 },
 }
 
 impl<E> From<EddsaSignerOpError<E>> for SdkError
@@ -252,12 +257,36 @@ impl From<JsonRpseeError> for SdkError {
 impl From<GenJsonRpcError> for SdkError {
     fn from(err: GenJsonRpcError) -> Self {
         match err {
-            GenJsonRpcError::HttpClient(message) => {
+            GenJsonRpcError::JsonRpcHttpClient(message) => {
                 Self::Transport(TransportError::BackendInitFailed { message })
             }
-            GenJsonRpcError::WsClient(message) => {
+            GenJsonRpcError::JsonRpcWsClient(message) => {
                 Self::Transport(TransportError::BackendInitFailed { message })
+            }
+            GenJsonRpcError::GrpcClient(message) => {
+                Self::Transport(TransportError::InvalidUrl { message })
             }
         }
+    }
+}
+
+impl From<GrpcStatus> for SdkError {
+    fn from(err: GrpcStatus) -> Self {
+        match err.code() {
+            GrpcCode::Unavailable | GrpcCode::DeadlineExceeded | GrpcCode::Cancelled => {
+                Self::Transport(TransportError::RequestFailed {
+                    message: err.to_string(),
+                })
+            }
+            _ => Self::Server(ServerError::Other {
+                message: err.to_string(),
+            }),
+        }
+    }
+}
+
+impl From<Box<GrpcStatus>> for SdkError {
+    fn from(err: Box<GrpcStatus>) -> Self {
+        Self::from(*err)
     }
 }

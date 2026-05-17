@@ -13,4 +13,6 @@ pub(crate) mod reserved_names;
 pub mod type_conversion;
 
 mod file_generator;
-pub use file_generator::{GenerationError, generate_contract_client_file};
+pub use file_generator::{
+    GenerationError, generate_contract_client_file, generate_contract_client_file_with_base_dir,
+};

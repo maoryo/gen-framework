@@ -34,14 +34,16 @@ pub mod suspend_allocation_bench {
         const HEAVY_WORK_BEFORE_AWAIT_STACK_COUNTER: u32 = 2;
         // Large transient working set used before suspend. It is intentionally dropped
         // before the actual suspend point, so it does not contribute to suspended state size.
-        const LARGE_LIVE_BYTES_IN_BYTES: usize = 900 * 1024;
+        const LARGE_LIVE_BYTES_IN_BYTES: usize = 450 * 1024;
         // Smaller live set that remains allocated across the suspend/resume boundary.
         const SMALL_LIVE_BYTES_IN_BYTES: usize = 64 * 1024;
-        const MAX_HEAP_BYTES_IN_BYTES: usize = 1024 * 1024;
+        const MAX_HEAP_BYTES_IN_BYTES: usize = 512 * 1024;
         const HEAVY_WORK_TOUCH_PASSES: u32 = 4;
         // Temporary throwaway workspace allocated repeatedly to create allocator churn.
         // Unlike the live sets, these buffers are recreated each round and immediately dropped.
-        const HEAVY_WORK_SCRATCH_BYTES_IN_BYTES: usize = 512 * 1024;
+        // Must fit alongside SMALL_LIVE in MAX_HEAP, with headroom for `embedded-alloc` bookkeeping.
+        // With MAX_HEAP=512K and SMALL_LIVE=64K, 400K is comfortably below the 448K budget.
+        const HEAVY_WORK_SCRATCH_BYTES_IN_BYTES: usize = 400 * 1024;
         const HEAVY_WORK_SCRATCH_ROUNDS: u32 = 8;
 
         static ROOT_HEAVY_WORK_DATA_SECTION_COUNTER: AtomicU32 = AtomicU32::new(1);

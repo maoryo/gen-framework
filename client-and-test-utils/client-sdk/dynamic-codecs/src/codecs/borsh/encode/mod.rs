@@ -109,6 +109,10 @@ mod tests {
             borsh::to_vec(&12345678901234u64).unwrap()
         );
         assert_eq!(
+            encode_args(&abi, "set_u64", &[json!("12345678901234")]).unwrap(),
+            borsh::to_vec(&12345678901234u64).unwrap()
+        );
+        assert_eq!(
             encode_args(
                 &abi,
                 "set_u128",
@@ -136,6 +140,10 @@ mod tests {
         );
         assert_eq!(
             encode_args(&abi, "set_i64", &[json!(-9223372036854775808i64)]).unwrap(),
+            borsh::to_vec(&(-9223372036854775808i64)).unwrap()
+        );
+        assert_eq!(
+            encode_args(&abi, "set_i64", &[json!("-9223372036854775808")]).unwrap(),
             borsh::to_vec(&(-9223372036854775808i64)).unwrap()
         );
         assert_eq!(

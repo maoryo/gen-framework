@@ -35,7 +35,14 @@
     {
       "name": "install",
       "access_modifier": "runtime_only",
-      "params": [],
+      "params": [
+        {
+          "name": "fungible_token_contract",
+          "type": {
+            "named": "GvmContract"
+          }
+        }
+      ],
       "returns": [],
       "is_async": true
     }
@@ -240,14 +247,63 @@
       }
     },
     {
-      "name": "fungible_token::ft_gen_token::Holder",
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "fungible_token::ft_impl::Holder",
       "docs": [],
       "def": {
         "contract_ref": {
-          "instance": {
+          "implementation": {
             "component_code_name": "fungible-token",
-            "contract_instance_name": "gen_token::holder",
-            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
+            "code_id": "0xdf6bea3338c998d167656e5f66756e6769626c655f746f6b656e000000000000::1",
             "component_type_index": 2
           }
         }
@@ -263,7 +319,7 @@
       {
         "name": "my_holder",
         "type": {
-          "named": "fungible_token::ft_gen_token::Holder"
+          "named": "fungible_token::ft_impl::Holder"
         },
         "docs": []
       }

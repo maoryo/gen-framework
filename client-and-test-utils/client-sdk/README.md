@@ -29,7 +29,7 @@ All crates are members of the root `metacomputer` workspace.
 
 ## Features
 
-- `http`: Enables `GenClient::new_http(...)` and HTTP-backed runtime usage.
+- `http`: Enables `GenClient::new_json_rpc(...)` and the JSON-RPC client runtime (jsonrpsee HTTP/WebSocket transports; feature name unchanged for compatibility).
 - `test-utils`: Enables mock RPC helpers used by tests and examples.
 
 ## Mental Model
@@ -59,7 +59,7 @@ pub mod counter {}
 
 #[tokio::main]
 async fn main() -> Result<(), client_sdk::SdkError> {
-    let gen_client = GenClient::new_http("http://localhost:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://localhost:8080")?;
     let signer = GenSigner::from_private_key_bytes(&[7; 32])?;
 
     let component_id: GvmComponentId = todo!("obtain deployed component id");
@@ -87,7 +87,7 @@ pub mod fungible_token {}
 
 #[tokio::main]
 async fn main() -> Result<(), client_sdk::SdkError> {
-    let gen_client = GenClient::new_http("http://localhost:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://localhost:8080")?;
     let signer = GenSigner::from_private_key_bytes(&[9; 32])?;
     let deployer_account = signer.account();
 
@@ -161,7 +161,7 @@ The SDK uses structured `SdkError` variants:
 ## Example
 
 ```bash
-cargo run -p client-sdk --features "http test-utils" --example http_counter
+cargo run -p client-sdk --features "http test-utils" --example json_rpc_counter
 ```
 
 The example spins up a mock HTTP server, builds a typed payload client, executes a view through `GenClient`, and prints the decoded BORSH result.

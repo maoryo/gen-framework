@@ -43,7 +43,7 @@ pub mod imported_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_component_id",
                     args_bytes,
                     caller,
@@ -62,7 +62,7 @@ pub mod imported_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_caller",
                     args_bytes,
                     caller,
@@ -87,7 +87,7 @@ pub mod imported_types {
                     ),
                 >(&(recipient, amount))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "transfer_to",
                     args_bytes,
                 )?;
@@ -107,7 +107,7 @@ pub mod imported_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_components",
                     args_bytes,
                     caller,
@@ -131,7 +131,7 @@ pub mod imported_types {
                     (::client_sdk::types::GvmComponentId,),
                 >(&(id,))?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "find_component",
                     args_bytes,
                     caller,

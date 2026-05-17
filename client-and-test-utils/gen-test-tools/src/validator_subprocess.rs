@@ -4,15 +4,15 @@
 //! using the `gen service validator local` command as a subprocess.
 
 use bon::Builder;
-use gen_rpc_client::{ClientConfig, HttpClient, new_http_client};
-use std::path::{Path, PathBuf};
+use gen_rpc_client::{ClientConfig, HttpClient, new_json_rpc_client};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use tokio::process::{Child, Command};
 
 use crate::DEFAULT_READY_TIMEOUT;
 use crate::DEFAULT_RPC_PORT;
-use crate::utils::wait_for_rpc_ready;
+use crate::utils::{wait_for_grpc_ready, wait_for_rpc_ready};
 
 /// Error type for validator subprocess operations.
 #[derive(Error, Debug)]
@@ -24,6 +24,10 @@ pub enum ValidatorSubprocessError {
     /// Failed to start the validator within the timeout.
     #[error("validator did not become ready within {0:?}")]
     ReadyTimeout(Duration),
+
+    /// Failed to start the validator gRPC endpoint within the timeout.
+    #[error("validator gRPC did not become ready within {0:?}")]
+    GrpcReadyTimeout(Duration),
 
     /// The subprocess exited unexpectedly.
     #[error("validator subprocess exited unexpectedly with code: {0:?}")]
@@ -111,7 +115,8 @@ impl ValidatorSubprocess {
     /// This function will:
     /// 1. Spawn `gen service validator local` as a child process
     /// 2. Wait for the RPC endpoint to become reachable
-    /// 3. Return the subprocess handle
+    /// 3. Wait for the gRPC endpoint health check to report `SERVING`
+    /// 4. Return the subprocess handle
     ///
     /// Stdout and stderr are inherited from the parent process, so validator
     /// logs appear directly in the test output.
@@ -179,7 +184,7 @@ impl ValidatorSubprocess {
         // Wait for the validator to become ready
         let wait_start = Instant::now();
         let ready_at = match wait_for_rpc_ready(config.rpc_url(), config.ready_timeout()).await {
-            Some(ready_at) => ready_at,
+            Some(rpc_ready_instant) => rpc_ready_instant,
             None => {
                 return Err(ValidatorSubprocessError::ReadyTimeout(
                     config.ready_timeout(),
@@ -193,11 +198,26 @@ impl ValidatorSubprocess {
             wait_start.elapsed().as_millis()
         );
 
+        let grpc_wait_start = Instant::now();
+        let grpc_timeout = config.ready_timeout().saturating_sub(wait_start.elapsed());
+        let grpc_ready_at = match wait_for_grpc_ready(config.rpc_url(), grpc_timeout).await {
+            Some(grpc_ready_instant) => grpc_ready_instant,
+            None => {
+                return Err(ValidatorSubprocessError::GrpcReadyTimeout(grpc_timeout));
+            }
+        };
+
+        eprintln!(
+            "Validator subprocess gRPC is ready: grpc_url={}, elapsed_ms={}",
+            config.rpc_url(),
+            grpc_wait_start.elapsed().as_millis()
+        );
+
         Ok(Self {
             _child: child,
             pid,
             rpc_url: config.rpc_url().to_owned(),
-            ready_at,
+            ready_at: ready_at.max(grpc_ready_at),
         })
     }
 
@@ -216,13 +236,13 @@ impl ValidatorSubprocess {
         self.ready_at
     }
 
-    /// Creates an HTTP client connected to this validator's RPC endpoint.
+    /// Creates a JSON-RPC client connected to this validator's RPC endpoint.
     ///
     /// # Errors
     ///
     /// Returns an error if client creation fails.
     pub fn create_rpc_client(&self) -> Result<HttpClient, ValidatorSubprocessError> {
-        new_http_client(
+        new_json_rpc_client(
             ClientConfig::builder()
                 .server_url(self.rpc_url.clone())
                 .build(),
@@ -232,7 +252,7 @@ impl ValidatorSubprocess {
 }
 
 /// Checks if a binary exists in the system PATH.
-fn is_in_path(binary: &Path) -> bool {
+fn is_in_path(binary: &std::path::Path) -> bool {
     // If the path contains a separator, it's not a simple command name
     if binary.components().count() > 1 {
         return false;

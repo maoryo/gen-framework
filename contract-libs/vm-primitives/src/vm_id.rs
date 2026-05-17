@@ -21,6 +21,12 @@ pub enum VmId {
     Gvm = 3,
     /// GSS (Gen System Service) - Provides services to other virtual machines.
     Gss = 4,
+    /// Test VM - Synthetic VM compiled only with the `test-utils` feature for
+    /// shard-as-unit black-box tests. Activations carry a self-describing
+    /// payload (succeed / fail / continuation) the engine executes verbatim.
+    /// Not present in production builds.
+    #[cfg(feature = "test-utils")]
+    Test = 5,
 }
 
 impl HashDigest for VmId {
@@ -51,6 +57,8 @@ impl TryFrom<u8> for VmId {
             2 => Ok(VmId::Evm),
             3 => Ok(VmId::Gvm),
             4 => Ok(VmId::Gss),
+            #[cfg(feature = "test-utils")]
+            5 => Ok(VmId::Test),
             other => Err(VmIdConversionError(other)),
         }
     }

@@ -725,7 +725,7 @@ pub fn generate_payload_function(
             quote! {
                 let args_bytes = ::client_sdk::payload::encode_args::<#args_tuple_ty>(&#args_tuple_value)?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     #method_literal,
                     args_bytes,
                     caller,
@@ -740,7 +740,7 @@ pub fn generate_payload_function(
             quote! {
                 let args_bytes = ::client_sdk::payload::encode_args::<#args_tuple_ty>(&#args_tuple_value)?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     #method_literal,
                     args_bytes,
                 )?;
@@ -790,10 +790,13 @@ pub(crate) fn format_abi_args(args: &[Argument]) -> (Vec<TokenStream2>, Vec<Iden
     (signature, idents)
 }
 
-/// Returns `#[allow(clippy::too_many_arguments)]` if total params > 7, empty otherwise.
+/// Returns `#[expect(clippy::too_many_arguments)]` if total params > 7, empty otherwise.
 pub(crate) fn too_many_args_attr(total_param_count: usize) -> TokenStream2 {
     if total_param_count > 7 {
-        quote!(#[allow(clippy::too_many_arguments)])
+        quote!(#[expect(
+            clippy::too_many_arguments,
+            reason = "generated ABI clients mirror contract method signatures"
+        )])
     } else {
         quote!()
     }

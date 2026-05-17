@@ -30,16 +30,30 @@ pub fn generate_contract_client_file(
     manifest_path: &Path,
     module_name: &str,
 ) -> Result<String, GenerationError> {
-    let manifest_rel = manifest_path
-        .file_name()
-        .ok_or_else(|| GenerationError::InvalidPath("manifest path has no file name".to_string()))?
-        .to_string_lossy();
-
+    let manifest_rel = manifest_path.file_name().ok_or_else(|| {
+        GenerationError::InvalidPath("manifest path has no file name".to_string())
+    })?;
     let base_dir = manifest_path.parent().ok_or_else(|| {
         GenerationError::InvalidPath("manifest path has no parent directory".to_string())
     })?;
 
-    let manifest_lit = LitStr::new(&manifest_rel, Span::call_site());
+    generate_contract_client_file_with_base_dir(base_dir, Path::new(manifest_rel), module_name)
+}
+
+/// Generate a complete SDK client module using an explicit base directory and
+/// manifest path literal for emitted `CARGO_MANIFEST_DIR`-relative references.
+pub fn generate_contract_client_file_with_base_dir(
+    base_dir: &Path,
+    manifest_path: &Path,
+    module_name: &str,
+) -> Result<String, GenerationError> {
+    let manifest_rel = manifest_path.to_str().ok_or_else(|| {
+        GenerationError::InvalidPath(format!(
+            "manifest path is not valid UTF-8: {}",
+            manifest_path.display()
+        ))
+    })?;
+    let manifest_lit = LitStr::new(manifest_rel, Span::call_site());
     let module_ident: syn::Ident = syn::parse_str(module_name).map_err(|e| {
         GenerationError::InvalidPath(format!("invalid module name `{module_name}`: {e}"))
     })?;
@@ -65,5 +79,34 @@ mod tests {
         let source = result.expect("should have produced source");
         assert_that!(source, contains_substring("fungible_token"));
         assert_that!(source, contains_substring("pub mod root"));
+    }
+
+    #[test]
+    fn generate_contract_client_file_with_base_dir_emits_manifest_relative_to_custom_root() {
+        let crate_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../client-sdk");
+        let manifest_rel = Path::new(
+            "../../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json",
+        );
+
+        let result = generate_contract_client_file_with_base_dir(
+            &crate_root,
+            manifest_rel,
+            "fungible_token",
+        );
+
+        assert_that!(result, ok(anything()));
+        let source = result.expect("should have produced source");
+        assert_that!(
+            source,
+            contains_substring(
+                "pub const MANIFEST_PATH: &str = \"../../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_modules.json\";"
+            )
+        );
+        assert_that!(
+            source,
+            contains_substring(
+                "../../../contract-libs/genesis-framework/fungible-token/artifacts/fungible_token_0_root.abi.json"
+            )
+        );
     }
 }

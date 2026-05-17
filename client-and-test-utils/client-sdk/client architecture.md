@@ -89,7 +89,7 @@ That adapter is test-only infrastructure. It is not a public SDK transport layer
 #[client_sdk_macros::generate_component_client("artifacts/counter.abi.json")]
 pub mod counter {}
 
-let gen_client = client_sdk::GenClient::new_http("http://localhost:8080")?;
+let gen_client = client_sdk::GenClient::new_json_rpc("http://localhost:8080")?;
 let signer = client_sdk::GenSigner::from_private_key_bytes(&[7; 32])?;
 let counter = counter::Counter::at(component_id);
 

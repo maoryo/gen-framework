@@ -17,41 +17,46 @@ pub use crate::default_route_test::DefaultRouteTestClient;
 #[contract]
 pub mod default_route_test {
     pub mod root {
-        use genie::{Result, deploy, installation_request};
+        use genie::{GvmContract, Result, deploy, installation_request};
 
-        pub struct DefaultRouteTestRoot;
+        pub struct DefaultRouteTestRoot {
+            fungible_token_contract: GvmContract,
+        }
 
         impl DefaultRouteTestRoot {
             #[deploy]
-            pub async fn deploy() -> Result<Self> {
-                Ok(Self)
+            pub async fn deploy(fungible_token_contract: GvmContract) -> Result<Self> {
+                Ok(Self {
+                    fungible_token_contract,
+                })
             }
 
             #[installation_request]
             pub async fn installation_request(
                 &mut self,
                 _component_type: DefaultRouteTestComponents,
-            ) -> Result<()> {
-                Ok(())
+            ) -> Result<GvmContract> {
+                Ok(self.fungible_token_contract)
             }
         }
     }
 
     pub mod builder_route {
-        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::{
-            AmountInSubunits, GvmComponentId, GvmComponentIndex, Result, install, owner, view,
+            AmountInSubunits, GvmComponentId, GvmComponentIndex, GvmContract, Result, install,
+            owner, view,
         };
 
         /// Records the recommended install-time route setup.
         pub struct BuilderRoute {
-            my_holder: ft_gen_token::Holder,
+            my_holder: ft_impl::Holder,
         }
 
         impl BuilderRoute {
             #[install]
-            pub async fn install() -> Result<Self> {
-                let my_holder = ft_gen_token::Holder::install().await?;
+            pub async fn install(fungible_token_contract: GvmContract) -> Result<Self> {
+                let my_holder = ft_impl::Holder::install(fungible_token_contract).await?;
                 Self::set_default_route(*my_holder).await?;
 
                 Ok(Self { my_holder })
@@ -80,18 +85,18 @@ pub mod default_route_test {
     }
 
     pub mod self_route {
-        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
-        use genie::{AmountInSubunits, GvmComponentId, Result, install, view};
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
+        use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, install, view};
 
         /// Records the component-level helper syntax.
         pub struct SelfRoute {
-            my_holder: ft_gen_token::Holder,
+            my_holder: ft_impl::Holder,
         }
 
         impl SelfRoute {
             #[install]
-            pub async fn install() -> Result<Self> {
-                let my_holder = ft_gen_token::Holder::install().await?;
+            pub async fn install(fungible_token_contract: GvmContract) -> Result<Self> {
+                let my_holder = ft_impl::Holder::install(fungible_token_contract).await?;
 
                 Self::set_default_route(*my_holder).await?;
 
@@ -111,19 +116,19 @@ pub mod default_route_test {
     }
 
     pub mod component_route {
-        use fungible_token::fungible_token_contract::instance::gen_token as ft_gen_token;
+        use fungible_token::fungible_token_contract::implementation::implementation as ft_impl;
         use genie::prelude::Component;
-        use genie::{AmountInSubunits, GvmComponentId, Result, install, view};
+        use genie::{AmountInSubunits, GvmComponentId, GvmContract, Result, install, view};
 
         /// Records the low-level explicit API syntax.
         pub struct ComponentRoute {
-            my_holder: ft_gen_token::Holder,
+            my_holder: ft_impl::Holder,
         }
 
         impl ComponentRoute {
             #[install]
-            pub async fn install() -> Result<Self> {
-                let my_holder = ft_gen_token::Holder::install().await?;
+            pub async fn install(fungible_token_contract: GvmContract) -> Result<Self> {
+                let my_holder = ft_impl::Holder::install(fungible_token_contract).await?;
 
                 Component::set_default_route(*my_holder).await?;
 

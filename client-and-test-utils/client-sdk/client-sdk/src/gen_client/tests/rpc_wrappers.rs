@@ -2,10 +2,16 @@ use super::*;
 use crate::test_utils::MockEddsaSigner;
 use ecalls::types::ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC;
 use gen_activation_wire::decode_gvm_external_operations_payload;
+use gen_rpc_wire::DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS;
 use rpc_types::RPC_PROTOCOL_VERSION;
 use rstest::rstest;
 use vm_primitives::external_activation::ActivationTag;
 use vm_primitives::{BlockIndex, EntityId};
+
+/// FT holder fire-and-forget transfer method name.
+const TRANSFER_METHOD: &str = "transfer";
+/// FT holder transfer-with-confirmation method name.
+const TRANSFER_WITH_CONFIRMATION_METHOD: &str = "transfer_with_confirmation";
 
 #[test]
 fn client_config_builder_defaults_include_protocol_version_header() {
@@ -34,8 +40,8 @@ fn caller_provided_rpc_config_can_override_protocol_version_header() {
 }
 
 #[test]
-fn new_http_rpc_config_without_default_headers_uses_header_less_rpc_config() {
-    let config = new_http_rpc_config_without_default_headers("https://devnet.example");
+fn json_rpc_client_config_without_default_headers_uses_header_less_rpc_config() {
+    let config = json_rpc_client_config_without_default_headers("https://devnet.example");
 
     assert_eq!(config.server_url(), "https://devnet.example");
     assert!(config.headers().is_empty());
@@ -80,6 +86,12 @@ async fn simulate_activation_returns_response_and_records_request() {
     let signer = test_signer(11);
     let expected = test_simulate_response();
     mock.service
+        .get_current_block_index
+        .push_response(Ok(GetCurrentBlockIndexResponse::new(
+            TEST_CURRENT_BLOCK_INDEX.into(),
+        )))
+        .await;
+    mock.service
         .simulate_activation
         .push_response(Ok(expected.clone()))
         .await;
@@ -99,14 +111,17 @@ async fn simulate_activation_returns_response_and_records_request() {
 
     let request = mock.service.simulate_activation.take_request().await;
     let (decoded, block_index) = decode_simulate_request(request);
-    assert_external_activation_matches(
+    assert_external_activation_matches_with_valid_until_block(
         &decoded,
         &payload,
         signer.public_key(),
         mock.client.config(),
         &options,
+        BlockIndex::new(TEST_CURRENT_BLOCK_INDEX)
+            .saturating_add(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS),
     );
     assert_eq!(block_index, Some(TEST_SIMULATION_BLOCK_INDEX.into()));
+    let _request = mock.service.get_current_block_index.take_request().await;
 }
 
 #[rstest]
@@ -131,6 +146,14 @@ async fn sign_and_submit_activation_with_options_forwards_all_fields(
     let payload = test_activation_payload(test_component_id());
     let signer = test_signer(19);
     let expected_id = test_activation_id(25);
+    if options.valid_until_block().is_none() {
+        mock.service
+            .get_current_block_index
+            .push_response(Ok(GetCurrentBlockIndexResponse::new(
+                TEST_CURRENT_BLOCK_INDEX.into(),
+            )))
+            .await;
+    }
     mock.service
         .submit_activation
         .push_response(Ok(expected_id))
@@ -145,13 +168,26 @@ async fn sign_and_submit_activation_with_options_forwards_all_fields(
 
     let request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(request);
-    assert_gen_external_activation_matches(
+    let expected_valid_until_block = options.valid_until_block().unwrap_or_else(|| {
+        BlockIndex::new(TEST_CURRENT_BLOCK_INDEX)
+            .saturating_add(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS)
+    });
+    assert_gen_external_activation_matches_with_valid_until_block(
         &decoded,
         &payload,
         &signer,
         mock.client.config(),
         &options,
+        expected_valid_until_block,
     );
+    if options.valid_until_block().is_none() {
+        let _request = mock.service.get_current_block_index.take_request().await;
+    } else {
+        assert_eq!(
+            mock.service.get_current_block_index.request_count().await,
+            0
+        );
+    }
 }
 
 #[tokio::test]
@@ -159,10 +195,13 @@ async fn submit_activation_returns_id_and_records_request() {
     let mock = start_mock().await;
     let payload = test_activation_payload(test_component_id());
     let signer = test_signer(12);
-    let options = ActivationOptions::default();
+    let options = ActivationOptions::builder()
+        .valid_until_block(BlockIndex::new(888))
+        .build();
     let signable_activation = mock
         .client
         .build_signable_activation_with_options(signer.public_key(), &payload, &options)
+        .await
         .expect("build signable activation");
     let activation = signer.sign(&signable_activation).expect("sign activation");
     let expected = test_activation_id(20);
@@ -193,7 +232,9 @@ async fn submit_activation_returns_id_and_records_request() {
 async fn byo_external_signer_flow_submits_correctly_signed_activation() {
     let mock = start_mock().await;
     let payload = test_activation_payload(test_component_id());
-    let options = ActivationOptions::default();
+    let options = ActivationOptions::builder()
+        .valid_until_block(BlockIndex::new(777))
+        .build();
     let expected_id = test_activation_id(33);
     mock.service
         .submit_activation
@@ -212,6 +253,7 @@ async fn byo_external_signer_flow_submits_correctly_signed_activation() {
     let signable = mock
         .client
         .build_signable_activation_with_options(&pubkey, &payload, &options)
+        .await
         .expect("build signable activation");
 
     // Step 3: extract the canonical 82-byte pre-image.
@@ -253,6 +295,12 @@ async fn create_account_returns_id_and_records_request() {
     let entity_id = test_entity_id(90);
     let expected = test_activation_id(91);
     mock.service
+        .get_current_block_index
+        .push_response(Ok(GetCurrentBlockIndexResponse::new(
+            TEST_CURRENT_BLOCK_INDEX.into(),
+        )))
+        .await;
+    mock.service
         .submit_activation
         .push_response(Ok(expected))
         .await;
@@ -267,7 +315,7 @@ async fn create_account_returns_id_and_records_request() {
     let request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(request);
     let faucet_entity = gen_reserved_entities::faucet::entity_id();
-    let faucet_signer = GenSigner::from_private_key_bytes(&crate::faucet::private_key().to_bytes())
+    let faucet_signer = GenSigner::from_private_key_bytes(&faucet::private_key().to_bytes())
         .expect("valid faucet signer");
 
     assert_eq!(decoded.to(), faucet_entity);
@@ -282,12 +330,12 @@ async fn create_account_returns_id_and_records_request() {
     )
     .expect("faucet activation should be signed by faucet signer");
     let config = mock.client.config();
-    let default_options = ActivationOptions::default();
     assert_eq!(decoded.header().version().as_u8(), config.version());
     assert_eq!(decoded.header().chain_id().as_u32(), config.chain_id());
     assert_eq!(
         decoded.header().valid_until_block(),
-        default_options.valid_until_block_or_default()
+        BlockIndex::new(TEST_CURRENT_BLOCK_INDEX)
+            .saturating_add(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS)
     );
     assert_eq!(
         decoded.header().payload_encoding_version().as_u8(),
@@ -310,6 +358,7 @@ async fn create_account_returns_id_and_records_request() {
         borsh::from_slice(operation.payload().function_call().input.as_ref())
             .expect("decode created entity id");
     assert_eq!(created_entity, entity_id);
+    let _request = mock.service.get_current_block_index.take_request().await;
 }
 
 #[tokio::test]
@@ -318,13 +367,19 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
     let recipient = test_entity_id(101);
     let expected = test_activation_id(102);
     mock.service
+        .get_current_block_index
+        .push_response(Ok(GetCurrentBlockIndexResponse::new(
+            TEST_CURRENT_BLOCK_INDEX.into(),
+        )))
+        .await;
+    mock.service
         .submit_activation
         .push_response(Ok(expected))
         .await;
 
     let faucet_entity = gen_reserved_entities::faucet::entity_id();
     let amount = AmountInSubunits::new(1_000);
-    let options = FaucetTransferOptions::builder().build();
+    let options = TransferOptions::builder().build();
     let result = mock
         .client
         .faucet(recipient.into(), amount, options)
@@ -334,7 +389,7 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
 
     let request = mock.service.submit_activation.take_request().await;
     let decoded = decode_submit_request(request);
-    let faucet_signer = GenSigner::from_private_key_bytes(&crate::faucet::private_key().to_bytes())
+    let faucet_signer = GenSigner::from_private_key_bytes(&faucet::private_key().to_bytes())
         .expect("valid faucet signer");
 
     assert_eq!(
@@ -359,7 +414,7 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
     let operation = &operations[0];
     assert_eq!(
         operation.payload().function_call().entry_point,
-        crate::faucet::FAUCET_TRANSFER_METHOD,
+        TRANSFER_METHOD,
     );
     let (encoded_amount, _recipient_holder): (AmountInSubunits, GvmComponentId) =
         borsh::from_slice(operation.payload().function_call().input.as_ref())
@@ -367,6 +422,35 @@ async fn faucet_transfer_default_signs_with_faucet_key_and_targets_fire_and_forg
     assert_eq!(
         encoded_amount, amount,
         "encoded amount must match the explicit `amount` argument"
+    );
+    let _request = mock.service.get_current_block_index.take_request().await;
+}
+
+#[tokio::test]
+async fn faucet_rejects_amount_above_per_request_limit_without_calling_rpc() {
+    let mock = start_mock().await;
+    let recipient = test_entity_id(105);
+    let amount = AmountInSubunits::new(faucet::FAUCET_MAX_REQUEST_SUBUNITS + 1);
+    let options = TransferOptions::builder().build();
+
+    let err = mock
+        .client
+        .faucet(recipient.into(), amount, options)
+        .await
+        .expect_err("faucet must reject amounts above the per-request limit");
+
+    match err {
+        SdkError::FaucetAmountExceedsLimit { requested, limit } => {
+            assert_eq!(requested, faucet::FAUCET_MAX_REQUEST_SUBUNITS + 1);
+            assert_eq!(limit, faucet::FAUCET_MAX_REQUEST_SUBUNITS);
+        }
+        other => panic!("expected FaucetAmountExceedsLimit, got {other:?}"),
+    }
+
+    assert_eq!(
+        mock.service.submit_activation.request_count().await,
+        0,
+        "client must reject the faucet request before sending any RPC"
     );
 }
 
@@ -376,14 +460,18 @@ async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
     let recipient = test_entity_id(103);
     let expected = test_activation_id(104);
     mock.service
+        .get_current_block_index
+        .push_response(Ok(GetCurrentBlockIndexResponse::new(
+            TEST_CURRENT_BLOCK_INDEX.into(),
+        )))
+        .await;
+    mock.service
         .submit_activation
         .push_response(Ok(expected))
         .await;
 
     let amount = AmountInSubunits::new(1_000);
-    let options = FaucetTransferOptions::builder()
-        .with_confirmation(true)
-        .build();
+    let options = TransferOptions::builder().with_confirmation(true).build();
     let activation_id = mock
         .client
         .faucet(recipient.into(), amount, options)
@@ -401,7 +489,7 @@ async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
     assert_eq!(operations.len(), 1);
     assert_eq!(
         operations[0].payload().function_call().entry_point,
-        crate::faucet::FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD,
+        TRANSFER_WITH_CONFIRMATION_METHOD,
     );
     let (encoded_amount, _recipient_holder): (AmountInSubunits, GvmComponentId) =
         borsh::from_slice(operations[0].payload().function_call().input.as_ref())
@@ -410,6 +498,7 @@ async fn faucet_transfer_with_confirmation_targets_confirmation_method() {
         encoded_amount, amount,
         "encoded amount must match the explicit `amount` argument"
     );
+    let _request = mock.service.get_current_block_index.take_request().await;
 }
 
 #[tokio::test]
@@ -505,10 +594,8 @@ async fn get_balances_returns_response_and_records_request() {
     let mock = start_mock().await;
     let entity_id = test_entity_id(42);
     let contract = test_contract();
-    let expected = GetBalancesResponse::new(BTreeMap::from_iter([(
-        contract,
-        gen_rpc_client::types::Amount::from(77_u64),
-    )]));
+    let expected =
+        GetBalancesResponse::new(BTreeMap::from_iter([(contract, Amount::from(77_u64))]));
     mock.service
         .get_balances
         .push_response(Ok(expected.clone()))
@@ -542,6 +629,43 @@ async fn get_current_block_index_returns_response_and_records_request() {
     assert_eq!(result.block_index(), expected.block_index());
 
     let _request = mock.service.get_current_block_index.take_request().await;
+}
+
+#[tokio::test]
+async fn get_fresh_valid_until_block_retries_when_finalized_block_cache_is_not_ready() {
+    let mock = start_mock().await;
+    mock.service
+        .get_current_block_index
+        .push_response(Err(jsonrpsee::types::ErrorObjectOwned::owned(
+            -32_000,
+            "latest finalized block index is not cached yet",
+            None::<()>,
+        )))
+        .await;
+    mock.service
+        .get_current_block_index
+        .push_response(Ok(GetCurrentBlockIndexResponse::new(
+            TEST_CURRENT_BLOCK_INDEX.into(),
+        )))
+        .await;
+
+    let result = mock
+        .client
+        .get_fresh_valid_until_block()
+        .await
+        .expect("should succeed after retry");
+
+    assert_eq!(
+        result,
+        BlockIndex::new(TEST_CURRENT_BLOCK_INDEX)
+            .saturating_add(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS)
+    );
+    let requests = mock
+        .service
+        .get_current_block_index
+        .take_all_requests()
+        .await;
+    assert_eq!(requests.len(), 2);
 }
 
 #[tokio::test]

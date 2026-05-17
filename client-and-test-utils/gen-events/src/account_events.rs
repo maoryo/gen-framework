@@ -14,8 +14,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use strum::AsRefStr;
 use vm_primitives::EntityId;
 use vm_primitives::gvm::{
-    ComponentOwner, ComponentTypeIndex, GvmComponentCodeId, GvmComponentIndex, GvmContract,
-    UserEvent,
+    ComponentOwner, ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentIndex,
+    GvmContract, UserEvent,
 };
 
 /// Maximum byte length for `PushedArtifact.name`. Names longer than this
@@ -113,6 +113,7 @@ pub enum AccountEvent {
         code_id: GvmComponentCodeId,
         contract: GvmContract,
         component_type_index: ComponentTypeIndex,
+        version: ContractVersion,
     },
     /// Emitted when an auto-install request is appended to a running queue.
     RunningAutoInstallationQueue,

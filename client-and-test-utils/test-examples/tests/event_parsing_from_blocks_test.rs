@@ -388,7 +388,7 @@ fn tokens_to_subunits_u128(tokens: u128, decimals: u8) -> u128 {
 /// In async systems, events from spawned tasks can land in blocks produced well after
 /// the main activation ends; polling until the expected events appear is more reliable.
 async fn poll_blocks_until_satisfied(
-    http_client: &(impl GenRpcApiClient + Sync),
+    json_rpc_client: &(impl GenRpcApiClient + Sync),
     start_block: u64,
     mut process_and_check: impl FnMut(&ClosedBlock) -> bool,
 ) {
@@ -403,7 +403,7 @@ async fn poll_blocks_until_satisfied(
             "Timed out after {POLL_TIMEOUT:?} waiting for expected events (polled up to block {current})"
         );
 
-        match http_client
+        match json_rpc_client
             .get_block(GetBlockRequest::new(BlockIndex::from(current)))
             .await
         {
@@ -648,12 +648,12 @@ fn new_event_parser(contract_code_id: GvmContractCodeId) -> EventParser {
 
 /// Computes the earliest start block across a set of activation IDs.
 async fn compute_start_block(
-    http_client: &(impl GenRpcApiClient + Sync),
+    json_rpc_client: &(impl GenRpcApiClient + Sync),
     activation_ids: &[ActivationId],
 ) -> u64 {
     let mut min_block = u64::MAX;
     for activation_id in activation_ids {
-        let activation_info: ActivationInfo = http_client
+        let activation_info: ActivationInfo = json_rpc_client
             .get_activation(GetActivationRequest::new(*activation_id))
             .await
             .expect("get_activation should succeed")
@@ -724,7 +724,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
     // Fetch blocks and parse events (polling until satisfied)
     info!("Polling blocks for activations...");
     let start_block = compute_start_block(
-        ctx.http_client(),
+        ctx.json_rpc_client(),
         &[
             mint_activation_id,
             transfer_activation_id,
@@ -736,7 +736,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
     let mut indexed_state = TokenIndexedState::default();
     let mut total_user_events = 0u32;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let parsed_events = event_parser.parse_block(block);
         for parsed in &parsed_events {
             let entity_id = get_event_entity_id(parsed);
@@ -906,7 +906,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
     // Fetch blocks and parse events using manual decoding (polling)
     info!("Polling blocks for activations...");
     let start_block = compute_start_block(
-        ctx.http_client(),
+        ctx.json_rpc_client(),
         &[
             mint_activation_id,
             transfer_activation_id,
@@ -918,7 +918,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
     let mut indexed_state = TokenIndexedState::default();
     let mut total_user_events = 0u32;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let user_events =
             extract_user_events_from_block(block).expect("should extract user events");
         for (context, raw_event) in &user_events {
@@ -1035,13 +1035,16 @@ async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
     let burn_activation_id =
         submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
-    let start_block =
-        compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
+    let start_block = compute_start_block(
+        ctx.json_rpc_client(),
+        &[mint_activation_id, burn_activation_id],
+    )
+    .await;
 
     let mut mint_events: u32 = 0;
     let mut burn_events: u32 = 0;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         for parsed in event_parser.iter_block(block) {
             let entity_id = get_event_entity_id(&parsed);
             if !setup.test_entity_ids.contains(&entity_id) {
@@ -1136,14 +1139,17 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
     let burn_activation_id =
         submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
-    let start_block =
-        compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
+    let start_block = compute_start_block(
+        ctx.json_rpc_client(),
+        &[mint_activation_id, burn_activation_id],
+    )
+    .await;
 
     // Test parse_block_filtered for MintEvents and iter_block_filtered for BurnedEvents
     let mut all_mints: Vec<(BlockEventContext, MintEvent)> = Vec::new();
     let mut burn_count: u32 = 0;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let mints = event_parser
             .parse_block_filtered::<fungible_token::Events, _, _>(block, extract_mint_event);
         all_mints.extend(
@@ -1244,7 +1250,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
 
     // Fetch blocks (polling) and collect JSON representations
     let start_block = compute_start_block(
-        ctx.http_client(),
+        ctx.json_rpc_client(),
         &[
             mint_activation_id,
             transfer_activation_id,
@@ -1259,7 +1265,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
     let mut transfer_event_json: Option<serde_json::Value> = None;
     let mut burn_event_json: Option<serde_json::Value> = None;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let parsed_events = event_parser.parse_block(block);
         for parsed in &parsed_events {
             let entity_id = get_event_entity_id(parsed);
@@ -1591,14 +1597,17 @@ async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
     let burn_activation_id =
         submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
-    let start_block =
-        compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
+    let start_block = compute_start_block(
+        ctx.json_rpc_client(),
+        &[mint_activation_id, burn_activation_id],
+    )
+    .await;
 
     // Use the multi-filter API to collect both event types in a single pass
     let mut all_mints: Vec<(BlockEventContext, MintEvent)> = Vec::new();
     let mut all_burns: Vec<(BlockEventContext, BurnedEvent)> = Vec::new();
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let mut results: FilteredResults = event_parser.parse_block_with_filters(block);
 
         let mints = results.take::<MintEvent>(mint_filter);
@@ -1815,15 +1824,18 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
     let burn_activation_id =
         submit_and_wait(&setup.gen_client, &setup.holder_signer, &burn_payload).await;
 
-    let start_block =
-        compute_start_block(ctx.http_client(), &[mint_activation_id, burn_activation_id]).await;
+    let start_block = compute_start_block(
+        ctx.json_rpc_client(),
+        &[mint_activation_id, burn_activation_id],
+    )
+    .await;
 
     // Scan blocks using extract_gvm_events_from_block and filter for kernel events
     let mut counts = KernelEventCounts::default();
     let mut unique_execution_ids: HashSet<String> = HashSet::new();
     let mut found_finished_execution = false;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         let gvm_events = extract_gvm_events_from_block(block).expect("should extract GVM events");
 
         for (context, gvm_event) in &gvm_events {
@@ -1914,7 +1926,7 @@ async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {
     let mut event_parser = new_event_parser(setup.contract_code_id);
     let mut enriched_kernel_count: u32 = 0;
 
-    poll_blocks_until_satisfied(ctx.http_client(), start_block, |block| {
+    poll_blocks_until_satisfied(ctx.json_rpc_client(), start_block, |block| {
         for parsed in event_parser.parse_block(block) {
             let entity_id = get_event_entity_id(&parsed);
             if !setup.test_entity_ids.contains(&entity_id) {

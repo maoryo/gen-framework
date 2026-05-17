@@ -5,9 +5,9 @@
 //!
 //! Examples:
 //! ```ignore
-//! use gen_rpc_client::{client::{new_http_client, ClientConfig}, GenRpcApiClient};
+//! use gen_rpc_client::{client::{new_json_rpc_client, ClientConfig}, GenRpcApiClient};
 //! # async fn run() -> Result<(), Box<dyn std::error::Error>>{
-//! let client = new_http_client(
+//! let client = new_json_rpc_client(
 //!     ClientConfig::builder()
 //!         .server_url("http://127.0.0.1:8080".to_owned())
 //!         .build(),
@@ -32,6 +32,9 @@ const REDACTED_VALUE: &str = "<redacted>";
 const DEFAULT_MAX_REQUEST_SIZE: u32 = 20_000_000; // 20 MB
 const DEFAULT_MAX_RESPONSE_SIZE: u32 = 1_000_000_000; // 1000 MB
 const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 29; // Under 30 seconds
+const DEFAULT_GRPC_HTTP2_KEEP_ALIVE_INTERVAL_SECS: u64 = 30;
+const DEFAULT_GRPC_KEEP_ALIVE_TIMEOUT_SECS: u64 = 5;
+const DEFAULT_GRPC_KEEP_ALIVE_WHILE_IDLE: bool = true;
 fn default_max_concurrent_requests() -> usize {
     DEFAULT_MAX_CONCURRENT_REQUESTS
 }
@@ -46,6 +49,18 @@ fn default_max_response_size() -> u32 {
 
 fn default_request_timeout_secs() -> u64 {
     DEFAULT_REQUEST_TIMEOUT_SECS
+}
+
+fn default_grpc_http2_keep_alive_interval_secs() -> u64 {
+    DEFAULT_GRPC_HTTP2_KEEP_ALIVE_INTERVAL_SECS
+}
+
+fn default_grpc_keep_alive_timeout_secs() -> u64 {
+    DEFAULT_GRPC_KEEP_ALIVE_TIMEOUT_SECS
+}
+
+fn default_grpc_keep_alive_while_idle() -> bool {
+    DEFAULT_GRPC_KEEP_ALIVE_WHILE_IDLE
 }
 
 fn default_server_url() -> String {
@@ -91,6 +106,21 @@ pub struct ClientConfig {
     #[builder(default = DEFAULT_REQUEST_TIMEOUT_SECS)]
     request_timeout_secs: u64,
 
+    /// The gRPC HTTP/2 keepalive ping interval in seconds.
+    #[serde(default = "default_grpc_http2_keep_alive_interval_secs")]
+    #[builder(default = DEFAULT_GRPC_HTTP2_KEEP_ALIVE_INTERVAL_SECS)]
+    grpc_http2_keep_alive_interval_secs: u64,
+
+    /// The gRPC keepalive timeout in seconds.
+    #[serde(default = "default_grpc_keep_alive_timeout_secs")]
+    #[builder(default = DEFAULT_GRPC_KEEP_ALIVE_TIMEOUT_SECS)]
+    grpc_keep_alive_timeout_secs: u64,
+
+    /// Whether gRPC should send keepalive pings while idle.
+    #[serde(default = "default_grpc_keep_alive_while_idle")]
+    #[builder(default = DEFAULT_GRPC_KEEP_ALIVE_WHILE_IDLE)]
+    grpc_keep_alive_while_idle: bool,
+
     /// Default HTTP headers attached to every RPC request.
     ///
     /// Defaults include the shipped RPC protocol version header so callers
@@ -109,6 +139,9 @@ impl Default for ClientConfig {
             max_request_size: DEFAULT_MAX_REQUEST_SIZE,
             max_response_size: DEFAULT_MAX_RESPONSE_SIZE,
             request_timeout_secs: DEFAULT_REQUEST_TIMEOUT_SECS,
+            grpc_http2_keep_alive_interval_secs: DEFAULT_GRPC_HTTP2_KEEP_ALIVE_INTERVAL_SECS,
+            grpc_keep_alive_timeout_secs: DEFAULT_GRPC_KEEP_ALIVE_TIMEOUT_SECS,
+            grpc_keep_alive_while_idle: DEFAULT_GRPC_KEEP_ALIVE_WHILE_IDLE,
             headers: default_headers(),
         }
     }
@@ -123,6 +156,18 @@ impl fmt::Debug for ClientConfig {
             .field("max_request_size", &self.max_request_size)
             .field("max_response_size", &self.max_response_size)
             .field("request_timeout_secs", &self.request_timeout_secs)
+            .field(
+                "grpc_http2_keep_alive_interval_secs",
+                &self.grpc_http2_keep_alive_interval_secs,
+            )
+            .field(
+                "grpc_keep_alive_timeout_secs",
+                &self.grpc_keep_alive_timeout_secs,
+            )
+            .field(
+                "grpc_keep_alive_while_idle",
+                &self.grpc_keep_alive_while_idle,
+            )
             .field("header_names", &header_names)
             .finish()
     }
@@ -174,6 +219,37 @@ impl ClientConfig {
             rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME,
             rpc_types::RPC_PROTOCOL_VERSION,
         )
+    }
+    /// Sets the current RPC protocol version header, overwriting any existing value.
+    pub fn with_rpc_protocol_version_header_enforced(self) -> Self {
+        self.with_header(
+            rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME,
+            rpc_types::RPC_PROTOCOL_VERSION,
+        )
+    }
+
+    pub(crate) fn max_request_size(&self) -> u32 {
+        self.max_request_size
+    }
+
+    pub(crate) fn max_response_size(&self) -> u32 {
+        self.max_response_size
+    }
+
+    pub(crate) fn request_timeout_secs(&self) -> u64 {
+        self.request_timeout_secs
+    }
+
+    pub(crate) fn grpc_http2_keep_alive_interval_secs(&self) -> u64 {
+        self.grpc_http2_keep_alive_interval_secs
+    }
+
+    pub(crate) fn grpc_keep_alive_timeout_secs(&self) -> u64 {
+        self.grpc_keep_alive_timeout_secs
+    }
+
+    pub(crate) fn grpc_keep_alive_while_idle(&self) -> bool {
+        self.grpc_keep_alive_while_idle
     }
 }
 
@@ -232,14 +308,14 @@ fn build_headers(
 
 #[derive(Copy, Clone)]
 enum HeaderErrorKind {
-    Http,
-    Ws,
+    JsonRpcHttp,
+    JsonRpcWs,
 }
 
 fn header_error(kind: HeaderErrorKind, message: String) -> GenJsonRpcError {
     match kind {
-        HeaderErrorKind::Http => GenJsonRpcError::HttpClient(message),
-        HeaderErrorKind::Ws => GenJsonRpcError::WsClient(message),
+        HeaderErrorKind::JsonRpcHttp => GenJsonRpcError::JsonRpcHttpClient(message),
+        HeaderErrorKind::JsonRpcWs => GenJsonRpcError::JsonRpcWsClient(message),
     }
 }
 
@@ -258,8 +334,8 @@ fn websocket_server_url(server_url: &str) -> String {
 }
 
 /// Create a new JSON-RPC WebSocket client using the URL stored in the configuration.
-pub async fn new_ws_client_with_config(config: ClientConfig) -> Result<WsClient, GenJsonRpcError> {
-    let headers = build_headers(&config, HeaderErrorKind::Ws)?;
+pub async fn new_json_rpc_ws_client(config: ClientConfig) -> Result<WsClient, GenJsonRpcError> {
+    let headers = build_headers(&config, HeaderErrorKind::JsonRpcWs)?;
     let server_url = websocket_server_url(config.server_url());
     WsClientBuilder::default()
         .max_concurrent_requests(config.max_concurrent_requests)
@@ -267,12 +343,12 @@ pub async fn new_ws_client_with_config(config: ClientConfig) -> Result<WsClient,
         .set_headers(headers)
         .build(server_url.as_str())
         .await
-        .map_err(|e| GenJsonRpcError::WsClient(e.to_string()))
+        .map_err(|e| GenJsonRpcError::JsonRpcWsClient(e.to_string()))
 }
 
-/// Create a new JSON-RPC HTTP client using the URL stored in the configuration.
-pub fn new_http_client(config: ClientConfig) -> Result<HttpClient, GenJsonRpcError> {
-    let headers = build_headers(&config, HeaderErrorKind::Http)?;
+/// Create a new JSON-RPC client (jsonrpsee HTTP transport) using the URL stored in the configuration.
+pub fn new_json_rpc_client(config: ClientConfig) -> Result<HttpClient, GenJsonRpcError> {
+    let headers = build_headers(&config, HeaderErrorKind::JsonRpcHttp)?;
     HttpClientBuilder::default()
         .max_concurrent_requests(config.max_concurrent_requests)
         .max_request_size(config.max_request_size)
@@ -280,7 +356,7 @@ pub fn new_http_client(config: ClientConfig) -> Result<HttpClient, GenJsonRpcErr
         .request_timeout(Duration::from_secs(config.request_timeout_secs))
         .set_headers(headers)
         .build(config.server_url())
-        .map_err(|e| GenJsonRpcError::HttpClient(e.to_string()))
+        .map_err(|e| GenJsonRpcError::JsonRpcHttpClient(e.to_string()))
 }
 
 #[cfg(test)]
@@ -364,13 +440,14 @@ mod tests {
     fn build_headers_rejects_invalid_header_name() {
         let config = ClientConfig::default().with_header("bad header", "value");
 
-        let error = build_headers(&config, HeaderErrorKind::Http).expect_err("invalid header");
+        let error =
+            build_headers(&config, HeaderErrorKind::JsonRpcHttp).expect_err("invalid header");
 
         match error {
-            GenJsonRpcError::HttpClient(message) => {
+            GenJsonRpcError::JsonRpcHttpClient(message) => {
                 assert!(message.contains("invalid header name"));
             }
-            other => panic!("expected HttpClient error, got {other:?}"),
+            other => panic!("expected JsonRpcHttpClient error, got {other:?}"),
         }
     }
 

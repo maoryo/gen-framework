@@ -33,16 +33,35 @@ pub use signable_activation_data::{
 const OPERATIONS_PAYLOAD_LEN_HEADER_SIZE_IN_BYTES: usize = size_of::<u32>();
 
 /// Default maximum validity window for external activations, measured in blocks.
-pub const DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS: u64 = 1_000_000;
+pub const DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS: u64 = 3000;
 
-/// Default `valid_until_block` value used by clients that want a safe default horizon.
+/// Protocol-edge `valid_until_block` value for callers that explicitly want the maximum accepted
+/// static horizon.
+///
+/// Client-owned auto-resolution should prefer [`auto_valid_until_block_from_current_block`].
 pub const DEFAULT_EXTERNAL_ACTIVATION_VALID_UNTIL_BLOCK_VALUE: u64 =
     DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS - 1;
 
-/// Returns the default `valid_until_block` used for newly constructed external activations.
-#[must_use]
-pub fn default_external_activation_valid_until_block() -> BlockIndex {
-    BlockIndex::new(DEFAULT_EXTERNAL_ACTIVATION_VALID_UNTIL_BLOCK_VALUE)
+/// Client-side safety margin, measured in blocks, subtracted from the protocol maximum when
+/// auto-resolving `valid_until_block`.
+pub const DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_SAFETY_MARGIN_IN_BLOCKS: u64 = 600;
+
+/// Default client-side auto-resolved validity horizon, measured from the current block.
+///
+/// This stays comfortably inside the protocol's maximum validity window so client-owned
+/// auto-resolution avoids edge-of-window rejections while still leaving ample time to sign and
+/// submit. It is derived from the protocol maximum minus a fixed safety margin.
+pub const DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS: u64 =
+    DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS
+        .saturating_sub(DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_SAFETY_MARGIN_IN_BLOCKS);
+
+/// Resolves the default client-owned `valid_until_block` from the current block.
+///
+/// Returns `None` if adding the default client buffer would overflow `BlockIndex`.
+pub fn auto_valid_until_block_from_current_block(current_block: BlockIndex) -> Option<BlockIndex> {
+    current_block.checked_add(BlockIndex::new(
+        DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS,
+    ))
 }
 
 /// Errors raised while decoding a canonical external activation from Borsh bytes

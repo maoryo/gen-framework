@@ -200,7 +200,7 @@ fn encode_and_decode_primitive() {
     assert_eq!(result, DynamicValue::U64(123));
 
     // Verify JSON conversion
-    assert_eq!(result.to_json(), json!(123u64));
+    assert_eq!(result.to_json(), json!("123"));
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn encode_and_decode_struct() {
     let encoded = encode_args(
         &abi,
         "set_player",
-        &[json!({"name": "Alice", "score": 100})],
+        &[json!({"name": "Alice", "score": "100"})],
     )
     .expect("encode");
 
@@ -249,7 +249,7 @@ fn encode_and_decode_struct() {
     // Verify JSON round-trip
     let json = decoded.to_json();
     assert_eq!(json["name"], "Alice");
-    assert_eq!(json["score"], 100);
+    assert_eq!(json["score"], "100");
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn encode_and_decode_enum() {
     {
         let expected_bytes = borsh::to_vec(&Status::WithData(999)).expect("borsh encode");
         let encoded =
-            encode_args(&abi, "set_status", &[json!({"WithData": [999]})]).expect("encode");
+            encode_args(&abi, "set_status", &[json!({"WithData": ["999"]})]).expect("encode");
         assert_eq!(encoded, expected_bytes);
 
         let decoded = decode_result(&abi, "get_status", &encoded).expect("decode");
@@ -300,7 +300,7 @@ fn encode_and_decode_enum() {
             }
             _ => panic!("expected Enum"),
         }
-        assert_eq!(decoded.to_json(), json!({"WithData": [999]}));
+        assert_eq!(decoded.to_json(), json!({"WithData": ["999"]}));
     }
 }
 
@@ -433,7 +433,7 @@ fn decode_vector_of_structs() {
                 let expected_score = (i as u64).saturating_add(1);
                 let json = elem.to_json();
                 assert_eq!(json["name"], expected_name.to_string());
-                assert_eq!(json["score"], expected_score);
+                assert_eq!(json["score"], expected_score.to_string());
             }
         }
         _ => panic!("expected Vector"),
@@ -448,7 +448,7 @@ fn decode_vector_of_structs() {
 fn roundtrip_struct() {
     let abi: AbiContract = serde_json::from_str(PLAYER_ABI).expect("parse ABI");
 
-    let input = json!({"name": "TestUser", "score": 12345});
+    let input = json!({"name": "TestUser", "score": "12345"});
     let encoded = encode_args(&abi, "set_player", std::slice::from_ref(&input)).expect("encode");
     let decoded = decode_result(&abi, "get_player", &encoded).expect("decode");
 
@@ -469,7 +469,7 @@ fn roundtrip_enum_all_variants() {
     }
 
     // Tuple variant
-    let input = json!({"WithData": [42]});
+    let input = json!({"WithData": ["42"]});
     let encoded = encode_args(&abi, "set_status", std::slice::from_ref(&input)).expect("encode");
     let decoded = decode_result(&abi, "get_status", &encoded).expect("decode");
     assert_eq!(decoded.to_json(), input);
@@ -743,7 +743,7 @@ fn encode_and_decode_named_enum_variant() {
     let abi: AbiContract = serde_json::from_str(abi_json).expect("parse ABI");
 
     // Test encoding
-    let input = json!({"Transfer": {"from": "alice", "to": "bob", "amount": 100}});
+    let input = json!({"Transfer": {"from": "alice", "to": "bob", "amount": "100"}});
     let encoded = encode_args(&abi, "set_event", std::slice::from_ref(&input)).expect("encode");
 
     // Compare with borsh encoding
@@ -1035,10 +1035,10 @@ fn encode_decode_nested_named_types() {
     // Encode a container with nested named types
     let input = json!({
         "items": [
-            {"id": 1, "name": "item1"},
-            {"id": 2, "name": "item2"}
+            {"id": "1", "name": "item1"},
+            {"id": "2", "name": "item2"}
         ],
-        "owner": {"id": 0, "name": "owner"}
+        "owner": {"id": "0", "name": "owner"}
     });
 
     let encoded = encode_args(&abi, "set_container", std::slice::from_ref(&input)).expect("encode");
@@ -1127,8 +1127,8 @@ fn encode_decode_container_type_definition_with_named_types() {
     // {"vector": {"named": "Item"}} directly in the method signature, it would resolve to
     // ResolvedType::Vector and bypass decode_definition() entirely.
     let item_list_input = json!([
-        {"id": 1, "name": "item1"},
-        {"id": 2, "name": "item2"}
+        {"id": "1", "name": "item1"},
+        {"id": "2", "name": "item2"}
     ]);
     let encoded_list = encode_args(
         &abi,
@@ -1141,7 +1141,7 @@ fn encode_decode_container_type_definition_with_named_types() {
     assert_eq!(item_list_input, output_list);
 
     // Test Option<Named> type definition
-    let maybe_item_input = json!({"id": 42, "name": "maybe_item"});
+    let maybe_item_input = json!({"id": "42", "name": "maybe_item"});
     let encoded_maybe = encode_args(
         &abi,
         "set_maybe_item",

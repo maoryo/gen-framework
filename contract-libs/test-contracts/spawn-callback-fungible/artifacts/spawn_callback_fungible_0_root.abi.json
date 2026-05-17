@@ -597,7 +597,7 @@
           "instance": {
             "component_code_name": "fungible-token",
             "contract_instance_name": "gen_token::holder",
-            "contract": "0x3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1",
+            "contract": "0xdf6bea3338c998d167656e5f66756e6769626c655f746f6b656e000000000000::1",
             "component_type_index": 2
           }
         }

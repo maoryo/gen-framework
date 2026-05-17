@@ -24,7 +24,7 @@ workspace = true
 crate-type = ["rlib"]
 
 [package.metadata.genie]
-implementation = { code_id = "3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1" }
+implementation = { code_id = "df6bea3338c998d167656e5f66756e6769626c655f746f6b656e000000000000::1" }
 
 [package.metadata.genie.instances]
-gen_token = { contract = "3f99db35679f1862fdb4833d0de327c502866d6399f05cee18d973f31cf86fed::1" }
+gen_token = { contract = "df6bea3338c998d167656e5f66756e6769626c655f746f6b656e000000000000::1" }

@@ -5,7 +5,6 @@ use jsonrpsee::types::error::CALL_EXECUTION_FAILED_CODE;
 use serde_json::json;
 
 use super::*;
-use crate::errors::ServerError;
 use crate::test_utils::MOCK_SERVER_ADDRESS;
 use gen_rpc_client::activation_not_found_error_object;
 
@@ -109,7 +108,7 @@ async fn malformed_success_response_maps_to_sdk_decode_error() {
         )
         .expect("register method");
     let handle = server.start(module);
-    let client = GenClient::new_http(&format!("http://{addr}")).expect("build client");
+    let client = GenClient::new_json_rpc(&format!("http://{addr}")).expect("build client");
 
     let err = client
         .get_activation(test_activation_id(1))
@@ -125,7 +124,7 @@ async fn malformed_success_response_maps_to_sdk_decode_error() {
 
 #[tokio::test]
 async fn transport_error_on_connection_refused() {
-    let client = GenClient::new_http(UNREACHABLE_RPC_URL).expect("build client");
+    let client = GenClient::new_json_rpc(UNREACHABLE_RPC_URL).expect("build client");
     let err = client
         .get_activation(test_activation_id(1))
         .await

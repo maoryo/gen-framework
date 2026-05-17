@@ -16,7 +16,7 @@ Generated Rust clients are typed payload builders.
 
 | Module | Responsibility |
 | --- | --- |
-| `gen_client/` | JSON-RPC wrappers, HTTP client construction, activation submission, `wait`, `view`, and trace collection. |
+| `gen_client/` | JSON-RPC wrappers, JSON-RPC client construction, activation submission, `wait`, `view`, and trace collection. |
 | `gen_signer/` | Key derivation, detached signatures, and signable activation construction. |
 | `payload/` | Shared payload objects used by generated clients, CLI flows, and tests. |
 | `payload_runtime.rs` | Runtime traits implemented by `GenClient` and local adapters. |
@@ -62,7 +62,7 @@ These payloads share the same execution shape as normal activations, but decode 
 - `ViewRuntime`
 - `PayloadRuntime`
 
-`GenClient` implements these traits for production HTTP usage.
+`GenClient` implements these traits for production JSON-RPC usage.
 `MockedRuntime` in `gvm-integration-tests` implements them for in-process test execution.
 
 This keeps the SDK on one public flow while still supporting local adapters for tests.

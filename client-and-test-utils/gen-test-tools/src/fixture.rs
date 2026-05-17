@@ -2,7 +2,7 @@
 //!
 //! See the crate-level README for usage examples and configuration options.
 
-use gen_rpc_client::{ClientConfig, new_http_client};
+use gen_rpc_client::{ClientConfig, new_json_rpc_client};
 use rstest::fixture;
 use std::env;
 use std::path::PathBuf;
@@ -145,12 +145,13 @@ async fn create_subprocess_context(seed: TestSeed) -> TestContext {
     let rpc_url = subprocess.rpc_url().to_owned();
     let ready_at = subprocess.ready_at();
 
-    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
-        .expect("HTTP client creation should succeed");
+    let json_rpc_client =
+        new_json_rpc_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
+            .expect("JSON-RPC client creation should succeed");
 
     TestContext::builder()
         .rpc_url(rpc_url)
-        .http_client(http_client)
+        .json_rpc_client(json_rpc_client)
         .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .subprocess(subprocess)
@@ -198,13 +199,14 @@ pub async fn create_test_container_context_with_volumes(
     let rpc_url = container.rpc_url().to_owned();
     let ready_at = container.ready_at();
 
-    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
-        .expect("HTTP client creation should succeed");
+    let json_rpc_client =
+        new_json_rpc_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
+            .expect("JSON-RPC client creation should succeed");
 
     // Container is wrapped in Arc for sharing with CLI executors
     TestContext::builder()
         .rpc_url(rpc_url)
-        .http_client(http_client)
+        .json_rpc_client(json_rpc_client)
         .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .container(Arc::new(container))
@@ -213,12 +215,13 @@ pub async fn create_test_container_context_with_volumes(
 
 /// Builds a TestContext from the given parameters.
 pub fn build_test_context(rpc_url: String, seed: TestSeed, ready_at: Instant) -> TestContext {
-    let http_client = new_http_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
-        .expect("HTTP client creation should succeed");
+    let json_rpc_client =
+        new_json_rpc_client(ClientConfig::builder().server_url(rpc_url.clone()).build())
+            .expect("JSON-RPC client creation should succeed");
 
     TestContext::builder()
         .rpc_url(rpc_url)
-        .http_client(http_client)
+        .json_rpc_client(json_rpc_client)
         .signer_factory(TestSignerFactory::new(seed))
         .ready_at(ready_at)
         .build()

@@ -39,7 +39,7 @@ pub use mock_eddsa_signer::MockEddsaSigner;
 // Re-export fixtures (excluding ZERO_POLL_INTERVAL which is also in mock_rpc)
 pub use fixtures::{
     FUNC_GET_BALANCE, FUNC_SIMULATE, FUNC_TRANSFER, STATUS_PENDING, STATUS_RUNNING, STATUS_SUCCESS,
-    TEST_CURRENT_BLOCK_INDEX, TEST_FUND_AMOUNT, TEST_HTTP_URL, TEST_SIMULATION_BLOCK_INDEX,
+    TEST_CURRENT_BLOCK_INDEX, TEST_FUND_AMOUNT, TEST_JSON_RPC_URL, TEST_SIMULATION_BLOCK_INDEX,
     TEST_STORAGE_VALUE_BYTES, TEST_TRANSFER_VALUE, TEST_VIEW_RESULT_BYTES, TEST_VIEW_VALUE,
     UNREACHABLE_RPC_URL, activation_info, create_activation_id, create_activation_id_str,
     create_activation_info, create_entity_id, create_entity_id_str, create_entity_info,

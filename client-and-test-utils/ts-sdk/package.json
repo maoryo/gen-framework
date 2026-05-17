@@ -6,16 +6,23 @@
   "workspaces": [
     "packages/*"
   ],
+  "prettier": "gts/.prettierrc.json",
   "scripts": {
     "generate": "tsx scripts/generate.ts",
     "generate:test": "tsx scripts/generate.ts --test",
     "build": "tsc --build",
-    "typecheck": "tsc --build"
+    "typecheck": "tsc --build",
+    "lint": "eslint . --max-warnings 0",
+    "fix": "eslint . --fix"
   },
   "devDependencies": {
-    "@types/node": "^25.3.3",
-    "json-schema-to-typescript": "^15.0.4",
-    "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "@types/node": "25.3.3",
+    "eslint": "9.39.4",
+    "globals": "14.0.0",
+    "gts": "7.0.0",
+    "json-schema-to-typescript": "15.0.4",
+    "prettier": "3.8.3",
+    "tsx": "4.21.0",
+    "typescript": "5.7.3"
   }
 }

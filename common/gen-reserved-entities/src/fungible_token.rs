@@ -10,6 +10,12 @@ use crate::faucet;
 
 pub const ENTITY_ID_LABEL: &[u8] = b"gen_fungible_token";
 
+/// Decimal places used by the genesis GEN token. One whole GEN equals
+/// `10^DECIMALS` subunits. This is the single source of truth shared by
+/// the genesis migration's deploy parameters and any client-side helper
+/// that needs to convert between whole GEN and subunits.
+pub const DECIMALS: u8 = 9;
+
 /// Issuer slot (2). Slot 1 is the root, which becomes the account's default
 /// route, so the issuer must be addressed at its actual slot.
 const FT_ISSUER_COMPONENT_INDEX: VmComponentIndex = VmComponentIndex::new(2);

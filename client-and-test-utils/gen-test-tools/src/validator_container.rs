@@ -7,7 +7,7 @@
 //! stopped when dropped at the end of each test (while tokio runtime is still active).
 
 use bon::Builder;
-use gen_rpc_client::{ClientConfig, HttpClient, new_http_client};
+use gen_rpc_client::{ClientConfig, HttpClient, new_json_rpc_client};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use tokio::io::AsyncReadExt;
 use tokio::sync::Mutex;
 
 use crate::cli_executor::CliOutput;
-use crate::utils::wait_for_rpc_ready;
+use crate::utils::{wait_for_grpc_ready, wait_for_rpc_ready};
 use crate::{DEFAULT_READY_TIMEOUT, DEFAULT_RPC_PORT};
 
 /// Represents a bind mount volume for the container.
@@ -231,7 +231,6 @@ impl ValidatorContainer {
             .get_host_port_ipv4(DEFAULT_RPC_PORT.tcp())
             .await
             .map_err(|e| ValidatorContainerError::PortMappingFailed(e.to_string()))?;
-
         let rpc_url = format!("http://{host}:{host_port}");
 
         eprintln!("Validator container started, waiting for RPC: {rpc_url}");
@@ -243,7 +242,7 @@ impl ValidatorContainer {
         let container_id = running_container.id().to_string();
         let container = Arc::new(Mutex::new(running_container));
 
-        let ready_at = match wait_for_rpc_ready(&rpc_url, config.ready_timeout()).await {
+        let rpc_ready_at = match wait_for_rpc_ready(&rpc_url, config.ready_timeout()).await {
             Some(ready_at) => ready_at,
             None => {
                 eprintln!("Validator failed to become ready");
@@ -256,8 +255,29 @@ impl ValidatorContainer {
             }
         };
 
+        let grpc_wait_timeout = config.ready_timeout().saturating_sub(wait_start.elapsed());
+        if grpc_wait_timeout.is_zero() {
+            eprintln!("Validator gRPC did not become ready before timeout budget was exhausted");
+            Self::print_container_logs(&container).await;
+            return Err(ValidatorContainerError::ReadyTimeout(
+                config.ready_timeout(),
+            ));
+        }
+
+        let ready_at = match wait_for_grpc_ready(&rpc_url, grpc_wait_timeout).await {
+            Some(grpc_ready_at) => grpc_ready_at,
+            None => {
+                eprintln!("Validator gRPC failed to become ready");
+                Self::print_container_logs(&container).await;
+                return Err(ValidatorContainerError::ReadyTimeout(
+                    config.ready_timeout(),
+                ));
+            }
+        };
+
         eprintln!(
-            "Validator container is ready: rpc_url={}, container_id={}, elapsed_ms={}",
+            "Validator container is ready: rpc_url={}, grpc_url={}, container_id={}, elapsed_ms={}",
+            rpc_url,
             rpc_url,
             container_id,
             wait_start.elapsed().as_millis()
@@ -267,7 +287,7 @@ impl ValidatorContainer {
             container,
             container_id,
             rpc_url,
-            ready_at,
+            ready_at: ready_at.max(rpc_ready_at),
         })
     }
 
@@ -284,13 +304,13 @@ impl ValidatorContainer {
         self.ready_at
     }
 
-    /// Creates an HTTP client connected to this validator's RPC endpoint.
+    /// Creates a JSON-RPC client connected to this validator's RPC endpoint.
     ///
     /// # Errors
     ///
     /// Returns an error if client creation fails.
     pub fn create_rpc_client(&self) -> Result<HttpClient, ValidatorContainerError> {
-        new_http_client(
+        new_json_rpc_client(
             ClientConfig::builder()
                 .server_url(self.rpc_url.clone())
                 .build(),

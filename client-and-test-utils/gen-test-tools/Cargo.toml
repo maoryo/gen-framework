@@ -27,10 +27,13 @@ testcontainers = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["process", "sync", "time"] }
 tokio-retry2 = { workspace = true }
+tonic = { workspace = true }
+tonic-health = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }
+tokio-stream.workspace = true
 vm-primitives = { workspace = true, features = ["test-utils"] }
 
 [lints]

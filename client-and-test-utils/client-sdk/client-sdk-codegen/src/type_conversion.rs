@@ -289,8 +289,10 @@ impl SelfRefRegistry {
 
 /// Generate common methods for self-ref wrappers (non-validating `new()`).
 fn generate_wrapper_common_methods(new_doc: &str) -> TokenStream2 {
+    let new_doc_comments = generate_doc_comment(new_doc);
+
     quote! {
-        #[doc = #new_doc]
+        #new_doc_comments
         pub fn new(id: ::client_sdk::types::GvmComponentId) -> Self {
             Self(id)
         }
@@ -311,8 +313,10 @@ fn generate_wrapper_common_methods(new_doc: &str) -> TokenStream2 {
 ///
 /// Contract refs have a separate validating `new()` generated per-type.
 fn generate_wrapper_common_impls(new_without_validation_doc: &str) -> TokenStream2 {
+    let new_doc_comments = generate_doc_comment(new_without_validation_doc);
+
     quote! {
-        #[doc = #new_without_validation_doc]
+        #new_doc_comments
         pub fn new_without_validation(id: ::client_sdk::types::GvmComponentId) -> Self {
             Self(id)
         }
@@ -377,24 +381,25 @@ fn generate_self_ref_wrapper(type_name: &str, data: &SelfRefData) -> TokenStream
 
     let struct_doc = format!(
         "Type-safe wrapper for a `{component_name}` component reference within the same contract.\n\n\
-         This is a simple wrapper around `GvmComponentId`. Validation happens at runtime\n\
-         on the contract side when the self-ref is deserialized."
+This is a simple wrapper around `GvmComponentId`. Validation happens at runtime\n\
+on the contract side when the self-ref is deserialized."
     );
 
     let new_doc = format!(
         "Creates a new `{type_name}` reference.\n\n\
-         # Arguments\n\n\
-         * `id` - The component ID to wrap\n\n\
-         # Note\n\n\
-         No client-side validation is performed. The contract will validate\n\
-         the component ID at runtime during deserialization."
+# Arguments\n\n\
+* `id` - The component ID to wrap\n\n\
+# Note\n\n\
+No client-side validation is performed. The contract will validate\n\
+the component ID at runtime during deserialization."
     );
 
+    let struct_doc_comments = generate_doc_comment(&struct_doc);
     let common_methods = generate_wrapper_common_methods(&new_doc);
     let trait_impls = generate_wrapper_trait_impls(&type_ident);
 
     quote! {
-        #[doc = #struct_doc]
+        #struct_doc_comments
         #[derive(Debug, Clone, Copy, PartialEq, Eq, ::borsh::BorshSerialize, ::serde::Serialize, ::serde::Deserialize)]
         pub struct #type_ident(::client_sdk::types::GvmComponentId);
 
@@ -1031,17 +1036,19 @@ pub fn generate_storage_struct(
     let storage_key_hex = storage_key_to_hex(storage_key);
     let struct_doc = format!(
         "Component storage struct `{struct_name}`.\n\n\
-         This struct can be used to deserialize component state from storage reads.\n\
-         Storage key: `{storage_key}`\n\
-         Storage key (hex): `{storage_key_hex}`"
+This struct can be used to deserialize component state from storage reads.\n\
+Storage key: `{storage_key}`\n\
+Storage key (hex): `{storage_key_hex}`"
     );
+
+    let struct_doc_comments = generate_doc_comment(&struct_doc);
 
     Ok(Some(quote! {
         /// Storage types for deserializing component state from storage reads.
         pub mod storage {
             use super::*;
 
-            #[doc = #struct_doc]
+            #struct_doc_comments
             #[derive(Debug, Clone, ::borsh::BorshSerialize, ::borsh::BorshDeserialize)]
             pub struct #struct_ident {
                 #(#fields)*
@@ -1618,4 +1625,18 @@ fn generate_doc_comments(docs: &[String]) -> TokenStream2 {
     }
     let comments = docs.iter().map(|doc| quote!(#[doc = #doc]));
     quote!(#(#comments)*)
+}
+
+fn generate_doc_comment(doc: &str) -> TokenStream2 {
+    let docs = doc
+        .split('\n')
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!(" {line}")
+            }
+        })
+        .collect::<Vec<_>>();
+    generate_doc_comments(&docs)
 }

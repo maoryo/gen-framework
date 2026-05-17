@@ -20,6 +20,8 @@ impl fmt::Display for BlockIndexOverflow {
     }
 }
 
+impl core::error::Error for BlockIndexOverflow {}
+
 #[cfg(feature = "defmt")]
 impl defmt::Format for BlockIndexOverflow {
     fn format(&self, f: defmt::Formatter<'_>) {

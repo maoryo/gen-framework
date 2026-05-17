@@ -8,26 +8,18 @@ use ecalls::types::ACCOUNT_PUSH_FUNC;
 use gen_contract_metadata::artifacts_manifest::ContractArtifactsManifest;
 use gen_riscv_artifact::RiscvCodeArtifact;
 use gen_rpc_client::types::Base64Bytes;
-use gen_rpc_wire::{
-    EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION,
-    ExternalActivationHeader, default_external_activation_valid_until_block,
-};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use tokio::fs::read;
-use vm_primitives::{
-    external_activation::ChainId,
-    gvm::{
-        ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader,
-        GvmComponentId, GvmComponentIndex, GvmContract, GvmPushIndex,
-    },
+use vm_primitives::gvm::{
+    ComponentTypeIndex, ContractVersion, GvmComponentCodeId, GvmComponentHeader, GvmComponentId,
+    GvmComponentIndex, GvmContract, GvmPushIndex,
 };
 
 use crate::abi_verification::{AbiVerificationError, verify_embedded_abi_from_bytes};
 use crate::errors::{Result, SdkError};
+use crate::gen_client::GenClient;
 use crate::gen_signer::EddsaSigner;
-
-const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 
 /// Error type for push operations.
 #[derive(Debug, Error)]
@@ -320,6 +312,8 @@ where
 ///
 /// # Arguments
 ///
+/// * `gen_client` - Client used to resolve a fresh `valid_until_block` and
+///   build the external activation header
 /// * `manifest_path` - Path to the ContractArtifactsManifest JSON file
 /// * `signer` - Real signer used to target and authenticate the account push
 ///
@@ -332,6 +326,7 @@ where
 ///
 /// Returns `PushError` if any step fails (file I/O, parsing, validation, etc.)
 pub async fn push_payload_from_manifest<S: EddsaSigner>(
+    gen_client: &GenClient,
     manifest_path: impl AsRef<Path>,
     signer: &S,
 ) -> PushResult<Base64Bytes> {
@@ -359,12 +354,12 @@ pub async fn push_payload_from_manifest<S: EddsaSigner>(
             ))
             .build(),
     );
-    let header = ExternalActivationHeader::builder()
-        .version(EXTERNAL_ACTIVATION_VERSION)
-        .chain_id(PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID)
-        .valid_until_block(default_external_activation_valid_until_block())
-        .payload_encoding_version(EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION)
-        .build();
+    let header = gen_client.external_activation_header(
+        gen_client
+            .get_fresh_valid_until_block()
+            .await
+            .map_err(PushError::SdkError)?,
+    );
 
     let signable_payload = crate::gen_client::ActivationPayload::builder()
         .component_id(account_component_id)

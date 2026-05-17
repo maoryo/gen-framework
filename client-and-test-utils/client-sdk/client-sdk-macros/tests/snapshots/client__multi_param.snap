@@ -46,7 +46,7 @@ pub mod multi_param {
                     (String, u64, String),
                 >(&(to, amount, memo))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "transfer",
                     args_bytes,
                 )?;

@@ -1,50 +1,64 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use borsh::BorshSerialize;
 use bytes::Bytes;
+use enum_dispatch::enum_dispatch;
 use gen_activation_wire::encode_gvm_read_only_operations_payload;
-use gen_rpc_client::types::{
-    ActivationId, ActivationInfo, Base64Bytes, ClosedBlock, SimulateActivationResponse, TraceInfo,
-    ViewResult,
+use gen_rpc_client::{
+    ClientConfig, GrpcClient, HttpClient,
+    errors::GenJsonRpcError,
+    types::{
+        ActivationId, ActivationInfo, Amount, Base64Bytes, ClosedBlock, SimulateActivationResponse,
+        TraceInfo, ViewResult,
+    },
 };
-use gen_rpc_client::{ClientConfig, GenRpcApiClient, HttpClient};
 use gen_rpc_wire::{
     EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION,
     ExternalActivationHeader, GenExternalActivation, GenReadOnlyActivation,
     GvmWireReadOnlyOperation, SignableGenExternalActivation,
+    auto_valid_until_block_from_current_block,
 };
 use gen_types::AmountInSubunits;
 use rpc_types::{
     GetAbiByContractCodeIdRequest, GetAbiByContractCodeIdResponse, GetAbiByContractIdRequest,
-    GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetActivationRequest,
-    GetBalanceRequest, GetBalancesRequest, GetBalancesResponse, GetBlockRequest,
-    GetComponentRequest, GetComponentResponse, GetContractRequest, GetContractResponse,
-    GetCurrentBlockIndexRequest, GetCurrentBlockIndexResponse, GetStorageAtRequest,
-    GetTraceRequest, GetVersionRequest, GetVersionResponse, SimulateActivationRequest,
+    GetAbiByContractIdResponse, GetAccountRequest, GetAccountResponse, GetBalanceRequest,
+    GetBalancesRequest, GetBalancesResponse, GetBlockRequest, GetComponentRequest,
+    GetComponentResponse, GetContractRequest, GetContractResponse, GetCurrentBlockIndexResponse,
+    GetStorageAtRequest, GetTraceRequest, GetVersionResponse, SimulateActivationRequest,
     SubmitActivationRequest, ViewRequest,
 };
-use vm_primitives::gvm::{GvmAccount, GvmComponentId, GvmContract, GvmContractCodeId};
 use vm_primitives::{
-    ComponentId, EddsaSignature, H256, TransactionId,
-    external_activation::{
-        ActivationTag, ChainId, ExternalActivationVersion, PayloadEncodingVersion,
-    },
+    BlockIndex, ComponentId, EddsaSignature, H256, TransactionId,
+    external_activation::{ChainId, ExternalActivationVersion, PayloadEncodingVersion},
+    gvm::{GvmAccount, GvmComponentId, GvmContract, GvmContractCodeId},
 };
 
 pub use crate::payload::{ActivationPayload, ViewPayload};
 
 use crate::activation_info_polling::ActivationInfoPollConfig;
-use crate::activation_info_polling::is_terminal_status;
 use crate::activation_options::ActivationOptions;
 use crate::activation_result::TraceOutcome;
 use crate::activation_tree::{ActivationTree, collect_activation_tree};
-use crate::errors::{ActivationPollingError, Result, SdkError, TransportError};
-use crate::faucet::FaucetTransferOptions;
-use crate::gen_signer::{EddsaSigner, GenPublicKey, GenSigner, SignerError};
+use crate::contract_clients::genesis::fungible_token::{holder as ft_holder, self_refs};
+use crate::errors::{ActivationPollingError, Result, SdkError, ServerError, TransportError};
+use crate::transfer::holder_account_alias;
+
+use crate::faucet;
+use crate::gen_signer::{EddsaSigner, GenPublicKey, SignerError};
+use crate::transfer::TransferOptions;
 use crate::wait_strategy::{TokioSleepStrategy, WaitStrategy};
 
+mod rpc_transport;
+
+use rpc_transport::GenClientRpcTransport;
+
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
+const VALID_UNTIL_BLOCK_CACHE_RETRY_ATTEMPTS: usize = 20;
+const VALID_UNTIL_BLOCK_CACHE_RETRY_DELAY: Duration = Duration::from_millis(50);
+const LATEST_FINALIZED_BLOCK_INDEX_NOT_CACHED_YET: &str =
+    "latest finalized block index is not cached yet";
 
 /// Wire-format configuration for external activations.
 ///
@@ -83,46 +97,59 @@ impl GenClientConfig {
         self.payload_encoding_version
     }
 
-    /// Builds the canonical wire header for an external activation by
-    /// combining this client-wide chain config with per-submission options.
-    ///
-    /// Lets callers produce a correctly-shaped `ExternalActivationHeader`
-    /// without owning a `GenClient` or restating the version / chain-id /
-    /// payload-encoding-version plumbing at every site.
+    /// Builds an external-activation header from this config and an explicitly
+    /// resolved `valid_until_block`.
     pub fn external_activation_header(
         &self,
-        options: &ActivationOptions,
+        valid_until_block: BlockIndex,
     ) -> ExternalActivationHeader {
         ExternalActivationHeader::builder()
-            .version(ExternalActivationVersion::new(self.version))
-            .chain_id(ChainId::new(self.chain_id))
-            .valid_until_block(options.valid_until_block_or_default())
-            .payload_encoding_version(PayloadEncodingVersion::new(self.payload_encoding_version))
+            .version(ExternalActivationVersion::new(self.version()))
+            .chain_id(ChainId::new(self.chain_id()))
+            .valid_until_block(valid_until_block)
+            .payload_encoding_version(PayloadEncodingVersion::new(self.payload_encoding_version()))
             .build()
     }
 }
 
 /// Identity-free runtime orchestration layer for the Gen blockchain.
 ///
-/// Wraps a `GenRpcApiClient` (typically an HTTP or WebSocket JSON-RPC
-/// client) and provides the payload-first lifecycle: build a payload, inspect
-/// it, then submit_activation / view / simulate_activation through this client.
+/// Wraps either a JSON-RPC-over-HTTP [`HttpClient`] or a [`GrpcClient`], and
+/// provides the payload-first lifecycle: build a
+/// payload, inspect it, then submit_activation / view / simulate_activation through
+/// this client.
 ///
 /// `GenClient` holds no sender or signer identity. State-changing calls remain
 /// unsigned until they are turned into canonical signable activations, while
 /// read-only calls keep the caller on `ViewPayload.sender_account`.
 #[derive(Clone)]
 pub struct GenClient {
-    client: HttpClient,
+    transport: GenClientTransport,
     wait_strategy: Arc<dyn WaitStrategy>,
     poll_config: ActivationInfoPollConfig,
     config: GenClientConfig,
 }
 
+#[derive(Clone)]
+#[enum_dispatch(GenClientRpcTransport)]
+pub enum GenClientTransport {
+    JsonRpc(Box<HttpClient>),
+    Grpc(Box<GrpcClient>),
+}
+
+fn map_transport_init_error(error: GenJsonRpcError) -> TransportError {
+    match error {
+        GenJsonRpcError::JsonRpcHttpClient(message) | GenJsonRpcError::GrpcClient(message) => {
+            TransportError::InvalidUrl { message }
+        }
+        GenJsonRpcError::JsonRpcWsClient(message) => TransportError::BackendInitFailed { message },
+    }
+}
+
 #[bon::bon]
 impl GenClient {
-    /// Creates a `GenClient` from an existing `HttpClient` with custom
-    /// wait strategy, poll configuration, and chain config.
+    /// Creates a `GenClient` from an existing jsonrpsee JSON-RPC [`HttpClient`]
+    /// with custom wait strategy, poll configuration, and chain config.
     ///
     /// `config` defaults to `GenClientConfig::default()` (testnet) when
     /// omitted.
@@ -134,20 +161,20 @@ impl GenClient {
         #[builder(default)] config: GenClientConfig,
     ) -> Self {
         Self {
-            client,
+            transport: GenClientTransport::JsonRpc(Box::new(client)),
             wait_strategy,
             poll_config,
             config,
         }
     }
 
-    /// Creates a new `GenClient` connected to the given HTTP RPC endpoint.
+    /// Creates a new `GenClient` connected to the given JSON-RPC endpoint URL.
     ///
     /// Uses default wait strategy, poll config, and chain config (testnet).
     ///
     /// # Arguments
     ///
-    /// * `url` - JSON-RPC HTTP endpoint URL
+    /// * `url` - Validator JSON-RPC base URL (typically `http://` or `https://`)
     ///
     /// # Returns
     ///
@@ -155,33 +182,66 @@ impl GenClient {
     ///
     /// # Errors
     ///
-    /// * `SdkError::Transport` if the URL is invalid or the HTTP client cannot
+    /// * `SdkError::Transport` if the URL is invalid or the JSON-RPC client cannot
     ///   be constructed
-    pub fn new_http(url: &str) -> Result<Self> {
-        Self::new_http_with_rpc_config(new_http_rpc_config_without_default_headers(url))
+    pub fn new_json_rpc(url: &str) -> Result<Self> {
+        Self::new_json_rpc_with_rpc_config(json_rpc_client_config_without_default_headers(url))
     }
 
     /// Creates a new `GenClient` using a caller-provided transport configuration.
-    pub fn new_http_with_rpc_config(rpc_config: ClientConfig) -> Result<Self> {
-        let client = gen_rpc_client::new_http_client(rpc_config).map_err(|err| {
-            TransportError::BackendInitFailed {
-                message: err.to_string(),
-            }
-        })?;
-        Ok(Self {
-            client,
-            wait_strategy: Arc::new(TokioSleepStrategy),
-            poll_config: ActivationInfoPollConfig::default(),
-            config: GenClientConfig::default(),
-        })
+    pub fn new_json_rpc_with_rpc_config(rpc_config: ClientConfig) -> Result<Self> {
+        let client =
+            gen_rpc_client::new_json_rpc_client(rpc_config).map_err(map_transport_init_error)?;
+        Ok(Self::new_with_transport(
+            GenClientTransport::JsonRpc(Box::new(client)),
+            Arc::new(TokioSleepStrategy),
+            ActivationInfoPollConfig::default(),
+            GenClientConfig::default(),
+        ))
     }
 
-    /// Exposes the underlying `GenRpcApiClient` for direct RPC access.
+    /// Creates a new `GenClient` connected to the given gRPC RPC endpoint.
+    pub fn new_grpc(url: &str) -> Result<Self> {
+        Self::new_grpc_with_rpc_config(
+            ClientConfig::builder().server_url(url.to_owned()).build(),
+            GenClientConfig::default(),
+        )
+    }
+
+    pub fn new_grpc_with_rpc_config(
+        rpc_config: ClientConfig,
+        config: GenClientConfig,
+    ) -> Result<Self> {
+        let client =
+            gen_rpc_client::new_grpc_client(rpc_config).map_err(map_transport_init_error)?;
+        Ok(Self::new_with_transport(
+            GenClientTransport::Grpc(Box::new(client)),
+            Arc::new(TokioSleepStrategy),
+            ActivationInfoPollConfig::default(),
+            config,
+        ))
+    }
+
+    fn new_with_transport(
+        transport: GenClientTransport,
+        wait_strategy: Arc<dyn WaitStrategy>,
+        poll_config: ActivationInfoPollConfig,
+        config: GenClientConfig,
+    ) -> Self {
+        Self {
+            transport,
+            wait_strategy,
+            poll_config,
+            config,
+        }
+    }
+
+    /// Exposes the underlying transport client for direct access.
     ///
-    /// Use this when you need a JSON-RPC method that `GenClient` does not
-    /// wrap, or when composing custom request flows.
-    pub fn rpc(&self) -> &HttpClient {
-        &self.client
+    /// Use this when you need transport-specific behavior, or to access an
+    /// underlying method that `GenClient` does not wrap.
+    pub fn transport(&self) -> &GenClientTransport {
+        &self.transport
     }
 
     pub fn poll_config(&self) -> &ActivationInfoPollConfig {
@@ -196,17 +256,72 @@ impl GenClient {
         &self.config
     }
 
+    async fn sleep_before_next_poll(
+        &self,
+        attempt_index: usize,
+        max_attempts: usize,
+        interval: Duration,
+    ) {
+        if attempt_index.saturating_add(1) < max_attempts {
+            self.wait_strategy.sleep(interval).await;
+        }
+    }
+
     /// Returns the server's reported artifact release version and RPC protocol version.
     pub async fn get_version(&self) -> Result<GetVersionResponse> {
-        self.client
-            .get_version(GetVersionRequest::new())
-            .await
-            .map_err(SdkError::from)
+        self.transport.rpc_get_version().await
+    }
+
+    /// Returns the current finalized block plus the SDK's short validity buffer.
+    pub async fn get_fresh_valid_until_block(&self) -> Result<BlockIndex> {
+        for attempt in 0..VALID_UNTIL_BLOCK_CACHE_RETRY_ATTEMPTS {
+            match self.get_current_block_index().await {
+                Ok(current_block_index) => {
+                    return auto_valid_until_block_from_current_block(BlockIndex::new(
+                        current_block_index.block_index().value(),
+                    ))
+                    .ok_or_else(|| {
+                        SdkError::Server(ServerError::Other {
+                            message: "resolved fresh valid_until_block overflowed".to_owned(),
+                        })
+                    });
+                }
+                Err(error)
+                    if Self::should_retry_missing_finalized_block_index(&error)
+                        && attempt.saturating_add(1) < VALID_UNTIL_BLOCK_CACHE_RETRY_ATTEMPTS =>
+                {
+                    self.sleep_before_next_poll(
+                        attempt,
+                        VALID_UNTIL_BLOCK_CACHE_RETRY_ATTEMPTS,
+                        VALID_UNTIL_BLOCK_CACHE_RETRY_DELAY,
+                    )
+                    .await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+
+        Err(SdkError::Server(ServerError::Other {
+            message: "failed to resolve fresh valid_until_block".to_owned(),
+        }))
+    }
+
+    /// Builds an external-activation header from this client's static wire config
+    /// and an explicitly resolved `valid_until_block`.
+    pub fn external_activation_header(
+        &self,
+        valid_until_block: BlockIndex,
+    ) -> ExternalActivationHeader {
+        self.config.external_activation_header(valid_until_block)
     }
 
     /// Builds the canonical unsigned activation that will later be signed,
     /// using default activation options.
-    pub fn build_signable_activation(
+    ///
+    /// When `valid_until_block` is not supplied in `ActivationOptions`,
+    /// `GenClient` fetches the current finalized block and adds the SDK's short
+    /// validity buffer before building the signable bytes.
+    pub async fn build_signable_activation(
         &self,
         signer_public_key: &GenPublicKey,
         payload: &ActivationPayload,
@@ -216,27 +331,64 @@ impl GenClient {
             payload,
             &ActivationOptions::default(),
         )
+        .await
     }
 
     /// Builds the canonical unsigned activation that will later be signed.
     ///
     /// `options` supplies the per-submission `valid_until_block` horizon and
-    /// activation tag.
-    pub fn build_signable_activation_with_options(
+    /// activation tag. When `valid_until_block` is omitted, `GenClient`
+    /// resolves it from the current finalized block plus a short buffer.
+    pub async fn build_signable_activation_with_options(
         &self,
         signer_public_key: &GenPublicKey,
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<SignableGenExternalActivation> {
+        self.build_signable_activation_with_resolved_options(signer_public_key, payload, options)
+            .await
+    }
+
+    fn header_for_valid_until_block(
+        &self,
+        valid_until_block: BlockIndex,
+    ) -> ExternalActivationHeader {
+        self.external_activation_header(valid_until_block)
+    }
+
+    async fn resolve_valid_until_block_for_execution(
+        &self,
+        options: &ActivationOptions,
+    ) -> Result<BlockIndex> {
+        if let Some(valid_until_block) = options.valid_until_block() {
+            return Ok(valid_until_block);
+        }
+
+        self.get_fresh_valid_until_block().await
+    }
+
+    async fn build_signable_activation_with_resolved_options(
+        &self,
+        signer_public_key: &GenPublicKey,
+        payload: &ActivationPayload,
+        options: &ActivationOptions,
+    ) -> Result<SignableGenExternalActivation> {
+        let valid_until_block = self
+            .resolve_valid_until_block_for_execution(options)
+            .await?;
         Ok(payload.to_signable(
             signer_public_key,
-            self.header_for(options),
+            self.header_for_valid_until_block(valid_until_block),
             options.tag_or_default(),
         )?)
     }
 
-    fn header_for(&self, options: &ActivationOptions) -> ExternalActivationHeader {
-        self.config.external_activation_header(options)
+    fn should_retry_missing_finalized_block_index(error: &SdkError) -> bool {
+        matches!(
+            error,
+            SdkError::Server(ServerError::JsonRpc { message, .. })
+                if message.contains(LATEST_FINALIZED_BLOCK_INDEX_NOT_CACHED_YET)
+        )
     }
 
     // -- Lifecycle methods ------------------------------------------------
@@ -259,11 +411,7 @@ impl GenClient {
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn view(&self, payload: &ViewPayload) -> Result<Vec<u8>> {
         let wire = self.build_view_payload(payload)?;
-        let ViewResult { bytes } = self
-            .client
-            .view(ViewRequest::new(wire))
-            .await
-            .map_err(SdkError::from)?;
+        let ViewResult { bytes } = self.transport.rpc_view(ViewRequest::new(wire)).await?;
         Ok(bytes.into_bytes().to_vec())
     }
 
@@ -315,8 +463,9 @@ impl GenClient {
         block_index: Option<rpc_types::BlockIndex>,
         options: &ActivationOptions,
     ) -> Result<SimulateActivationResponse> {
-        let signable_activation =
-            self.build_signable_activation_with_options(signer_public_key, payload, options)?;
+        let signable_activation = self
+            .build_signable_activation_with_resolved_options(signer_public_key, payload, options)
+            .await?;
         self.simulate_signable_activation(&signable_activation, block_index)
             .await
     }
@@ -343,11 +492,9 @@ impl GenClient {
         block_index: Option<rpc_types::BlockIndex>,
     ) -> Result<SimulateActivationResponse> {
         let wire = self.build_simulation_wire(activation)?;
-
-        self.client
-            .simulate_activation(SimulateActivationRequest::new(wire, block_index))
+        self.transport
+            .rpc_simulate_activation(SimulateActivationRequest::new(wire, block_index))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Submits a transaction and returns the activation ID.
@@ -370,10 +517,9 @@ impl GenClient {
         activation: &GenExternalActivation,
     ) -> Result<ActivationId> {
         let wire = self.build_signed_activation_wire(activation)?;
-        self.client
-            .submit_activation(SubmitActivationRequest::new(wire))
+        self.transport
+            .rpc_submit_activation(SubmitActivationRequest::new(wire))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Builds, signs, and submits a transaction in one step.
@@ -419,8 +565,9 @@ impl GenClient {
         payload: &ActivationPayload,
         options: &ActivationOptions,
     ) -> Result<ActivationId> {
-        let signable =
-            self.build_signable_activation_with_options(signer.public_key(), payload, options)?;
+        let signable = self
+            .build_signable_activation_with_resolved_options(signer.public_key(), payload, options)
+            .await?;
         let activation = signer.sign_activation(signable).await?;
         self.submit_activation(&activation).await
     }
@@ -547,20 +694,7 @@ impl GenClient {
         &self,
         activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>> {
-        match self
-            .client
-            .get_activation(GetActivationRequest::new(activation_id))
-            .await
-        {
-            Ok(response) => Ok(Some(response.into())),
-            Err(error) => {
-                let sdk_error = SdkError::from(error);
-                if Self::is_activation_not_found_error(&sdk_error) {
-                    return Ok(None);
-                }
-                Err(sdk_error)
-            }
-        }
+        self.transport.rpc_get_activation(activation_id).await
     }
 
     /// Returns entity information (owner, installed components).
@@ -579,10 +713,9 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn get_account(&self, account: GvmAccount) -> Result<GetAccountResponse> {
-        self.client
-            .get_account(GetAccountRequest::new(account))
+        self.transport
+            .rpc_get_account(GetAccountRequest::new(account))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns the default GEN token balance for an account.
@@ -599,11 +732,29 @@ impl GenClient {
     ///
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
-    pub async fn get_balance(&self, account: GvmAccount) -> Result<gen_rpc_client::types::Amount> {
-        self.client
-            .get_balance(GetBalanceRequest::new(account))
+    pub async fn get_balance(&self, account: GvmAccount) -> Result<Amount> {
+        self.get_balance_with_request(GetBalanceRequest::new(account))
             .await
-            .map_err(SdkError::from)
+    }
+
+    /// Returns the token balance for an account, with an optional contract
+    /// override.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - Balance request containing the target account and optional
+    ///   contract
+    ///
+    /// # Returns
+    ///
+    /// The resolved balance amount.
+    ///
+    /// # Errors
+    ///
+    /// * `SdkError::Server` if the node returns a JSON-RPC error
+    /// * `SdkError::Transport` if a network-level failure occurs
+    pub async fn get_balance_with_request(&self, request: GetBalanceRequest) -> Result<Amount> {
+        self.transport.rpc_get_balance(request).await
     }
 
     /// Returns all fungible balances for an account.
@@ -621,10 +772,9 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn get_balances(&self, account: GvmAccount) -> Result<GetBalancesResponse> {
-        self.client
-            .get_balances(GetBalancesRequest::new(account))
+        self.transport
+            .rpc_get_balances(GetBalancesRequest::new(account))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns the latest finalized block index.
@@ -639,10 +789,7 @@ impl GenClient {
     /// * `SdkError::Transport` if a network-level failure occurs or the
     ///   index is not cached yet
     pub async fn get_current_block_index(&self) -> Result<GetCurrentBlockIndexResponse> {
-        self.client
-            .get_current_block_index(GetCurrentBlockIndexRequest::new())
-            .await
-            .map_err(SdkError::from)
+        self.transport.rpc_get_current_block_index().await
     }
 
     /// Returns an aggregated closed block for a given block index.
@@ -660,11 +807,9 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn get_block(&self, block_index: u64) -> Result<ClosedBlock> {
-        self.client
-            .get_block(GetBlockRequest::new(block_index.into()))
+        self.transport
+            .rpc_get_block(GetBlockRequest::new(block_index.into()))
             .await
-            .map(|response| response.into_closed_block())
-            .map_err(SdkError::from)
     }
 
     /// Returns component metadata and ABI.
@@ -685,10 +830,9 @@ impl GenClient {
         &self,
         component_id: GvmComponentId,
     ) -> Result<GetComponentResponse> {
-        self.client
-            .get_component(GetComponentRequest::new(component_id))
+        self.transport
+            .rpc_get_component(GetComponentRequest::new(component_id))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns the raw storage value for a component at a given key.
@@ -711,10 +855,9 @@ impl GenClient {
         component_id: ComponentId,
         key: H256,
     ) -> Result<Option<Base64Bytes>> {
-        self.client
-            .get_storage_at(GetStorageAtRequest::new(component_id, key))
+        self.transport
+            .rpc_get_storage_at(GetStorageAtRequest::new(component_id, key))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns contract metadata and all component ABIs.
@@ -732,10 +875,9 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn get_contract(&self, contract: GvmContract) -> Result<GetContractResponse> {
-        self.client
-            .get_contract(GetContractRequest::new(contract))
+        self.transport
+            .rpc_get_contract(GetContractRequest::new(contract))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns contract ABIs by contract ID.
@@ -756,10 +898,9 @@ impl GenClient {
         &self,
         contract: GvmContract,
     ) -> Result<GetAbiByContractIdResponse> {
-        self.client
-            .get_abi_by_contract_id(GetAbiByContractIdRequest::new(contract))
+        self.transport
+            .rpc_get_abi_by_contract_id(GetAbiByContractIdRequest::new(contract))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns contract ABIs by contract code ID.
@@ -780,10 +921,9 @@ impl GenClient {
         &self,
         contract_code_id: GvmContractCodeId,
     ) -> Result<GetAbiByContractCodeIdResponse> {
-        self.client
-            .get_abi_by_contract_code_id(GetAbiByContractCodeIdRequest::new(contract_code_id))
+        self.transport
+            .rpc_get_abi_by_contract_code_id(GetAbiByContractCodeIdRequest::new(contract_code_id))
             .await
-            .map_err(SdkError::from)
     }
 
     /// Returns trace details by transaction ID.
@@ -801,11 +941,9 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn get_trace(&self, trace_id: TransactionId) -> Result<TraceInfo> {
-        self.client
-            .get_trace(GetTraceRequest::new(trace_id))
+        self.transport
+            .rpc_get_trace(GetTraceRequest::new(trace_id))
             .await
-            .map(|response| response.into_trace_info())
-            .map_err(SdkError::from)
     }
 
     // -- Faucet helpers ---------------------------------------------------
@@ -819,36 +957,102 @@ impl GenClient {
     /// * `SdkError::Server` if the node returns a JSON-RPC error
     /// * `SdkError::Transport` if a network-level failure occurs
     pub async fn create_account(&self, account: GvmAccount) -> Result<ActivationId> {
-        let payload =
-            crate::faucet::build_create_account_payload(account).map_err(SdkError::Encode)?;
-        let activation = self.sign_with_faucet_key(&payload, ActivationTag::ZERO)?;
-        self.submit_activation(&activation).await
+        let payload = faucet::build_create_account_payload(account).map_err(SdkError::Encode)?;
+        let signer = faucet::signer().map_err(SdkError::from)?;
+        self.sign_and_submit_activation(&signer, &payload).await
     }
 
-    /// Submits a faucet-signed `transfer` (or `transfer_with_confirmation`
-    /// when `options.with_confirmation` is true) from the faucet's holder
-    /// for `options.token_contract` (defaults to the genesis FT) to
-    /// `account`'s holder. If `account` does not exist, the FT contract
-    /// auto-creates it via the receive-failure callback, so a single
-    /// `faucet` activation can both create and fund a fresh account.
+    /// Submits a `transfer` (or `transfer_with_confirmation` when
+    /// `options.with_confirmation` is true) on `options.token_contract`
+    /// (defaults to the genesis FT) from `sender`'s holder to `recipient`'s
+    /// holder, signed by `signer`. If `recipient` doesn't yet have a
+    /// holder installed (or doesn't exist), the FT contract auto-installs
+    /// the holder via the receive-failure callback, so a single transfer
+    /// can both fund a fresh recipient and create the recipient entity.
     ///
-    /// Construct `options` via `FaucetTransferOptions::builder()`.
+    /// The activation targets the sender's account alias (index `ACCOUNT`,
+    /// FT contract, FT Holder code); the kernel resolves it to the
+    /// installed holder via the FT contract's default route.
+    ///
+    /// Construct `options` via [`TransferOptions::builder()`].
     ///
     /// # Errors
     ///
-    /// * `SdkError::Encode` if the payload cannot be built
-    /// * `SdkError::Server` if the node returns a JSON-RPC error
-    /// * `SdkError::Transport` if a network-level failure occurs
+    /// * [`SdkError::Encode`] if the amount is zero or the payload cannot
+    ///   be built
+    /// * [`SdkError::Server`] if the node returns a JSON-RPC error
+    /// * [`SdkError::Transport`] if a network-level failure occurs
+    pub async fn transfer<S: EddsaSigner>(
+        &self,
+        signer: &S,
+        sender: GvmAccount,
+        recipient: GvmAccount,
+        amount: AmountInSubunits,
+        options: TransferOptions,
+    ) -> Result<ActivationId> {
+        if amount.is_zero() {
+            return Err(SdkError::Encode("Transfer amount must be > 0".to_owned()));
+        }
+        let sender_alias = holder_account_alias(sender.entity_id(), options.token_contract());
+        let recipient_alias = holder_account_alias(recipient.entity_id(), options.token_contract());
+        let holder = ft_holder::Holder::at(sender_alias);
+        let destination = self_refs::Holder::new(recipient_alias);
+        let typed = if options.with_confirmation() {
+            holder.transfer_with_confirmation(amount, destination)?
+        } else {
+            holder.transfer(amount, destination)?
+        };
+        let activation_options = ActivationOptions::builder().tag(options.tag()).build();
+        typed
+            .submit_with_options(self, signer, &activation_options)
+            .await
+    }
+
+    /// Submits a faucet-signed transfer to `account`. Thin wrapper over
+    /// [`Self::transfer`] that builds the faucet signer and uses the
+    /// reserved faucet entity as the sender. If `account` doesn't exist,
+    /// the FT contract auto-creates it via the receive-failure callback,
+    /// so a single `faucet` activation can both create and fund a fresh
+    /// account.
+    ///
+    /// Construct `options` via [`TransferOptions::builder()`].
+    ///
+    /// Requests above [`faucet::FAUCET_MAX_REQUEST_SUBUNITS`] are rejected
+    /// before any RPC is sent. This cap is enforced here on a best-effort
+    /// basis: callers that sign an activation against the faucet entity
+    /// through another path can still drain more than this amount. The
+    /// guard is intended to bridge the gap until the faucet is moved
+    /// behind an external service that can enforce the limit server-side.
+    ///
+    /// # Errors
+    ///
+    /// * [`SdkError::FaucetAmountExceedsLimit`] if `amount` is above
+    ///   [`faucet::FAUCET_MAX_REQUEST_SUBUNITS`]
+    /// * [`SdkError::Encode`] if the payload cannot be built
+    /// * [`SdkError::Server`] if the node returns a JSON-RPC error
+    /// * [`SdkError::Transport`] if a network-level failure occurs
     pub async fn faucet(
         &self,
         account: GvmAccount,
         amount: AmountInSubunits,
-        options: FaucetTransferOptions,
+        options: TransferOptions,
     ) -> Result<ActivationId> {
-        let payload = crate::faucet::build_transfer_payload(account, amount, options)
-            .map_err(SdkError::Encode)?;
-        let activation = self.sign_with_faucet_key(&payload, options.tag())?;
-        self.submit_activation(&activation).await
+        let requested = u128::from(amount);
+        if requested > faucet::FAUCET_MAX_REQUEST_SUBUNITS {
+            return Err(SdkError::FaucetAmountExceedsLimit {
+                requested,
+                limit: faucet::FAUCET_MAX_REQUEST_SUBUNITS,
+            });
+        }
+        let faucet_signer = faucet::signer().map_err(SdkError::from)?;
+        self.transfer(
+            &faucet_signer,
+            GvmAccount::from(faucet::entity_id()),
+            account,
+            amount,
+            options,
+        )
+        .await
     }
 
     // -- Private helpers --------------------------------------------------
@@ -856,16 +1060,6 @@ impl GenClient {
     fn encode_borsh_payload<T: BorshSerialize>(payload: &T) -> Result<Base64Bytes> {
         let bytes = borsh::to_vec(payload).map_err(|err| SdkError::Encode(err.to_string()))?;
         Ok(Base64Bytes::from(Bytes::from(bytes)))
-    }
-
-    fn is_activation_not_found_error(error: &SdkError) -> bool {
-        matches!(
-            error,
-            SdkError::Server(crate::errors::ServerError::JsonRpc {
-                data: Some(data),
-                ..
-            }) if data.is_activation_not_found()
-        )
     }
 
     fn build_signed_activation_wire(
@@ -884,21 +1078,6 @@ impl GenClient {
             .into_signed(EddsaSignature::new([0; 64]))
             .map_err(SignerError::ActivationWireSerialize)?;
         Self::encode_borsh_payload(&signed_activation)
-    }
-
-    fn sign_with_faucet_key(
-        &self,
-        payload: &ActivationPayload,
-        tag: ActivationTag,
-    ) -> Result<GenExternalActivation> {
-        let faucet_private_key_bytes =
-            zeroize::Zeroizing::new(crate::faucet::private_key().to_bytes());
-        let faucet_signer =
-            GenSigner::from_private_key_bytes(&faucet_private_key_bytes).map_err(SdkError::from)?;
-        let options = ActivationOptions::default();
-        faucet_signer
-            .sign_activation_payload_with_tag(payload, self.header_for(&options), tag)
-            .map_err(SdkError::from)
     }
 
     fn build_view_payload(&self, payload: &ViewPayload) -> Result<Base64Bytes> {
@@ -925,16 +1104,17 @@ impl GenClient {
         for attempt in 0..self.poll_config.max_attempts() {
             if let Some(info) = self.get_activation(activation_id).await? {
                 saw_any_info = true;
-                if is_terminal_status(&info.status) {
+                if info.status.is_terminal() {
                     return Ok(info);
                 }
             }
 
-            if attempt.saturating_add(1) < self.poll_config.max_attempts() {
-                self.wait_strategy
-                    .sleep(self.poll_config.poll_interval())
-                    .await;
-            }
+            self.sleep_before_next_poll(
+                attempt,
+                self.poll_config.max_attempts(),
+                self.poll_config.poll_interval(),
+            )
+            .await;
         }
 
         if !saw_any_info {
@@ -977,7 +1157,7 @@ impl GenClient {
     }
 }
 
-pub(crate) fn new_http_rpc_config_without_default_headers(url: &str) -> ClientConfig {
+pub(crate) fn json_rpc_client_config_without_default_headers(url: &str) -> ClientConfig {
     ClientConfig::builder()
         .server_url(url.to_owned())
         .headers(BTreeMap::new())

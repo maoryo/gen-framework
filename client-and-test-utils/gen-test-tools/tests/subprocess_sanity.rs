@@ -19,7 +19,7 @@ async fn rpc_sanity_test() {
     eprintln!("Connected to validator at: {}", ctx.rpc_url());
 
     let _block_0 = ctx
-        .http_client()
+        .json_rpc_client()
         .get_block(GetBlockRequest::new(BlockIndex::from(0u64)))
         .await
         .expect("should be able to get block 0");

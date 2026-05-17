@@ -446,7 +446,7 @@ pub struct MockServer {
     /// A GenClient connected to this mock server.
     pub client: GenClient,
     /// A raw JSON-RPC client connected to this mock server.
-    pub http_client: HttpClient,
+    pub json_rpc_client: HttpClient,
     /// The server URL (e.g., "http://127.0.0.1:12345").
     pub server_url: String,
     handle: ServerHandle,
@@ -502,7 +502,7 @@ impl TestClientRuntime {
 /// Creates a `GenClient` for tests.
 #[cfg(feature = "http")]
 pub fn create_test_gen_client(server_url: &str) -> GenClient {
-    GenClient::new_http(server_url).expect("failed to create test gen client")
+    GenClient::new_json_rpc(server_url).expect("failed to create test gen client")
 }
 
 /// Creates a small CLI-style runtime bundle for tests.
@@ -531,11 +531,12 @@ async fn start_mock_with_service(
     let handle = server.start(service.clone().into_rpc());
     let url = format!("http://{addr}");
 
-    let http =
-        gen_rpc_client::new_http_client(ClientConfig::builder().server_url(url.clone()).build())
-            .expect("http client");
+    let json_rpc_client = gen_rpc_client::new_json_rpc_client(
+        ClientConfig::builder().server_url(url.clone()).build(),
+    )
+    .expect("JSON-RPC client");
     let client = GenClient::builder()
-        .client(http.clone())
+        .client(json_rpc_client.clone())
         .wait_strategy(Arc::new(NoWaitStrategy))
         .poll_config(poll_config)
         .build();
@@ -543,7 +544,7 @@ async fn start_mock_with_service(
     MockServer {
         service,
         client,
-        http_client: http,
+        json_rpc_client,
         server_url: url,
         handle,
     }

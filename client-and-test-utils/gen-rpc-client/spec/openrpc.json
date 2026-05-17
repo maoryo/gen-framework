@@ -1464,8 +1464,12 @@
             ]
           },
           "status": {
-            "description": "Execution status (e.g., `\"success\"`).",
-            "type": "string"
+            "description": "Typed execution status.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivationStatus"
+              }
+            ]
           },
           "to": {
             "description": "Target entity.",
@@ -1502,6 +1506,16 @@
             ]
           }
         }
+      },
+      "ActivationStatus": {
+        "description": "Typed execution status for an activation.\n\nCanonical wire values are lowercase: `\"pending\"`, `\"running\"`, `\"success\"`, `\"failed\"`. Deserialization also accepts the aliases `\"succeeded\"` and `\"failure\"` for backward compatibility with older status strings.",
+        "type": "string",
+        "enum": [
+          "pending",
+          "running",
+          "success",
+          "failed"
+        ]
       },
       "Amount": {
         "title": "Amount",
@@ -1721,7 +1735,7 @@
         ]
       },
       "Event": {
-        "description": "Domain-specific event emitted during activation execution.\n\nThe `payload` field contains base64-encoded Borsh bytes whose concrete type depends on `event_type`: \"Gvm\"/\"GvmKernel\" events carry a GvmEventPayload, and \"Gss\" events carry a GssCodeData.",
+        "description": "Domain-specific event emitted during activation execution.\n\nThe `payload` field contains base64-encoded Borsh bytes whose concrete type depends on `event_type`: \"Gvm\"/\"GvmKernel\" events carry a GvmEventPayload, and \"Gss\" events carry a GssCodeData.\n\n# Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { \"Gvm\" | \"GvmKernel\" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } \"Gss\" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!(\"unsupported event_type {other}\"), } ```",
         "type": "object",
         "required": [
           "event_name",

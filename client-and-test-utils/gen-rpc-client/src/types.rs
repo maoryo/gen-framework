@@ -12,6 +12,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use thiserror::Error;
 
 pub use rpc_types::{
     Amount, Base64Bytes, Base64ValidationError, BlockIndex, GetAccountRequest,
@@ -158,6 +159,15 @@ impl ConsumedGas {
             cpu: Gas::from(cpu),
             storage_io: Gas::from(storage_io),
             network: Gas::from(network),
+        }
+    }
+
+    /// Creates a `ConsumedGas` from pre-constructed `Gas` values.
+    pub fn from_gas(cpu: Gas, storage_io: Gas, network: Gas) -> Self {
+        Self {
+            cpu,
+            storage_io,
+            network,
         }
     }
 
@@ -319,6 +329,13 @@ pub struct TraceInfo {
     pub activations: Vec<ActivationId>,
 }
 
+impl TraceInfo {
+    /// Creates a new `TraceInfo`.
+    pub fn new(activations: Vec<ActivationId>) -> Self {
+        Self { activations }
+    }
+}
+
 /// Transport response returned by `gen_getTrace`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct GetTraceResponse {
@@ -417,7 +434,23 @@ pub struct EntityInfo {
 /// The `payload` field contains base64-encoded Borsh bytes whose concrete type depends
 /// on `event_type`: "Gvm"/"GvmKernel" events carry a GvmEventPayload, and "Gss" events
 /// carry a GssCodeData.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
+///
+/// # Example
+/// ```ignore
+/// let event: Event = ...; // from RPC
+/// match event.event_type.as_str() {
+///     "Gvm" | "GvmKernel" => {
+///         let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?;
+///         // handle payload
+///     }
+///     "Gss" => {
+///         let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?;
+///         // handle payload
+///     }
+///     other => anyhow::bail!("unsupported event_type {other}"),
+/// }
+/// ```
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema, bon::Builder)]
 pub struct Event {
     /// Event schema version.
     pub version: u16,
@@ -433,8 +466,65 @@ pub struct Event {
     pub payload: Base64Bytes,
 }
 
+/// Typed execution status for an activation.
+///
+/// Canonical wire values are lowercase: `"pending"`, `"running"`, `"success"`,
+/// `"failed"`. Deserialization also accepts the aliases `"succeeded"` and
+/// `"failure"` for backward compatibility with older status strings.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, defmt::Format,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum ActivationStatus {
+    Pending,
+    Running,
+    #[serde(alias = "succeeded")]
+    Success,
+    #[serde(alias = "failure")]
+    Failed,
+}
+
+impl ActivationStatus {
+    /// Returns `true` when the activation has reached a terminal state
+    /// (either succeeded or failed).
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Success | Self::Failed)
+    }
+}
+
+impl std::fmt::Display for ActivationStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Self::Pending => "pending",
+            Self::Running => "running",
+            Self::Success => "success",
+            Self::Failed => "failed",
+        };
+        f.write_str(s)
+    }
+}
+
+/// Error returned when a string cannot be parsed into an [`ActivationStatus`].
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("invalid activation status: {0:?}")]
+pub struct InvalidActivationStatus(pub String);
+
+impl TryFrom<&str> for ActivationStatus {
+    type Error = InvalidActivationStatus;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.to_ascii_lowercase().as_str() {
+            "pending" => Ok(Self::Pending),
+            "running" => Ok(Self::Running),
+            "success" | "succeeded" | "completed" => Ok(Self::Success),
+            "failed" | "failure" => Ok(Self::Failed),
+            _ => Err(InvalidActivationStatus(value.to_owned())),
+        }
+    }
+}
+
 /// Activation details returned by the API.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema, bon::Builder)]
 pub struct ActivationInfo {
     /// Sender entity.
     pub from: EntityId,
@@ -450,8 +540,8 @@ pub struct ActivationInfo {
     pub start_block: BlockIndex,
     /// Block index where the activation ended.
     pub end_block: BlockIndex,
-    /// Execution status (e.g., `"success"`).
-    pub status: String,
+    /// Typed execution status.
+    pub status: ActivationStatus,
     /// Activation body/details (schema depends on activation type).
     pub activation: Value,
     /// Activation type discriminator (e.g., `"GVM"`).

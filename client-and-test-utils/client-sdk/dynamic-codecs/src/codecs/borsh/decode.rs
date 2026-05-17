@@ -24,24 +24,96 @@ use gen_system_types::SystemType;
 // Public API
 // =============================================================================
 
-/// Decodes Borsh bytes to a DynamicValue based on method return type.
+/// Decodes Borsh bytes to a DynamicValue based on method parameter types.
 ///
 /// # Arguments
 ///
 /// * `abi` - The contract ABI containing method signatures and type definitions
-/// * `method_name` - The name of the method whose return value we're decoding
-/// * `bytes` - Borsh-encoded bytes from the contract response
+/// * `method_name` - The name of the method whose arguments are being decoded
+/// * `bytes` - Borsh-encoded method arguments
 ///
 /// # Returns
 ///
-/// A `DynamicValue` representing the decoded result. For methods with multiple
-/// return values, returns a `DynamicValue::Tuple`. For single return values,
-/// returns the value directly. For void returns, returns an empty tuple.
+/// A `DynamicValue` representing the decoded arguments. For methods with
+/// multiple parameters, returns a `DynamicValue::Tuple`. For a single
+/// parameter, returns the value directly. For zero parameters, returns
+/// an empty tuple.
 ///
 /// # Errors
 ///
 /// Returns an error if the method is not found, bytes are malformed,
 /// or decoding fails.
+pub fn decode_args(abi: &AbiContract, method_name: &str, bytes: &[u8]) -> Result<DynamicValue> {
+    decode_args_with_config(abi, method_name, bytes, &DecodeConfig::default())
+}
+
+/// Decodes Borsh-encoded method arguments with custom decoding limits.
+///
+/// # Arguments
+///
+/// * `abi` - The contract ABI containing method signatures and type definitions.
+/// * `method_name` - The method whose arguments are being decoded.
+/// * `bytes` - Borsh-encoded method-argument payload.
+/// * `config` - Decoding configuration (recursion and size limits).
+///
+/// # Returns
+///
+/// Decoded arguments as `DynamicValue` (single value for one param, tuple for multiple/zero params).
+///
+/// # Errors
+///
+/// Returns an error if method lookup fails, decoding fails, or trailing bytes remain.
+pub fn decode_args_with_config(
+    abi: &AbiContract,
+    method_name: &str,
+    bytes: &[u8],
+    config: &DecodeConfig,
+) -> Result<DynamicValue> {
+    let resolver = TypeResolver::new(abi);
+    let method = resolver.find_method(method_name)?;
+
+    if method.params.is_empty() {
+        if !bytes.is_empty() {
+            return Err(DynamicCodecError::TrailingBytes {
+                total: bytes.len(),
+                remaining: bytes.len(),
+            });
+        }
+        return Ok(DynamicValue::Tuple(vec![]));
+    }
+
+    let mut cursor = bytes;
+
+    let result = if method.params.len() == 1 {
+        let resolved = resolver
+            .resolve_method_type_tree(&method.params[0].r#type, config.max_recursion_depth())?;
+        decode_value(&resolved, &method.params[0].name, &mut cursor, config, 0)?
+    } else {
+        let mut values = Vec::with_capacity(method.params.len());
+        for param in &method.params {
+            let resolved =
+                resolver.resolve_method_type_tree(&param.r#type, config.max_recursion_depth())?;
+            values.push(decode_value(
+                &resolved,
+                &param.name,
+                &mut cursor,
+                config,
+                0,
+            )?);
+        }
+        DynamicValue::Tuple(values)
+    };
+
+    if !cursor.is_empty() {
+        return Err(DynamicCodecError::TrailingBytes {
+            total: bytes.len(),
+            remaining: cursor.len(),
+        });
+    }
+
+    Ok(result)
+}
+
 pub fn decode_result(abi: &AbiContract, method_name: &str, bytes: &[u8]) -> Result<DynamicValue> {
     decode_result_with_config(abi, method_name, bytes, &DecodeConfig::default())
 }
@@ -899,7 +971,7 @@ mod tests {
 
         let abi = make_player_abi();
 
-        let input = json!({"name": "Bob", "score": 42});
+        let input = json!({"name": "Bob", "score": "42"});
         let encoded = BorshCodec
             .encode_args(
                 &abi,
@@ -934,7 +1006,7 @@ mod tests {
         assert_eq!(unit_input, unit_decoded.to_json());
 
         // Test tuple variant
-        let tuple_input = json!({"WithData": [999]});
+        let tuple_input = json!({"WithData": ["999"]});
         let tuple_encoded = BorshCodec
             .encode_args(
                 &abi,

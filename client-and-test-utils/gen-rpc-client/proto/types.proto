@@ -4,7 +4,6 @@ package gen.rpc.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/empty.proto";
-import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // Canonical 128-bit unsigned integer encoded as two little-endian 64-bit limbs.
@@ -71,9 +70,11 @@ message GvmComponentId {
   bytes value = 1;
 }
 
-// Opaque JSON values that remain structurally defined by existing Rust types today.
+// ABI metadata serialized as a JSON string.
+// Uses a string rather than google.protobuf.Value to avoid hitting prost's
+// recursion limit on deeply nested ABI structures.
 message AbiJson {
-  google.protobuf.Value json = 1;
+  string json = 1;
 }
 
 message ViewResult {
@@ -173,7 +174,9 @@ message ActivationInfo {
   BlockIndex start_block = 6;
   BlockIndex end_block = 7;
   ActivationStatus status = 8;
-  google.protobuf.Value activation = 9;
+  // Serialized as a JSON string rather than google.protobuf.Value to preserve
+  // integer precision for values > 2^53 (protobuf Value uses f64 for numbers).
+  string activation_json = 9;
   string activation_type = 10;
   repeated Event events = 11;
 }

@@ -1,7 +1,7 @@
 //! Test context providing RPC client and signer factory.
 
 use bon::Builder;
-use client_sdk::faucet::FaucetTransferOptions;
+use client_sdk::transfer::TransferOptions;
 use client_sdk::types::AmountInSubunits;
 use client_sdk::{GenClient, GenSigner};
 use futures::future::try_join_all;
@@ -24,7 +24,7 @@ pub const VALIDATOR_RPC_URL_ENV_VAR: &str = "VALIDATOR_RPC_URL";
 #[derive(Builder)]
 pub struct TestContext {
     rpc_url: String,
-    http_client: HttpClient,
+    json_rpc_client: HttpClient,
     signer_factory: TestSignerFactory,
     ready_at: Instant,
     /// Optional container handle - kept alive so the container is dropped when the test ends.
@@ -42,9 +42,9 @@ impl TestContext {
         &self.rpc_url
     }
 
-    /// Returns a reference to the HTTP client for raw RPC calls.
-    pub fn http_client(&self) -> &HttpClient {
-        &self.http_client
+    /// Returns a reference to the JSON-RPC client (jsonrpsee HTTP transport) for raw RPC calls.
+    pub fn json_rpc_client(&self) -> &HttpClient {
+        &self.json_rpc_client
     }
 
     /// Returns the signer factory for generating unique test signers.
@@ -104,7 +104,7 @@ impl TestContext {
             .await
             .map_err(|e| format!("failed to run create-account: {e}"))?;
 
-        crate::activations::poll_activation_completed(&self.http_client, activation_id)
+        crate::activations::poll_activation_completed(&self.json_rpc_client, activation_id)
             .await
             .map_err(|e| format!("create-account activation did not complete: {e}"))?;
 
@@ -116,7 +116,7 @@ impl TestContext {
     /// contract auto-creates it via the receive-failure callback, so a single
     /// call can both create and fund a fresh account.
     ///
-    /// Construct `options` via `FaucetTransferOptions::builder()`.
+    /// Construct `options` via `TransferOptions::builder()`.
     ///
     /// On the first call, waits for genesis migrations (block 2) to complete
     /// so the faucet entity is initialized.
@@ -124,7 +124,7 @@ impl TestContext {
         &self,
         account: GvmAccount,
         amount: AmountInSubunits,
-        options: FaucetTransferOptions,
+        options: TransferOptions,
     ) -> Result<ActivationId, String> {
         self.wait_for_faucet_ready().await?;
 
@@ -150,7 +150,7 @@ impl TestContext {
         }
 
         crate::wait_for_genesis_migrations_with_timeout(
-            &self.http_client,
+            &self.json_rpc_client,
             Duration::from_secs(120),
         )
         .await?;
@@ -160,7 +160,14 @@ impl TestContext {
 
     /// Creates a `GenClient` connected to this context's RPC endpoint.
     pub fn gen_client(&self) -> Result<GenClient, String> {
-        GenClient::new_http(&self.rpc_url).map_err(|e| format!("failed to create gen client: {e}"))
+        GenClient::new_json_rpc(&self.rpc_url)
+            .map_err(|e| format!("failed to create gen client: {e}"))
+    }
+
+    /// Creates a `GenClient` connected to this context's gRPC endpoint.
+    pub fn gen_grpc_client(&self) -> Result<GenClient, String> {
+        GenClient::new_grpc(&self.rpc_url)
+            .map_err(|e| format!("failed to create gRPC gen client: {e}"))
     }
 
     /// Creates accounts for multiple `accounts` concurrently.

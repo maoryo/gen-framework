@@ -100,10 +100,44 @@ pub fn activation_not_found_error_object(message: impl Into<String>) -> ErrorObj
 /// Error type for JSON-RPC client operations.
 #[derive(Debug, Error)]
 pub enum GenJsonRpcError {
-    #[error("http client error: {0}")]
-    HttpClient(String),
-    #[error("ws client error: {0}")]
-    WsClient(String),
+    #[error("json-rpc client (http transport): {0}")]
+    JsonRpcHttpClient(String),
+    #[error("json-rpc client (websocket transport): {0}")]
+    JsonRpcWsClient(String),
+    #[error("grpc client error: {0}")]
+    GrpcClient(String),
+}
+
+/// Client-side error raised when decoding a protobuf response into domain types.
+///
+/// This is distinct from `tonic::Status` which represents server/transport errors.
+/// `ProtoDecodeError` captures problems that occur *after* a successful gRPC call
+/// when the response payload is malformed or violates expected invariants.
+#[derive(Debug, Error)]
+pub enum ProtoDecodeError {
+    /// A required protobuf field was `None`.
+    #[error("missing required field `{field}` in gRPC response")]
+    MissingField {
+        /// Name of the absent field.
+        field: &'static str,
+    },
+    /// A byte array field had the wrong length.
+    #[error("invalid `{field}` bytes from server: expected {expected_len} bytes")]
+    InvalidFixedLenBytes {
+        /// Name of the field.
+        field: &'static str,
+        /// Expected byte length.
+        expected_len: usize,
+    },
+    /// Catch-all for data that cannot be decoded (JSON, Borsh, enum variants, etc.).
+    #[error("{0}")]
+    InvalidData(String),
+}
+
+impl From<ProtoDecodeError> for Box<tonic::Status> {
+    fn from(err: ProtoDecodeError) -> Self {
+        Box::new(tonic::Status::internal(err.to_string()))
+    }
 }
 
 pub use rpc_types::Base64ValidationError;

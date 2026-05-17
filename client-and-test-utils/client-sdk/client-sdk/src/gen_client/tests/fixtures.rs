@@ -3,20 +3,22 @@ use gen_activation_wire::{
 };
 use gen_contract_metadata::abi::Abi;
 use gen_contract_metadata::abi::abi_v1::{AbiContract, AbiEncoding, ComponentTypeIndex};
+use gen_rpc_client::types::ActivationStatus;
 use gen_rpc_wire::GvmWireExternalOperation;
 use rpc_types::ContractDetails;
 use vm_primitives::gvm::{ComponentOwner, GvmComponentIndex, GvmPushIndex};
 use vm_primitives::{EntityId, VmComponentIndex};
 
 use super::super::*;
+use crate::gen_signer::GenSigner;
 use crate::test_utils::activation_result_event_ok_bytes;
 
-pub(super) const TEST_HTTP_URL: &str = "http://localhost:1234";
+pub(super) const TEST_JSON_RPC_URL: &str = "http://localhost:1234";
 pub(super) const UNREACHABLE_RPC_URL: &str = "http://127.0.0.1:1";
 pub(super) const FUNC_GET_BALANCE: &str = "get_balance";
 pub(super) const FUNC_TRANSFER: &str = "transfer";
 pub(super) const FUNC_SIMULATE: &str = "simulate_call";
-pub(super) const STATUS_SUCCESS: &str = "success";
+pub(super) const STATUS_SUCCESS: ActivationStatus = ActivationStatus::Success;
 pub(super) const TEST_VIEW_VALUE: u32 = 42;
 pub(super) const TEST_TRANSFER_VALUE: u64 = 100;
 pub(super) const TEST_SIMULATION_BLOCK_INDEX: u64 = 77;
@@ -129,9 +131,7 @@ pub(super) fn test_closed_block(block_index: u64) -> ClosedBlock {
 }
 
 pub(super) fn test_trace_info() -> TraceInfo {
-    TraceInfo {
-        activations: vec![test_activation_id(10), test_activation_id(11)],
-    }
+    TraceInfo::new(vec![test_activation_id(10), test_activation_id(11)])
 }
 
 pub(super) fn test_view_result() -> ViewResult {
@@ -151,23 +151,22 @@ pub(super) fn test_storage_value() -> Base64Bytes {
 }
 
 pub(super) fn activation_info(
-    status: &str,
+    status: ActivationStatus,
     events: Vec<gen_rpc_client::types::Event>,
 ) -> ActivationInfo {
     let zero = EntityId::from_bytes([0; 32]);
-    ActivationInfo {
-        from: zero,
-        to: zero,
-        gas_used: gen_rpc_client::types::ConsumedGas::default(),
-        parent_activation: None,
-        continuations: Vec::new(),
-        start_block: rpc_types::BlockIndex::from(0u64),
-        end_block: rpc_types::BlockIndex::from(1u64),
-        status: status.to_owned(),
-        activation: serde_json::json!({}),
-        activation_type: gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned(),
-        events,
-    }
+    ActivationInfo::builder()
+        .from(zero)
+        .to(zero)
+        .gas_used(gen_rpc_client::types::ConsumedGas::default())
+        .continuations(Vec::new())
+        .start_block(rpc_types::BlockIndex::from(0u64))
+        .end_block(rpc_types::BlockIndex::from(1u64))
+        .status(status)
+        .activation(serde_json::json!({}))
+        .activation_type(gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned())
+        .events(events)
+        .build()
 }
 
 pub(super) fn terminal_activation_info_with_ok_bytes(result_bytes: Vec<u8>) -> ActivationInfo {
@@ -197,12 +196,13 @@ pub(super) fn decode_simulate_request(
     (activation, block_index)
 }
 
-pub(super) fn assert_external_activation_matches(
+pub(super) fn assert_external_activation_matches_with_valid_until_block(
     activation: &GenExternalActivation,
     payload: &ActivationPayload,
     signer_public_key: &GenPublicKey,
     config: &GenClientConfig,
     options: &ActivationOptions,
+    expected_valid_until_block: BlockIndex,
 ) {
     assert_eq!(activation.to(), *payload.component().component_entity_id());
     assert_eq!(activation.signer(), signer_public_key.to_wire_public_key());
@@ -210,7 +210,7 @@ pub(super) fn assert_external_activation_matches(
     assert_eq!(activation.header().chain_id().as_u32(), config.chain_id());
     assert_eq!(
         activation.header().valid_until_block(),
-        options.valid_until_block_or_default()
+        expected_valid_until_block
     );
     assert_eq!(
         activation.header().payload_encoding_version().as_u8(),
@@ -244,6 +244,27 @@ pub(super) fn assert_gen_external_activation_matches(
     config: &GenClientConfig,
     options: &ActivationOptions,
 ) {
+    let expected_valid_until_block = options
+        .valid_until_block()
+        .expect("tests using direct signable builds must provide valid_until_block");
+    assert_gen_external_activation_matches_with_valid_until_block(
+        activation,
+        payload,
+        signer,
+        config,
+        options,
+        expected_valid_until_block,
+    );
+}
+
+pub(super) fn assert_gen_external_activation_matches_with_valid_until_block(
+    activation: &GenExternalActivation,
+    payload: &ActivationPayload,
+    signer: &GenSigner,
+    config: &GenClientConfig,
+    options: &ActivationOptions,
+    expected_valid_until_block: BlockIndex,
+) {
     assert_eq!(activation.to(), payload.target_entity_id());
     assert_eq!(
         activation.signer(),
@@ -253,7 +274,7 @@ pub(super) fn assert_gen_external_activation_matches(
     assert_eq!(activation.header().chain_id().as_u32(), config.chain_id());
     assert_eq!(
         activation.header().valid_until_block(),
-        options.valid_until_block_or_default()
+        expected_valid_until_block
     );
     assert_eq!(
         activation.header().payload_encoding_version().as_u8(),
@@ -297,14 +318,14 @@ pub(super) fn assert_read_only_activation_matches(
 }
 
 pub(super) fn test_client() -> GenClient {
-    let http = gen_rpc_client::new_http_client(
+    let json_rpc_client = gen_rpc_client::new_json_rpc_client(
         ClientConfig::builder()
-            .server_url(TEST_HTTP_URL.to_owned())
+            .server_url(TEST_JSON_RPC_URL.to_owned())
             .build(),
     )
     .expect("client");
     GenClient::builder()
-        .client(http)
+        .client(json_rpc_client)
         .wait_strategy(Arc::new(TokioSleepStrategy))
         .poll_config(ActivationInfoPollConfig::default())
         .build()

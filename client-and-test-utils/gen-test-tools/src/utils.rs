@@ -1,9 +1,27 @@
 //! Shared utilities for validator management.
 
-use gen_rpc_client::{BlockIndex, ClientConfig, GenRpcApiClient as _, new_http_client};
+use gen_rpc_client::{BlockIndex, ClientConfig, GenRpcApiClient as _, new_json_rpc_client};
 use rpc_types::GetBlockRequest;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
+use tonic::transport::Endpoint;
+use tonic_health::pb::{
+    HealthCheckRequest, health_check_response::ServingStatus, health_client::HealthClient,
+};
+
+async fn check_grpc_health(endpoint: &Endpoint, service_name: &str) -> Option<()> {
+    let channel = endpoint.connect().await.ok()?;
+    let mut client = HealthClient::new(channel);
+    let response = client
+        .check(HealthCheckRequest {
+            service: service_name.to_owned(),
+        })
+        .await
+        .ok()?;
+    (response.into_inner().status == ServingStatus::Serving as i32).then_some(())
+}
+
+const VALIDATOR_GRPC_HEALTH_SERVICE_NAME: &str = "gen.rpc.v1.GenRpc";
 
 /// Waits for the RPC endpoint to become reachable.
 ///
@@ -34,7 +52,7 @@ pub(crate) async fn wait_for_rpc_ready(
         }
 
         // Try to create a client and call a simple RPC method
-        if let Ok(client) = new_http_client(
+        if let Ok(client) = new_json_rpc_client(
             ClientConfig::builder()
                 .server_url(rpc_url.to_owned())
                 .build(),
@@ -52,5 +70,138 @@ pub(crate) async fn wait_for_rpc_ready(
         }
 
         tokio::time::sleep(remaining.min(poll_interval)).await;
+    }
+}
+
+/// Waits for the gRPC endpoint to become reachable and report serving status.
+///
+/// Uses the standard gRPC health service to verify readiness of the validator
+/// RPC service (`gen.rpc.v1.GenRpc`).
+///
+/// # Arguments
+///
+/// * `grpc_url` - The URL of the gRPC endpoint to poll
+/// * `timeout_duration` - Maximum time to wait for the endpoint to become ready
+///
+/// # Returns
+///
+/// * `Some(Instant)` - The instant when the endpoint became ready
+/// * `None` - If the timeout was reached before the endpoint became ready
+pub(crate) async fn wait_for_grpc_ready(
+    grpc_url: &str,
+    timeout_duration: Duration,
+) -> Option<Instant> {
+    let start = Instant::now();
+    let poll_interval = Duration::from_millis(500);
+
+    eprintln!("Waiting for validator gRPC to become ready: {grpc_url}");
+
+    loop {
+        let remaining = timeout_duration.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return None;
+        }
+
+        if let Ok(endpoint) = Endpoint::from_shared(grpc_url.to_owned()) {
+            let attempt_timeout = remaining.min(Duration::from_secs(5));
+            let ready = timeout(
+                attempt_timeout,
+                check_grpc_health(&endpoint, VALIDATOR_GRPC_HEALTH_SERVICE_NAME),
+            )
+            .await;
+
+            if ready == Ok(Some(())) {
+                return Some(Instant::now());
+            }
+        }
+
+        tokio::time::sleep(remaining.min(poll_interval)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use tokio::net::TcpListener;
+    use tokio::task::JoinHandle;
+    use tokio_stream::wrappers::TcpListenerStream;
+
+    struct TestHealthServer {
+        url: String,
+        join_handle: JoinHandle<()>,
+    }
+
+    impl Drop for TestHealthServer {
+        fn drop(&mut self) {
+            self.join_handle.abort();
+        }
+    }
+
+    async fn start_test_health_server(
+        serving_status: tonic_health::ServingStatus,
+    ) -> TestHealthServer {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test health listener");
+        let local_address = listener
+            .local_addr()
+            .expect("get test health listener local address");
+        let (mut health_reporter, health_service) = tonic_health::server::health_reporter();
+        health_reporter
+            .set_service_status(VALIDATOR_GRPC_HEALTH_SERVICE_NAME, serving_status)
+            .await;
+        let join_handle = tokio::spawn(async move {
+            let _server_result = tonic::transport::Server::builder()
+                .add_service(health_service)
+                .serve_with_incoming(TcpListenerStream::new(listener))
+                .await;
+        });
+
+        TestHealthServer {
+            url: format!("http://{local_address}"),
+            join_handle,
+        }
+    }
+
+    async fn closed_grpc_url() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind ephemeral local tcp listener");
+        let address = listener
+            .local_addr()
+            .expect("get ephemeral listener local address");
+        drop(listener);
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn wait_for_grpc_ready_returns_some_when_serving() {
+        let server = start_test_health_server(tonic_health::ServingStatus::Serving).await;
+        let ready_at = wait_for_grpc_ready(&server.url, Duration::from_secs(2)).await;
+        assert!(
+            ready_at.is_some(),
+            "expected SERVING health endpoint to be ready"
+        );
+    }
+
+    #[tokio::test]
+    async fn wait_for_grpc_ready_returns_none_on_timeout_with_non_serving_health() {
+        let server = start_test_health_server(tonic_health::ServingStatus::NotServing).await;
+        let ready_at = wait_for_grpc_ready(&server.url, Duration::from_millis(150)).await;
+        assert!(
+            ready_at.is_none(),
+            "expected non-serving health endpoint to time out"
+        );
+    }
+
+    #[tokio::test]
+    async fn wait_for_grpc_ready_returns_none_on_transport_failure() {
+        let grpc_url = closed_grpc_url().await;
+        let ready_at = wait_for_grpc_ready(&grpc_url, Duration::from_millis(150)).await;
+        assert!(
+            ready_at.is_none(),
+            "expected closed transport endpoint to fail readiness"
+        );
     }
 }

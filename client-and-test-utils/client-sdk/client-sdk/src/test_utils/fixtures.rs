@@ -6,7 +6,8 @@ use bytes::Bytes;
 use gen_contract_metadata::abi::Abi;
 use gen_contract_metadata::abi::abi_v1::{AbiContract, AbiEncoding, ComponentTypeIndex};
 use gen_rpc_client::types::{
-    ActivationId, ActivationInfo, Base64Bytes, ConsumedGas, TraceId, TraceInfo, ViewResult,
+    ActivationId, ActivationInfo, ActivationStatus, Base64Bytes, ConsumedGas, TraceId, TraceInfo,
+    ViewResult,
 };
 use rpc_types::{
     BlockIndex, ContractDetails, GetAccountResponse, GetComponentResponse, GetContractResponse,
@@ -19,8 +20,8 @@ use vm_primitives::{EntityId, EntityIdSigner, H256, TransactionId, VmComponentIn
 
 use super::activation_result_event_ok_bytes;
 
-/// Test HTTP URL for offline client construction.
-pub const TEST_HTTP_URL: &str = "http://localhost:1234";
+/// Test JSON-RPC URL for offline client construction.
+pub const TEST_JSON_RPC_URL: &str = "http://localhost:1234";
 
 /// Unreachable URL for connection-refused tests.
 pub const UNREACHABLE_RPC_URL: &str = "http://127.0.0.1:1";
@@ -34,14 +35,14 @@ pub const FUNC_TRANSFER: &str = "transfer";
 /// Common function name for simulation tests.
 pub const FUNC_SIMULATE: &str = "simulate_call";
 
-/// Terminal status string.
-pub const STATUS_SUCCESS: &str = "success";
+/// Terminal status.
+pub const STATUS_SUCCESS: ActivationStatus = ActivationStatus::Success;
 
-/// Pending status string.
-pub const STATUS_PENDING: &str = "pending";
+/// Pending status.
+pub const STATUS_PENDING: ActivationStatus = ActivationStatus::Pending;
 
-/// Running status string.
-pub const STATUS_RUNNING: &str = "running";
+/// Running status.
+pub const STATUS_RUNNING: ActivationStatus = ActivationStatus::Running;
 
 /// Test view value.
 pub const TEST_VIEW_VALUE: u32 = 42;
@@ -166,27 +167,27 @@ pub fn test_storage_value() -> Base64Bytes {
 
 /// Creates a test trace info.
 pub fn test_trace_info() -> TraceInfo {
-    TraceInfo {
-        activations: vec![test_activation_id(10), test_activation_id(11)],
-    }
+    TraceInfo::new(vec![test_activation_id(10), test_activation_id(11)])
 }
 
 /// Creates an activation info with the given status and events.
-pub fn activation_info(status: &str, events: Vec<gen_rpc_client::types::Event>) -> ActivationInfo {
+pub fn activation_info(
+    status: ActivationStatus,
+    events: Vec<gen_rpc_client::types::Event>,
+) -> ActivationInfo {
     let zero = EntityId::from_bytes([0; 32]);
-    ActivationInfo {
-        from: zero,
-        to: zero,
-        gas_used: ConsumedGas::default(),
-        parent_activation: None,
-        continuations: Vec::new(),
-        start_block: BlockIndex::from(0u64),
-        end_block: BlockIndex::from(1u64),
-        status: status.to_owned(),
-        activation: serde_json::json!({}),
-        activation_type: gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned(),
-        events,
-    }
+    ActivationInfo::builder()
+        .from(zero)
+        .to(zero)
+        .gas_used(ConsumedGas::default())
+        .continuations(Vec::new())
+        .start_block(BlockIndex::from(0u64))
+        .end_block(BlockIndex::from(1u64))
+        .status(status)
+        .activation(serde_json::json!({}))
+        .activation_type(gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned())
+        .events(events)
+        .build()
 }
 
 /// Creates a terminal activation info with OK result bytes.
@@ -256,16 +257,14 @@ pub fn create_gvm_component_id_str() -> String {
 
 /// Creates a trace info for testing (CLI-compatible).
 pub fn create_trace_info() -> TraceInfo {
-    TraceInfo {
-        activations: vec![
-            "0x11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
-                .parse()
-                .expect("valid activation ID"),
-            "0x22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
-                .parse()
-                .expect("valid activation ID"),
-        ],
-    }
+    TraceInfo::new(vec![
+        "0x11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+            .parse()
+            .expect("valid activation ID"),
+        "0x22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+            .parse()
+            .expect("valid activation ID"),
+    ])
 }
 
 fn create_cli_gvm_component_header(entity_id: &EntityId, index: u32) -> GvmComponentHeader {
@@ -295,17 +294,16 @@ pub fn create_entity_info() -> GetAccountResponse {
 
 /// Creates an activation info for testing (CLI-compatible).
 pub fn create_activation_info() -> ActivationInfo {
-    ActivationInfo {
-        from: create_entity_id(),
-        to: create_entity_id(),
-        gas_used: ConsumedGas::new(21000, 0, 0),
-        parent_activation: None,
-        continuations: vec![],
-        start_block: BlockIndex::from(0u64),
-        end_block: BlockIndex::from(0u64),
-        status: "success".to_string(),
-        activation: serde_json::json!({"type": "GVM_CALL"}),
-        activation_type: "GVM".to_string(),
-        events: Vec::new(),
-    }
+    ActivationInfo::builder()
+        .from(create_entity_id())
+        .to(create_entity_id())
+        .gas_used(ConsumedGas::new(21000, 0, 0))
+        .continuations(vec![])
+        .start_block(BlockIndex::from(0u64))
+        .end_block(BlockIndex::from(0u64))
+        .status(ActivationStatus::Success)
+        .activation(serde_json::json!({"type": "GVM_CALL"}))
+        .activation_type("GVM".to_string())
+        .events(Vec::new())
+        .build()
 }

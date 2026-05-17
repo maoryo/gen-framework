@@ -13,6 +13,7 @@ base64 = { workspace = true }
 bon = { workspace = true }
 borsh = { workspace = true }
 bytes = { workspace = true }
+chrono = { workspace = true }
 clap = { workspace = true, optional = true }
 defmt = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }

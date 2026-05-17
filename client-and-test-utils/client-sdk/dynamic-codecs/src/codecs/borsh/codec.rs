@@ -2,7 +2,9 @@ use gen_contract_metadata::abi::abi_v1::{AbiContract, AbiEncoding};
 use serde_json::Value as JsonValue;
 
 use crate::Codec;
-use crate::codecs::borsh::decode::{decode_event_with_config, decode_result_with_config};
+use crate::codecs::borsh::decode::{
+    decode_args_with_config, decode_event_with_config, decode_result_with_config,
+};
 use crate::codecs::borsh::encode::encode_args_with_config;
 use crate::config::{DecodeConfig, EncodeConfig};
 use crate::error::Result;
@@ -25,6 +27,16 @@ impl Codec for BorshCodec {
         config: &EncodeConfig,
     ) -> Result<Vec<u8>> {
         encode_args_with_config(abi, method_name, args, config)
+    }
+
+    fn decode_args(
+        &self,
+        abi: &AbiContract,
+        method_name: &str,
+        bytes: &[u8],
+        config: &DecodeConfig,
+    ) -> Result<DynamicValue> {
+        decode_args_with_config(abi, method_name, bytes, config)
     }
 
     fn decode_result(

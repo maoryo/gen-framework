@@ -1,4 +1,3 @@
-use gen_rpc_wire::default_external_activation_valid_until_block;
 use vm_primitives::BlockIndex;
 use vm_primitives::external_activation::ActivationTag;
 
@@ -9,8 +8,8 @@ use vm_primitives::external_activation::ActivationTag;
 /// rather than being baked into client-wide configuration.
 ///
 /// Unset fields resolve to:
-/// - `valid_until_block`: `default_external_activation_valid_until_block()`
-///   (the centralized safe horizon, currently `1_000_000 - 1` blocks ahead).
+/// - `valid_until_block`: when `GenClient` builds or submits the activation, it
+///   derives it from the current finalized block plus a short buffer.
 /// - `tag`: `ActivationTag::ZERO`.
 #[derive(Clone, Copy, Debug, Default, bon::Builder)]
 pub struct ActivationOptions {
@@ -19,10 +18,9 @@ pub struct ActivationOptions {
 }
 
 impl ActivationOptions {
-    /// Resolves the `valid_until_block`, falling back to the default horizon.
-    pub fn valid_until_block_or_default(&self) -> BlockIndex {
+    /// Returns the caller-provided `valid_until_block`, if any.
+    pub fn valid_until_block(&self) -> Option<BlockIndex> {
         self.valid_until_block
-            .unwrap_or_else(default_external_activation_valid_until_block)
     }
 
     /// Resolves the `tag`, falling back to `ActivationTag::ZERO`.

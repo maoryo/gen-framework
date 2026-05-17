@@ -47,7 +47,7 @@ async fn my_test(#[future] test_context: TestContext) {
     let gen_client = ctx.gen_client().expect("Gen client creation should succeed");
 
     // Use the RPC client directly
-    let http_client = ctx.http_client();
+    let json_rpc_client = ctx.json_rpc_client();
 }
 ```
 

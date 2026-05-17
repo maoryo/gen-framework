@@ -811,6 +811,14 @@ mod tests {
     }
 
     #[test]
+    fn parse_u64_from_string() {
+        assert_eq!(
+            parse_json(&json!("12345678901234"), &prim(PrimitiveType::U64), "test").unwrap(),
+            DynamicValue::U64(12345678901234)
+        );
+    }
+
+    #[test]
     fn parse_signed_integers() {
         assert_eq!(
             parse_json(&json!(-128), &prim(PrimitiveType::I8), "test").unwrap(),
@@ -832,6 +840,19 @@ mod tests {
         assert_eq!(
             parse_json(&json!(min_i128), &prim(PrimitiveType::I128), "test").unwrap(),
             DynamicValue::I128(i128::MIN)
+        );
+    }
+
+    #[test]
+    fn parse_i64_from_string() {
+        assert_eq!(
+            parse_json(
+                &json!("-9223372036854775808"),
+                &prim(PrimitiveType::I64),
+                "test"
+            )
+            .unwrap(),
+            DynamicValue::I64(i64::MIN)
         );
     }
 

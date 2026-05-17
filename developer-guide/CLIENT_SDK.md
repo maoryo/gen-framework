@@ -18,6 +18,7 @@ wallet you control.
 - [Create a New Project From Scratch](#create-a-new-project-from-scratch)
 - [Set Up a Client](#set-up-a-client)
 - [Set Up a Signer](#set-up-a-signer)
+- [Funding accounts](#funding-accounts)
 - [Your First View Call](#your-first-view-call)
 - [Your First Write Call](#your-first-write-call)
 - [Step Up: Fetch the ABI at Runtime](#step-up-fetch-the-abi-at-runtime)
@@ -45,13 +46,13 @@ cd my-gen-script
 ```
 
 Edit `Cargo.toml` and add the SDK as a git dependency pinned to the framework
-release you intend to target. Use the same `0.12.0` you used in
+release you intend to target. Use the same `0.13.0` you used in
 the [framework README](../README.md) setup.
 
 > **Why a git URL and not crates.io?** Gen Framework crates are not (yet)
 > published to crates.io. We currently use the
 > [`gen-bc/gen-framework-preview`](https://github.com/gen-bc/gen-framework-preview)
-> repo as the distribution channel — every release tag (`v0.12.0`
+> repo as the distribution channel — every release tag (`v0.13.0`
 > and friends) is an exported workspace you depend on directly via Cargo's
 > `git = ...` source. Once Gen ships to crates.io this will switch to a
 > normal `version = ...` reference; for now, every dependency below points at
@@ -59,18 +60,20 @@ the [framework README](../README.md) setup.
 
 ```toml
 [dependencies]
-client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.12.0", features = ["http"] }
-client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.12.0" }
+client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.13.0", features = ["http"] }
+client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.13.0" }
 tokio = { version = "1", features = ["full"] }
 borsh = "1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 async-trait = "0.1"
+rand = "0.9"
 ```
 
 Notes on the dependency choices:
 
-- The `http` feature on `client-sdk` enables `GenClient::new_http(...)` and the
-  HTTP-backed runtime. Without it the client is RPC-agnostic and you would have to
+- The `http` feature on `client-sdk` enables `GenClient::new_json_rpc(...)` and the
+  JSON-RPC client runtime (jsonrpsee over HTTP or WebSocket). Without it the client is RPC-agnostic and you would have to
   wire your own transport.
 - `client-sdk-macros` provides `#[generate_component_client]` and
   `#[generate_contract_client]`, which read an ABI/manifest at compile time and emit
@@ -83,29 +86,32 @@ Notes on the dependency choices:
 - `async-trait` is only needed when implementing the `EddsaSigner` trait
   yourself for an external signer (KMS / HSM / hardware wallet); skip it for
   the in-process `GenSigner` flow.
+- `serde_json` is used in the runtime-ABI flow to build JSON parameter objects
+  for `encode_args_from_object`.
+- `rand` is only used by the "freshly generated random key" signer example.
 
 Pin to a release tag (not a branch) for reproducible builds. Branch references can
 silently change underneath you.
 
 ## Set Up a Client
 
-Pass the RPC URL explicitly to `GenClient::new_http(...)`:
+Pass the RPC URL explicitly to `GenClient::new_json_rpc(...)`:
 
 ```rust
-let gen_client = client_sdk::GenClient::new_http("http://127.0.0.1:8080")?;
+let gen_client = client_sdk::GenClient::new_json_rpc("http://127.0.0.1:8080")?;
 ```
 
 For a remote endpoint, swap the URL:
 
 ```rust
-let gen_client = client_sdk::GenClient::new_http("https://devnet.example")?;
+let gen_client = client_sdk::GenClient::new_json_rpc("https://devnet.example")?;
 ```
 
 ### Authenticating with a JWT (or other bearer token)
 
 If the remote endpoint is behind auth, attach the `Authorization` header on
 every request by building a `ClientConfig` explicitly and handing it to
-`GenClient::new_http_with_rpc_config`:
+`GenClient::new_json_rpc_with_rpc_config`:
 
 ```rust
 use std::collections::BTreeMap;
@@ -119,7 +125,7 @@ let config = ClientConfig::builder()
     .headers(headers)
     .build();
 
-let gen_client = GenClient::new_http_with_rpc_config(config)?;
+let gen_client = GenClient::new_json_rpc_with_rpc_config(config)?;
 ```
 
 Notes:
@@ -210,23 +216,39 @@ If your signing oracle can't be wrapped in an async trait impl, the
 For ephemeral demo scripts where you don't care about persistence:
 
 ```rust
-use rand::RngCore;
-let mut bytes = [0u8; 32];
-rand::thread_rng().fill_bytes(&mut bytes);
+let bytes: [u8; 32] = rand::random();
 let signer = client_sdk::GenSigner::from_private_key_bytes(&bytes)?;
 ```
 
-You will need to fund the resulting account before submitting writes:
-
-```bash
-gen client faucet --to "$(your script prints signer.account())" --amount 1000000
-```
+The resulting account isn't in the CLI wallet store and starts with a zero
+balance. Fund it before submitting writes — see [Funding accounts](#funding-accounts).
 
 ### From hardcoded bytes (test-only)
 
 The SDK reference uses `GenSigner::from_private_key_bytes(&[7; 32])?` in its
 examples. This is fine for tests against a fresh local validator but should never
 appear in production code.
+
+## Funding accounts
+
+The SDK signs and submits activations but never funds accounts itself —
+funding is a CLI concern. Use the [`gen` CLI](CLI.md#get-some-gen) to fund
+whichever account your signer derives:
+
+- If your signer comes from a CLI-managed wallet (`gen wallet create alice`,
+  exporting its private key into the SDK), `gen wallet faucet --amount …`
+  funds the active wallet's account directly. Set the wallet active first
+  with `gen wallet set-active alice` if needed.
+- If your signer comes from random bytes, an external KMS, or anything else
+  outside the wallet store, get the account locator from the SDK
+  (`signer.account()`) and pass it explicitly:
+
+  ```bash
+  gen client faucet --to grd@<your-account-locator> --amount 1000000
+  ```
+
+`gen client faucet` auto-creates the account if it doesn't exist yet, so a
+fresh signer doesn't need a separate `create-account` step.
 
 The next three sections walk the same fungible-token (`FT`) example through
 three layers, in increasing order of investment:
@@ -260,7 +282,7 @@ use client_sdk::payload::{ViewPayload, encode_args};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let gen_client = GenClient::new_http("http://127.0.0.1:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://127.0.0.1:8080")?;
     let signer = GenSigner::from_private_key_hex("<your 0x-prefixed key>")?;
 
     // Your wallet's GEN holder, e.g. from `gen wallet show`.
@@ -307,7 +329,7 @@ use vm_primitives::gvm::GvmComponentId;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let gen_client = GenClient::new_http("http://127.0.0.1:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://127.0.0.1:8080")?;
     let signer = GenSigner::from_private_key_hex("<your 0x-prefixed key>")?;
 
     let holder_component_id: GvmComponentId = "grd@<holder_component_id>".parse()?;
@@ -357,9 +379,13 @@ use client_sdk::payload::{ActivationPayload, ViewPayload};
 use serde_json::json;
 use vm_primitives::gvm::GvmComponentId;
 
+// `Abi` currently has only a `V1` variant, so the `if let` filter below is
+// effectively irrefutable today. Allowing the lint keeps the example compiling
+// warning-free without sacrificing forward compatibility for future Abi versions.
+#[allow(irrefutable_let_patterns)]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let gen_client = GenClient::new_http("http://127.0.0.1:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://127.0.0.1:8080")?;
     let signer = GenSigner::from_private_key_hex("<your 0x-prefixed key>")?;
 
     let holder_component_id: GvmComponentId = "grd@<holder_component_id>".parse()?;
@@ -367,11 +393,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let component_type_index = holder_component_id.header().component_code_id().component_type_index();
 
     // 1. Fetch all ABIs for the contract, then pick the one for this component.
+    //    Filter to the V1 variant via `if let` so the example keeps compiling
+    //    when future Abi variants (V2, V3, …) are added.
     let abi_response = gen_client.get_abi_by_contract_id(contract).await?;
-    let Abi::V1(holder_abi) = abi_response
+    let holder_abi = abi_response
         .abis
         .into_iter()
-        .find(|Abi::V1(a)| a.component_type_index == component_type_index.as_u32())
+        .filter_map(|abi| if let Abi::V1(a) = abi { Some(a) } else { None })
+        .find(|a| a.component_type_index == component_type_index.as_u32())
         .ok_or("ABI for this component not found")?;
 
     // 2. View — `balance` takes no args, but you still encode through the ABI.
@@ -485,7 +514,7 @@ pub mod fungible_token {}
 
 #[tokio::main]
 async fn main() -> Result<(), client_sdk::SdkError> {
-    let gen_client = GenClient::new_http("http://127.0.0.1:8080")?;
+    let gen_client = GenClient::new_json_rpc("http://127.0.0.1:8080")?;
     let signer = GenSigner::from_private_key_hex("<your 0x-prefixed key>")?;
 
     let holder_id = "grd@<holder_component_id>".parse().expect("paste your holder id");

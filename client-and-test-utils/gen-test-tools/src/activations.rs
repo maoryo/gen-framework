@@ -1,7 +1,7 @@
 //! Activation polling and assertion utilities for integration tests.
 
 use gen_rpc_client::{
-    ActivationId, ActivationInfo, BlockIndex, BlockOrderEventKind, ClosedBlock,
+    ActivationId, ActivationInfo, ActivationStatus, BlockIndex, BlockOrderEventKind, ClosedBlock,
     GenRpcApiClient as _, HttpClient,
 };
 use rpc_types::{GetActivationRequest, GetBlockRequest};
@@ -162,10 +162,6 @@ async fn poll_continuations_completed(
     Ok(())
 }
 
-fn is_terminal_status(status: &str) -> bool {
-    client_sdk::is_terminal_status(status)
-}
-
 async fn poll_activation_info_once(
     rpc_client: &HttpClient,
     activation_id: ActivationId,
@@ -185,12 +181,12 @@ async fn poll_activation_info_once(
 
     match activation_response {
         Ok(Ok(get_activation_response))
-            if get_activation_response.activation().status == "success" =>
+            if get_activation_response.activation().status == ActivationStatus::Success =>
         {
             Ok(get_activation_response.into())
         }
         Ok(Ok(get_activation_response))
-            if is_terminal_status(&get_activation_response.activation().status) =>
+            if get_activation_response.activation().status.is_terminal() =>
         {
             let info: ActivationInfo = get_activation_response.into();
             Err(RetryError::permanent(format!(

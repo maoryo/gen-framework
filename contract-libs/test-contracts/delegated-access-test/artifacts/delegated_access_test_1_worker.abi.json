@@ -195,7 +195,14 @@
     {
       "name": "install",
       "access_modifier": "runtime_only",
-      "params": [],
+      "params": [
+        {
+          "name": "fungible_token_contract",
+          "type": {
+            "named": "GvmContract"
+          }
+        }
+      ],
       "returns": [],
       "is_async": true
     }
@@ -390,6 +397,56 @@
                         }
                       ]
                     }
+                  },
+                  "docs": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GvmContract",
+      "docs": [],
+      "def": {
+        "imported": {
+          "path": "genie::GvmContract",
+          "layout": {
+            "struct": {
+              "fields": [
+                {
+                  "name": "deployer",
+                  "type": {
+                    "tuple": [
+                      {
+                        "tuple": [
+                          {
+                            "tuple": [
+                              {
+                                "array": {
+                                  "inner": {
+                                    "primitive": "u8"
+                                  },
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "docs": []
+                },
+                {
+                  "name": "component_index",
+                  "type": {
+                    "tuple": [
+                      {
+                        "primitive": "u32"
+                      }
+                    ]
                   },
                   "docs": []
                 }

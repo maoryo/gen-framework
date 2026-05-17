@@ -11,7 +11,7 @@ use rpc_types::GetBlockRequest;
 #[tokio::test]
 async fn validator_container_starts_and_responds_to_rpc() {
     let ctx = create_test_context(ValidatorMode::TestContainer).await;
-    let client = ctx.http_client();
+    let client = ctx.json_rpc_client();
 
     // Test basic RPC call - get genesis block
     let block = client

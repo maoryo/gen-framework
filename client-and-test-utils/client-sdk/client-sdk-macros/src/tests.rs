@@ -266,8 +266,8 @@ fn generated_functions_with_many_args_allow_clippy_too_many_arguments() {
     let pretty = render_module_from_fixture("too_many_args", "too_many_args")
         .expect("fixture should render");
     assert!(
-        pretty.contains("#[allow(clippy::too_many_arguments)]"),
-        "expected generated module to contain a targeted allow for clippy::too_many_arguments, got:\n{pretty}"
+        pretty.contains("#[expect(") && pretty.contains("clippy::too_many_arguments,"),
+        "expected generated module to contain a targeted expect for clippy::too_many_arguments, got:\n{pretty}"
     );
 }
 

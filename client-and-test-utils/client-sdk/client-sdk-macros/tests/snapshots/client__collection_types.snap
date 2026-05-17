@@ -45,7 +45,7 @@ pub mod collection_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_map",
                     args_bytes,
                     caller,
@@ -66,7 +66,7 @@ pub mod collection_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_set",
                     args_bytes,
                     caller,
@@ -85,7 +85,7 @@ pub mod collection_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_vector",
                     args_bytes,
                     caller,
@@ -106,7 +106,7 @@ pub mod collection_types {
                     (::client_sdk::types::IndexMap<String, u64>,),
                 >(&(map,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "set_map",
                     args_bytes,
                 )?;
@@ -126,7 +126,7 @@ pub mod collection_types {
                     (::client_sdk::types::IndexSet<String>,),
                 >(&(set,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "set_set",
                     args_bytes,
                 )?;
@@ -146,7 +146,7 @@ pub mod collection_types {
                     (Vec<u64>,),
                 >(&(vec,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "set_vector",
                     args_bytes,
                 )?;
@@ -166,7 +166,7 @@ pub mod collection_types {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_nested",
                     args_bytes,
                     caller,

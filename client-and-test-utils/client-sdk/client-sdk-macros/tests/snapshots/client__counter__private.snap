@@ -40,7 +40,7 @@ mod counter {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get",
                     args_bytes,
                     caller,
@@ -61,7 +61,7 @@ mod counter {
                     (u64,),
                 >(&(value,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "set",
                     args_bytes,
                 )?;

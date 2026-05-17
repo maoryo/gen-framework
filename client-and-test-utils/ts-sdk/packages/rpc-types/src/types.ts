@@ -311,6 +311,12 @@ export type EntityId = H256;
  * */
 export type U128String = string & { readonly __brand: "U128String" };
 /**
+ * Typed execution status for an activation.
+ *
+ * Canonical wire values are lowercase: `"pending"`, `"running"`, `"success"`, `"failed"`. Deserialization also accepts the aliases `"succeeded"` and `"failure"` for backward compatibility with older status strings.
+ * */
+export type ActivationStatus = "pending" | "running" | "success" | "failed";
+/**
  * An amount value serialized as a decimal string to preserve precision.
  * */
 export type Amount = string & { readonly __brand: "Amount" };
@@ -620,6 +626,8 @@ export interface StorageChange {
  * Domain-specific event emitted during activation execution.
  *
  * The `payload` field contains base64-encoded Borsh bytes whose concrete type depends on `event_type`: "Gvm"/"GvmKernel" events carry a GvmEventPayload, and "Gss" events carry a GssCodeData.
+ *
+ * # Example ```ignore let event: Event = ...; // from RPC match event.event_type.as_str() { "Gvm" | "GvmKernel" => { let payload: GvmEventPayload = borsh::from_slice(event.payload.as_ref())?; // handle payload } "Gss" => { let payload: GssCodeData = borsh::from_slice(event.payload.as_ref())?; // handle payload } other => anyhow::bail!("unsupported event_type {other}"), } ```
  * */
 export interface Event {
   /**
@@ -690,9 +698,9 @@ export interface ActivationInfo {
    */
   start_block: U64String;
   /**
-   * Execution status (e.g., `"success"`).
+   * Typed execution status.
    */
-  status: string;
+  status: ActivationStatus;
   /**
    * Target entity.
    */

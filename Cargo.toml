@@ -179,6 +179,9 @@ version = "=2.2.0"
 [workspace.dependencies.embedded-alloc]
 version = "=0.5.1"
 
+[workspace.dependencies.enum_dispatch]
+version = "=0.3.13"
+
 [workspace.dependencies.fastcrypto]
 version = "=0.1.9"
 
@@ -426,6 +429,9 @@ version = "=1.48.0"
 [workspace.dependencies.tokio-retry2]
 version = "=0.5.8"
 
+[workspace.dependencies.tokio-stream]
+version = "=0.1.17"
+
 [workspace.dependencies.toml]
 version = "=0.9.5"
 
@@ -433,6 +439,9 @@ version = "=0.9.5"
 version = "=0.12.3"
 
 [workspace.dependencies.tonic-build]
+version = "=0.12.3"
+
+[workspace.dependencies.tonic-health]
 version = "=0.12.3"
 
 [workspace.dependencies.tracing]
@@ -567,4 +576,4 @@ license = "<TBD>"
 publish = false
 repository = "<TBD>"
 rust-version = "1.95.0"
-version = "0.12.0"
+version = "0.13.0"

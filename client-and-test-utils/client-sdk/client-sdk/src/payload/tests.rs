@@ -1,5 +1,5 @@
 use borsh::BorshSerialize;
-use gen_rpc_client::types::ActivationInfo;
+use gen_rpc_client::types::{ActivationInfo, ActivationStatus};
 use vm_primitives::VmComponentIndex;
 use vm_primitives::gvm::{
     ComponentOwner, ComponentTypeIndex, ContractVersion, GvmAccount, GvmComponentCodeId,
@@ -63,21 +63,20 @@ fn test_component(entity: EntityId) -> GvmComponentId {
 fn outcome_with_result<T: BorshSerialize>(result: T) -> TraceOutcome {
     let result_bytes = borsh::to_vec(&result).expect("encode");
     let zero = EntityId::from_bytes([0; 32]);
-    let terminal = ActivationInfo {
-        from: zero,
-        to: zero,
-        gas_used: Default::default(),
-        parent_activation: None,
-        continuations: Vec::new(),
-        start_block: 0u64.into(),
-        end_block: 0u64.into(),
-        status: "success".to_owned(),
-        activation: serde_json::json!({}),
-        activation_type: gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned(),
-        events: vec![crate::test_utils::activation_result_event_ok_bytes(
+    let terminal = ActivationInfo::builder()
+        .from(zero)
+        .to(zero)
+        .gas_used(Default::default())
+        .continuations(Vec::new())
+        .start_block(0u64.into())
+        .end_block(0u64.into())
+        .status(ActivationStatus::Success)
+        .activation(serde_json::json!({}))
+        .activation_type(gen_rpc_client::types::ACTIVATION_TYPE_GVM.to_owned())
+        .events(vec![crate::test_utils::activation_result_event_ok_bytes(
             result_bytes.clone(),
-        )],
-    };
+        )])
+        .build();
     TraceOutcome::new(result_bytes, vec![terminal.clone()], terminal)
 }
 

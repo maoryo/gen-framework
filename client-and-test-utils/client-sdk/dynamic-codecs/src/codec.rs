@@ -61,7 +61,47 @@ pub trait Codec {
         config: &EncodeConfig,
     ) -> Result<Vec<u8>>;
 
-    /// Decodes method results from the codec's binary format.
+    /// Decodes method arguments from the codec's binary format.
+    ///
+    /// Looks up the method in the ABI, then deserializes the bytes according to the
+    /// method's parameter types into a [`DynamicValue`].
+    ///
+    /// # Arguments
+    ///
+    /// * `abi` - The contract ABI containing method and type definitions.
+    /// * `method_name` - Name of the method whose arguments are being decoded.
+    /// * `bytes` - The binary-encoded method arguments.
+    /// * `config` - Decoding configuration (e.g., size and recursion limits).
+    ///
+    /// # Returns
+    ///
+    /// A [`DynamicValue`] representing the decoded arguments, preserving the structure
+    /// defined by the method's parameters in the ABI.
+    ///
+    /// # Errors
+    ///
+    /// * [`DynamicCodecError::MethodNotFound`] - Method does not exist in the ABI.
+    /// * [`DynamicCodecError::TypeNotFound`] - A referenced type is missing from the ABI.
+    /// * [`DynamicCodecError::UnexpectedEndOfInput`] - Bytes ended before decoding completed.
+    /// * [`DynamicCodecError::TrailingBytes`] - Extra bytes remain after decoding.
+    /// * [`DynamicCodecError::EnumVariantIndexOutOfRange`] - Decoded variant index is invalid.
+    /// * [`DynamicCodecError::VectorTooLarge`] - Decoded vector exceeds configured limit.
+    /// * [`DynamicCodecError::StringTooLong`] - Decoded string exceeds configured limit.
+    /// * [`DynamicCodecError::RecursionDepthExceeded`] - Nested types exceed configured depth.
+    /// * [`DynamicCodecError::Codec`] - Underlying codec deserialization error.
+    ///
+    /// # Panics
+    ///
+    /// This method never panics.
+    fn decode_args(
+        &self,
+        abi: &AbiContract,
+        method_name: &str,
+        bytes: &[u8],
+        config: &DecodeConfig,
+    ) -> Result<DynamicValue>;
+
+    /// Decodes method result from the codec's binary format.
     ///
     /// Looks up the method in the ABI, then deserializes the bytes according to the
     /// method's return type into a [`DynamicValue`].

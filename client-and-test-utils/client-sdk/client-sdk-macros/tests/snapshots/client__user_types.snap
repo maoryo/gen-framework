@@ -93,7 +93,7 @@ pub mod user_types {
                     (String, Vec<Item>),
                 >(&(name, initial_items))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "create_player",
                     args_bytes,
                 )?;
@@ -114,7 +114,7 @@ pub mod user_types {
                     (Player,),
                 >(&(player,))?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get_status",
                     args_bytes,
                     caller,

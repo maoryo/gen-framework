@@ -107,25 +107,25 @@ mod tests {
     use bytes::Bytes;
     use chrono::Utc;
     use gen_errors::gvm_error::GvmErrorDetails;
-    use gen_rpc_client::types::ACTIVATION_TYPE_GVM;
-    use gen_rpc_client::types::{Base64Bytes, BlockIndex, ConsumedGas};
+    use gen_rpc_client::types::{
+        ACTIVATION_TYPE_GVM, ActivationStatus, Base64Bytes, BlockIndex, ConsumedGas,
+    };
     use vm_primitives::UniqueExecutionId;
 
     fn activation_info_with_event(event: Event) -> ActivationInfo {
         let zero = vm_primitives::EntityId::from_bytes([0; 32]);
-        ActivationInfo {
-            from: zero,
-            to: zero,
-            gas_used: ConsumedGas::default(),
-            parent_activation: None,
-            continuations: Vec::new(),
-            start_block: BlockIndex::from(0u64),
-            end_block: BlockIndex::from(0u64),
-            status: "success".to_string(),
-            activation: serde_json::json!({}),
-            activation_type: ACTIVATION_TYPE_GVM.to_string(),
-            events: vec![event],
-        }
+        ActivationInfo::builder()
+            .from(zero)
+            .to(zero)
+            .gas_used(ConsumedGas::default())
+            .continuations(Vec::new())
+            .start_block(BlockIndex::from(0u64))
+            .end_block(BlockIndex::from(0u64))
+            .status(ActivationStatus::Success)
+            .activation(serde_json::json!({}))
+            .activation_type(ACTIVATION_TYPE_GVM.to_string())
+            .events(vec![event])
+            .build()
     }
 
     fn activation_result_event(payload_bytes: Vec<u8>) -> Event {
@@ -145,10 +145,21 @@ mod tests {
     #[test]
     fn extract_component_call_result_errors_when_event_missing() {
         let info = activation_info_with_event(activation_result_event(Vec::new()));
-        let err = extract_activation_ok_bytes(&ActivationInfo {
-            events: Vec::new(),
-            ..info
-        })
+        let err = extract_activation_ok_bytes(
+            &ActivationInfo::builder()
+                .from(info.from)
+                .to(info.to)
+                .gas_used(info.gas_used)
+                .maybe_parent_activation(info.parent_activation)
+                .continuations(info.continuations)
+                .start_block(info.start_block)
+                .end_block(info.end_block)
+                .status(info.status)
+                .activation(info.activation)
+                .activation_type(info.activation_type)
+                .events(Vec::new())
+                .build(),
+        )
         .expect_err("should fail");
         assert_eq!(err, ActivationResultError::ActivationResultMissing);
     }

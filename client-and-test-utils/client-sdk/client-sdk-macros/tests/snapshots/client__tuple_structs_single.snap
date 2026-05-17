@@ -57,7 +57,7 @@ pub mod tuple_structs_single {
                     (Single,),
                 >(&(value,))?;
                 let payload = ::client_sdk::payload::build_activation_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "store",
                     args_bytes,
                 )?;
@@ -75,7 +75,7 @@ pub mod tuple_structs_single {
             let payload = {
                 let args_bytes = ::client_sdk::payload::encode_args::<()>(&())?;
                 let payload = ::client_sdk::payload::build_view_payload(
-                    self.component_id.clone(),
+                    self.component_id,
                     "get",
                     args_bytes,
                     caller,

@@ -30,6 +30,7 @@ bytes = { workspace = true }
 client-sdk-macros = { workspace = true }
 dynamic-codecs = { workspace = true }
 ecalls = { workspace = true }
+enum_dispatch = { workspace = true }
 gen-activation-wire = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 gen-crypto = { workspace = true }
@@ -46,6 +47,7 @@ rpc-types = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tonic = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true, features = [
     "fs",
@@ -66,3 +68,4 @@ rstest = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+tokio-stream = { workspace = true }

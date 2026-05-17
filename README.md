@@ -16,8 +16,8 @@ accounts and submit transactions with the `gen` CLI.
 - [Choose Your Path](#choose-your-path)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.12.0**.
-> All commands below use this version. To use a different version, replace `0.12.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.13.0**.
+> All commands below use this version. To use a different version, replace `0.13.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -78,7 +78,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -158,7 +158,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -210,7 +210,7 @@ contract project):
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.12.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.12.0
+   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.13.0
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -236,21 +236,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.12.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -278,9 +278,9 @@ action, plus links to the full reference docs once you're ready.
 
 | If you want to... | Onboarding guide | Reference docs |
 |---|---|---|
-| Write smart contracts in Rust | [Smart Contracts](developer-guide/SMART_CONTRACTS.md) | [example-contracts](contract-libs/example-contracts/README.md), [genie](contract-libs/genie/README.md) |
-| Write a script or app that talks to the chain | [Client SDK](developer-guide/CLIENT_SDK.md) | [client-sdk](client-and-test-utils/client-sdk/README.md) |
 | Manage a wallet, send transactions, run a node | [CLI](developer-guide/CLI.md) | [gen-cli](../cli/gen-cli/README.md), [WALLET](../cli/client/src/WALLET.md) |
+| Write a script or app that talks to the chain | [Client SDK](developer-guide/CLIENT_SDK.md) | [client-sdk](client-and-test-utils/client-sdk/README.md) |
+| Write smart contracts in Rust | [Smart Contracts](developer-guide/SMART_CONTRACTS.md) | [example-contracts](contract-libs/example-contracts/README.md), [genie](contract-libs/genie/README.md) |
 
 The three paths are independent — pick whichever fits the task at hand, or follow
 multiple in sequence (e.g. build a contract, then write a script that calls it,
@@ -288,6 +288,6 @@ then operate it from the CLI).
 
 ## More Information
 
-- [Smart Contracts onboarding](developer-guide/SMART_CONTRACTS.md) — initialize, build, and test a contract from scratch.
-- [Client SDK onboarding](developer-guide/CLIENT_SDK.md) — write your first off-chain script in Rust.
 - [CLI onboarding](developer-guide/CLI.md) — your first five minutes with `gen` (wallet → faucet → transfer).
+- [Client SDK onboarding](developer-guide/CLIENT_SDK.md) — write your first off-chain script in Rust.
+- [Smart Contracts onboarding](developer-guide/SMART_CONTRACTS.md) — initialize, build, and test a contract from scratch.

@@ -94,12 +94,12 @@ impl DynamicValue {
             DynamicValue::I8(v) => JsonValue::Number(i64::from(*v).into()),
             DynamicValue::I16(v) => JsonValue::Number(i64::from(*v).into()),
             DynamicValue::I32(v) => JsonValue::Number(i64::from(*v).into()),
-            DynamicValue::I64(v) => JsonValue::Number((*v).into()),
+            DynamicValue::I64(v) => JsonValue::String(v.to_string()),
             DynamicValue::I128(v) => JsonValue::String(v.to_string()),
             DynamicValue::U8(v) => JsonValue::Number(u64::from(*v).into()),
             DynamicValue::U16(v) => JsonValue::Number(u64::from(*v).into()),
             DynamicValue::U32(v) => JsonValue::Number(u64::from(*v).into()),
-            DynamicValue::U64(v) => JsonValue::Number((*v).into()),
+            DynamicValue::U64(v) => JsonValue::String(v.to_string()),
             DynamicValue::U128(v) => JsonValue::String(v.to_string()),
             DynamicValue::String(v) => JsonValue::String(v.clone()),
             DynamicValue::Array(elements)
@@ -299,9 +299,9 @@ mod tests {
         );
         assert_eq!(
             DynamicValue::I64(-9223372036854775808).to_json(),
-            json!(-9223372036854775808_i64)
+            json!("-9223372036854775808")
         );
-        // i128 is serialized as string due to JSON limitations
+        // i64/i128 are serialized as strings to preserve integer precision in JavaScript.
         assert_eq!(
             DynamicValue::I128(-170141183460469231731687303715884105728).to_json(),
             json!("-170141183460469231731687303715884105728")
@@ -318,9 +318,9 @@ mod tests {
         );
         assert_eq!(
             DynamicValue::U64(18446744073709551615_u64).to_json(),
-            json!(18446744073709551615_u64)
+            json!("18446744073709551615")
         );
-        // u128 is serialized as string due to JSON limitations
+        // u64/u128 are serialized as strings to preserve integer precision in JavaScript.
         assert_eq!(
             DynamicValue::U128(340282366920938463463374607431768211455).to_json(),
             json!("340282366920938463463374607431768211455")
@@ -362,7 +362,7 @@ mod tests {
             DynamicValue::U64(42),
             DynamicValue::String("test".to_string()),
         ]);
-        assert_eq!(tuple.to_json(), json!([true, 42, "test"]));
+        assert_eq!(tuple.to_json(), json!([true, "42", "test"]));
     }
 
     #[test]
@@ -370,7 +370,7 @@ mod tests {
         assert_eq!(DynamicValue::Option(None).to_json(), json!(null));
         assert_eq!(
             DynamicValue::Option(Some(Box::new(DynamicValue::U64(42)))).to_json(),
-            json!(42)
+            json!("42")
         );
     }
 
@@ -386,7 +386,7 @@ mod tests {
                 ("score".to_string(), DynamicValue::U64(100)),
             ],
         };
-        assert_eq!(s.to_json(), json!({"name": "Alice", "score": 100}));
+        assert_eq!(s.to_json(), json!({"name": "Alice", "score": "100"}));
     }
 
     #[test]
@@ -428,7 +428,7 @@ mod tests {
         };
         assert_eq!(
             e.to_json(),
-            json!({"Transfer": {"from": "alice", "to": "bob", "amount": 100}})
+            json!({"Transfer": {"from": "alice", "to": "bob", "amount": "100"}})
         );
     }
 
@@ -455,7 +455,7 @@ mod tests {
             outer.to_json(),
             json!({
                 "name": "Hero",
-                "inventory": [{"id": 1, "name": "sword"}]
+                "inventory": [{"id": "1", "name": "sword"}]
             })
         );
     }
@@ -467,7 +467,7 @@ mod tests {
             fields: vec![("score".to_string(), DynamicValue::U64(50))],
         };
         let some = DynamicValue::Option(Some(Box::new(s)));
-        assert_eq!(some.to_json(), json!({"score": 50}));
+        assert_eq!(some.to_json(), json!({"score": "50"}));
     }
 
     #[test]

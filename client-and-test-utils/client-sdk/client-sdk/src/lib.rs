@@ -13,6 +13,7 @@ mod activation_info_polling;
 mod activation_options;
 pub mod activation_result;
 pub mod activation_tree;
+pub mod contract_clients;
 pub mod errors;
 pub mod events;
 pub mod faucet;
@@ -23,16 +24,14 @@ pub mod payload_runtime;
 pub mod push;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod test_utils;
+pub mod transfer;
 pub mod types;
 pub mod validation;
 pub mod wait_strategy;
 
 pub use crate::abi_encoding::{PreEncodedArgs, encode_args_from_object};
 pub use crate::account::Account;
-pub use crate::activation_info_polling::{
-    ACTIVATION_STATUS_PENDING, ACTIVATION_STATUS_RUNNING, ActivationInfoPollConfig,
-    is_terminal_status,
-};
+pub use crate::activation_info_polling::ActivationInfoPollConfig;
 pub use crate::activation_options::ActivationOptions;
 pub use crate::activation_result::{ActivationResultError, TraceOutcome};
 pub use crate::activation_tree::ActivationTree;
@@ -48,6 +47,7 @@ pub use crate::push::{
     PushError, PushResult, code_artifacts_from_manifest_with_reader, push_payload_from_manifest,
 };
 pub use crate::wait_strategy::{NoWaitStrategy, WaitStrategy};
+pub use gen_rpc_client::types::ActivationStatus;
 
 pub use dynamic_codecs::{DynamicValue, decode_result};
 pub use gen_contract_metadata::abi::Abi;
