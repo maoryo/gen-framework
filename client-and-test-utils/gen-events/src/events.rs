@@ -342,7 +342,7 @@ impl<P: EventPayload> V1Event<P> {
     ///
     /// # Intended Use Case
     ///
-    /// This method is designed for union wrapper types (e.g., `VpuPayloadEnvelope`) that
+    /// This method is designed for union wrapper types (e.g., `GenPayloadEnvelope`) that
     /// delegate their [`EventPayload::event_type`] and [`EventPayload::name`] implementations
     /// to the inner payload. In such cases, the `Into<Q>` conversion wraps the original
     /// payload without changing its logical identity, so the metadata remains valid.

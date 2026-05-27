@@ -17,6 +17,7 @@ use crate::{EntityId, VmId};
 
 /// Error returned when a [`VmComponentIndex`] increment would overflow `u32::MAX`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ComponentIndexOverflow;
 
 impl fmt::Display for ComponentIndexOverflow {

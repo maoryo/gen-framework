@@ -17,6 +17,22 @@ workspace = true
 [lib]
 path = "src/lib.rs"
 
+[[bin]]
+# These parity printers are test-only executables invoked from the TS parity
+# suite via `cargo run -p client-sdk --bin <name>`.
+name = "ts_signing_parity"
+path = "parity_tests/ts_signing_parity.rs"
+
+[[bin]]
+# Same as above, but for payload parity generation.
+name = "ts_payload_parity"
+path = "parity_tests/ts_payload_parity.rs"
+
+[[bin]]
+# Same as above, but for shared TypeScript/Rust runtime defaults.
+name = "ts_runtime_defaults_parity"
+path = "parity_tests/ts_runtime_defaults_parity.rs"
+
 [features]
 default = []
 http = []
@@ -34,15 +50,15 @@ enum_dispatch = { workspace = true }
 gen-activation-wire = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 gen-crypto = { workspace = true }
-gen-events = { workspace = true }
 gen-errors = { workspace = true }
+gen-events = { workspace = true }
 gen-reserved-entities = { workspace = true }
 gen-riscv-artifact = { workspace = true }
 gen-rpc-client = { workspace = true }
 gen-rpc-wire = { workspace = true }
-jsonrpsee = { workspace = true }
 gen-types = { workspace = true, features = ["std"] }
 hex = { workspace = true }
+jsonrpsee = { workspace = true }
 rpc-types = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

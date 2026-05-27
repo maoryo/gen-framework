@@ -17,6 +17,7 @@ use crate::errors::IncrementError;
 #[derive(
     Clone, Copy, Default, Debug, Ord, PartialOrd, Eq, PartialEq, BorshSerialize, BorshDeserialize,
 )]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(transparent)]
 pub struct OperationIndexInExecution(u32);
 

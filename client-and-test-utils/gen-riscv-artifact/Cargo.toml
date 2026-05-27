@@ -26,6 +26,7 @@ gen-serialization = { workspace = true }
 object = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+static_assertions = { workspace = true }
 thiserror = { workspace = true }
 zerocopy = { workspace = true }
 zerocopy-derive = { workspace = true }

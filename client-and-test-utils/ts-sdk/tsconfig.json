@@ -1,7 +1,11 @@
 {
   "files": [],
   "references": [
+    { "path": "packages/wire-internal" },
+    { "path": "packages/payloads" },
     { "path": "packages/rpc-types" },
-    { "path": "packages/rpc-client" }
+    { "path": "packages/rpc-client" },
+    { "path": "packages/signer/tsconfig.build.json" },
+    { "path": "packages/client-sdk/tsconfig.build.json" }
   ]
 }

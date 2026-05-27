@@ -29,6 +29,35 @@ pub enum EddsaError {
     HexDecodeFailed(#[source] hex::FromHexError),
 }
 
+/// `defmt::Format` is gated behind the optional `defmt` feature so the
+/// no_std / smart-contract paths through gen-framework do not pull
+/// `defmt` in. The wrapped sources (`borsh::io::Error`, `FastCryptoError`,
+/// `hex::FromHexError`) are external open-Display types with no
+/// closed-set extractor, so each variant emits its message through
+/// `defmt::Display2Format`.
+#[cfg(feature = "defmt")]
+impl defmt::Format for EddsaError {
+    fn format(&self, f: defmt::Formatter<'_>) {
+        match self {
+            Self::SerializationError(e) => {
+                defmt::write!(f, "Serialization error: {}", defmt::Display2Format(e))
+            }
+            Self::DeserializationError(e) => {
+                defmt::write!(f, "Deserialization error: {}", defmt::Display2Format(e))
+            }
+            Self::VerificationError(e) => {
+                defmt::write!(f, "Verification error: {}", defmt::Display2Format(e))
+            }
+            Self::InvalidKeyBytes(e) => {
+                defmt::write!(f, "Invalid key bytes: {}", defmt::Display2Format(e))
+            }
+            Self::HexDecodeFailed(e) => {
+                defmt::write!(f, "Hex decode failed: {}", defmt::Display2Format(e))
+            }
+        }
+    }
+}
+
 /// A wrapper around an Ed25519 key pair that contains a public and private key.
 pub struct EddsaKeyPair {
     public: EddsaPublicKey,

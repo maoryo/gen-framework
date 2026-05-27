@@ -626,6 +626,21 @@ impl GvmAccount {
     pub const fn component_index() -> VmComponentIndex {
         GVM_ACCOUNT_COMPONENT_INDEX
     }
+
+    /// Builds an ACCOUNT-indexed [`GvmComponentId`] under `contract` and `component_code_id`.
+    pub fn component_id_for(
+        self,
+        contract: GvmContract,
+        component_code_id: Option<GvmComponentCodeId>,
+    ) -> GvmComponentId {
+        let header = GvmComponentHeader::builder()
+            .version(ContractVersion::LATEST)
+            .index(GvmComponentIndex::ACCOUNT)
+            .contract(contract)
+            .component_code_id(component_code_id.unwrap_or_default())
+            .build();
+        GvmComponentId::new(self.0, header)
+    }
 }
 
 impl From<EntityId> for GvmAccount {
@@ -1949,6 +1964,7 @@ impl HashDigest for ComponentOwner {
     strum_macros::EnumDiscriminants,
     strum_macros::FromRepr,
 )]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
 #[borsh(use_discriminant = true)]
 pub enum ComponentInstallationStatus {
@@ -1977,6 +1993,7 @@ impl HashDigest for ComponentInstallationStatus {
 /// - `status`: The installation status of the component.
 /// - `installed_version`: The contract version at which this component was installed.
 #[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize, bon::Builder)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct InstalledComponentInfo {
     pub gvm_contract: GvmContract,
     pub component_code_id: GvmComponentCodeId,
@@ -2057,6 +2074,35 @@ mod tests {
             .component_code_id(component_code_id)
             .build();
         GvmComponentId::new(fixture_component_entity_id(), header)
+    }
+
+    #[test]
+    fn gvm_account_component_id_for_uses_account_index_and_supplied_contract() {
+        let account = GvmAccount::new(fixture_component_entity_id());
+        let contract = fixture_contract();
+
+        let id = account.component_id_for(contract, None);
+
+        assert_eq!(*id.component_entity_id(), fixture_component_entity_id());
+        assert_eq!(*id.header().index(), GvmComponentIndex::ACCOUNT);
+        assert_eq!(*id.header().contract(), contract);
+        assert_eq!(
+            *id.header().component_code_id(),
+            GvmComponentCodeId::default()
+        );
+        assert_eq!(*id.header().version(), ContractVersion::LATEST);
+    }
+
+    #[test]
+    fn gvm_account_component_id_for_uses_supplied_component_code_id() {
+        let account = GvmAccount::new(fixture_component_entity_id());
+        let contract = fixture_contract();
+        let code_id = GvmComponentCodeId::new_root(fixture_contract_code_id())
+            .code_id_for_role(ComponentTypeIndex::new(2));
+
+        let id = account.component_id_for(contract, Some(code_id));
+
+        assert_eq!(*id.header().component_code_id(), code_id);
     }
 
     #[test]

@@ -125,6 +125,27 @@ pub enum NextExecutionStep {
     Finish { call_result: ComponentCallResult },
 }
 
+#[cfg(not(target_arch = "riscv32"))]
+impl defmt::Format for NextExecutionStep {
+    fn format(&self, f: defmt::Formatter<'_>) {
+        match self {
+            Self::SyncCall { .. } => {
+                defmt::write!(f, "NextExecutionStep::SyncCall");
+            }
+            Self::AsyncRequest { .. } => {
+                defmt::write!(f, "NextExecutionStep::AsyncRequest");
+            }
+            Self::Finish { call_result } => {
+                defmt::write!(
+                    f,
+                    "NextExecutionStep::Finish(is_ok={})",
+                    call_result.is_ok()
+                );
+            }
+        }
+    }
+}
+
 impl NextExecutionStep {
     /// Returns true if this step suspends execution (AsyncRequest or SyncCall).
     ///
@@ -307,7 +328,7 @@ pub struct PendingChanges {
     pub emitted_events: Vec<UserEvent>,
 }
 
-#[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize, bon::Builder)]
 pub struct NewComponent {
     pub new_component_index: GvmComponentIndex,
     pub owner: ComponentOwner,

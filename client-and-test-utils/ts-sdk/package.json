@@ -10,13 +10,22 @@
   "scripts": {
     "generate": "tsx scripts/generate.ts",
     "generate:test": "tsx scripts/generate.ts --test",
+    "print:signing-parity": "tsx scripts/print-signing-parity.ts",
     "build": "tsc --build",
+    "check:crypto-deps": "node scripts/check-crypto-deps.mjs",
     "typecheck": "tsc --build",
+    "typecheck:e2e": "tsc --noEmit -p packages/client-sdk/e2e/tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "fix": "eslint . --fix"
+    "fix": "eslint . --fix",
+    "test": "tsx --test \"packages/*/src/**/*.test.ts\"",
+    "test:browser-smoke": "node scripts/browser-smoke.mjs",
+    "test:unit": "tsx --test \"packages/*/src/**/*.test.ts\" \"!packages/client-sdk/src/lifecycle.test.ts\" \"!packages/client-sdk/src/version-parity.test.ts\" \"!packages/signer/src/signing-parity.test.ts\"",
+    "test:rust-parity": "tsx --test packages/client-sdk/src/lifecycle.test.ts packages/client-sdk/src/version-parity.test.ts packages/signer/src/signing-parity.test.ts",
+    "test:e2e": "tsx --test \"packages/*/e2e/**/*.e2e.test.ts\""
   },
   "devDependencies": {
     "@types/node": "25.3.3",
+    "esbuild": "0.25.5",
     "eslint": "9.39.4",
     "globals": "14.0.0",
     "gts": "7.0.0",

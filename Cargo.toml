@@ -216,6 +216,7 @@ path = "client-and-test-utils/gen-contract-metadata-macros"
 path = "client-and-test-utils/gen-contract-metadata-macros-impl"
 
 [workspace.dependencies.gen-crypto]
+features = ["std"]
 path = "common/gen-crypto"
 
 [workspace.dependencies.gen-digest]
@@ -504,6 +505,8 @@ manual_midpoint = "deny"
 many_single_char_names = "deny"
 match_bool = "deny"
 mem_forget = "deny"
+needless_pass_by_ref_mut = "deny"
+needless_type_cast = "deny"
 non_zero_suggestions = "deny"
 panic_in_result_fn = "deny"
 precedence_bits = "deny"
@@ -576,4 +579,4 @@ license = "<TBD>"
 publish = false
 repository = "<TBD>"
 rust-version = "1.95.0"
-version = "0.13.0"
+version = "0.14.0"

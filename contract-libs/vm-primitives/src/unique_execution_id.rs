@@ -34,6 +34,7 @@ use crate::{ActivationId, H256};
     Serialize,
     Deserialize,
 )]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[serde(transparent)]
 pub struct UniqueExecutionId(H256);
 

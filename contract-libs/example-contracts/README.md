@@ -26,12 +26,12 @@ Before moving on, you should be able to look at the file and explain why it is, 
 
 **Folder:** [`02-root-counter/`](02-root-counter/)
 
-Now the contract actually does something. It holds a `counter: u64` and exposes three methods that each demonstrate one of Gen's access modifiers.
+Now the contract actually does something. The root component holds a `counter: u64` and exposes three methods that each demonstrate one of Gen's access modifiers.
 
 What this step teaches:
 
-- **Struct fields are automatically persisted.** The runtime serializes the whole struct after every successful call and re-hydrates it before the next one. You never touch storage APIs for simple state — you just write Rust.
-- **`#[view]`** marks a read-only method. Views take `&self`, cannot mutate, and can be called by anyone. They are also how clients read state from off-chain.
+- **Struct fields are automatically persisted.** The runtime serializes the whole struct after every successful activation and re-hydrates it before the next one. You never touch storage APIs for simple state — you just write Rust.
+- **`#[view]`** marks a read-only method. Views take `&self`, cannot mutate, and can be called by anyone.
 - **`#[public]`** marks a state-mutating method anyone can call. Takes `&mut self`.
 - **`#[owner]`** marks a method only the entity's owner can call. The runtime does the identity check for you — your code is free of permission logic.
 
@@ -43,16 +43,16 @@ This is also the first step where you see the difference between *calling a view
 
 **Folder:** [`03-multi-component/`](03-multi-component/)
 
-A Gen contract can define more than one component type. The root is always there — but you can also declare sub-components that get *installed* onto entities after the fact. This step shows the minimal two-component contract: a counter root plus a resetter sub-component that, when installed, is allowed to call back into the root.
+A Gen contract can define more than one component type. The root is always there — but you can also declare non-root components that get *installed* onto entities after the fact. This step shows a minimal two-component contract: a counter root plus a resetter component that, when installed, is allowed to call back into the root.
 
 What this step teaches:
 
 - **Multiple `pub mod` blocks** inside `#[contract]` — one per component type.
-- **`#[installation_request]`** — the root's gatekeeper method that decides whether a non-root component is allowed to be installed. This is where you put any "only my friends may extend me" policy.
+- **`#[installation_request]`** — the root's gatekeeper method that decides whether a non-root component is allowed to be installed. Use it to enforce who may install which component type and under what conditions.
 - **`#[install]`** — the initializer for non-root components. Same role as `#[deploy]` has for the root.
-- **`#[private]`** — a method that can only be called by *other components of the same contract*, not by outside signers. This is the other half of capability-style design: private functions remain callable across components but invisible to the outside world.
+- **`#[private]`** — a method that can only be called by *other components of the same contract*, not by outside signers. Together with **`#[installation_request]`**, this gives a capability-like design: private functions remain callable across components but are not exposed to external signers.
 - **Remote calls with `.remote.method().await`** — how one component invokes another. The `await` is genuine: remote calls are asynchronous because the target component may live on a different entity.
-- **Self-references (`self_refs::...`)** — compile-time-typed references to "some other component of my own contract". This is what makes cross-component calls type-safe.
+- **Self-references (`self_refs::...`)** — macro-generated, compile-time-typed references to another component of the same contract instance. This is what makes cross-component calls type-safe.
 
 By the end of this step you know how a single contract can be split into cooperating pieces. That's the foundation for every non-trivial contract in the rest of the series.
 
@@ -62,15 +62,16 @@ By the end of this step you know how a single contract can be split into coopera
 
 **Folder:** [`04-cross-contract-install/`](04-cross-contract-install/)
 
-Step 3 showed two components of the *same* contract cooperating. Step 4 shows two *different* contracts cooperating: this contract's `#[deploy]` receives a handle to a deployed Step-3 contract and programmatically installs Step 3's resetter component onto itself.
+Step 3 showed two components of the *same* contract cooperating. Step 4 shows two *different* contracts cooperating: `#[deploy]` takes a `GvmContract` for a deployed Step 3 instance and installs its resetter there. The installing component is set as owner of the installed component.
 
 What this step teaches:
 
-- Contract composition is not a feature bolted on later — it falls out naturally from the installer pattern already seen in Step 3. The only difference is that the installer is triggered from another contract instead of from a client.
+- Contract composition follows naturally from the installer pattern learned in Step 3. The only difference is that the installer is triggered from another contract instead of from a client.
+- **Install ownership** — the installing component is set as owner of the installed component, a useful mental model for access control when composing contracts.
 - **`Client::installer()`** — the auto-generated entrypoint for asking a foreign contract to install one of its component types on you.
-- **A `GvmContract` is a runtime handle.** You pass it around, store it, hand it to other contracts, compare it for identity. Step 4 passes one in via `#[deploy]`; later steps accept one and call methods on it.
+- **A `GvmContract` is a runtime handle.** You pass it around, store it, hand it to other contracts, compare them for equality, and use it to install components. Step 4 passes one in via `#[deploy]` and calls installation;
 
-After this step you understand why "reusing" a contract in Gen means literally depending on the other contract's Rust crate and calling into its auto-generated client — there is no redeployment, no copy-paste, and no ABI file juggling.
+After this step you understand you can use an already deployed contract by installing its components and calling through its generated client (from that contract's Rust crate). You do not redeploy that contract, copy its code, or maintain a separate ABI by hand.
 
 ---
 
@@ -83,8 +84,8 @@ Up to this point every method returned `Result<T>` but never actually returned a
 What this step teaches:
 
 - **`#[error_type]`** — the macro that turns an `enum` into a Gen-aware error type: it derives Borsh, `thiserror`, and the glue needed to serialize the error across contract boundaries.
-- **Errors are values, not panics.** A contract returning `Err(...)` does *not* revert the transaction on its own — the caller receives the error and gets to decide what to do with it.
-- **Deploy parameters.** `#[deploy]` can take arguments the same way any other method can. The caller passes them at deploy time. This is how contracts become configurable at instantiation.
+- **Errors are values, not panics.** Returning `Err(...)` does not roll back state on its own — the caller receives the error and decides what to do next.
+- **Deploy parameters.** `#[deploy]` can take arguments the same way any other method can. Each deployment can use different values, so every instance is configured independently.
 
 This step is also the first time a method in the series gets rejected — submitting a 4th increment past a max of 3 returns a `MaxReached` error. You'll use that very behavior as the setup for Step 6.
 
@@ -94,13 +95,15 @@ This step is also the first time a method in the series gets rejected — submit
 
 **Folder:** [`06-async-error-handling/`](06-async-error-handling/)
 
-A contract that wraps Step 5's counter and *automatically resets it* whenever the increment fails with `MaxReached`. The wrapper contract uses two complementary patterns for dealing with errors from an async call.
+A contract that wraps Step 5's counter and *automatically resets it* whenever the increment
+fails with `MaxReached`. You see two patterns: handle it **inline** after `.await`, or **schedule a callback** that runs in a later activation only if the call fails.
 
 What this step teaches:
 
 - **`gvm_error.try_as::<ConcreteErrorType>()`** — how to downcast an opaque cross-contract error back into the specific typed error variant you care about, so you can branch on it.
-- **`genie::spawn(future).on_error(callback)`** — fire-and-forget an async call and register a callback that runs if (and only if) the call fails. This is how you build self-healing behavior without blocking the current activation.
-- Combining the two: the wrapper fires an increment, and if the error callback fires with a `MaxReached` variant, it schedules a reset. You get auto-recovery with the simple, linear control flow the runtime gives you.
+- **Pattern A — `await` then `match`** — wait for the remote result in the same method. `.await` yields while the call runs; when it completes you branch on `Ok`/`Err`.
+- **Pattern B — `spawn` + `on_error`** — schedule the remote call and return. If it fails, the runtime invokes your `#[private]` callback in a **separate activation**.
+- **Putting it together** — both paths detect `MaxReached` and reset; A keeps everything in one call chain, B splits "fire" and "recover on failure" across activations.
 
 This step is where "errors as values" starts paying off: you can pattern-match on another contract's failures as easily as on your own.
 

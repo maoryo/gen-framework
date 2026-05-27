@@ -19,7 +19,7 @@
 //
 // TWO ERROR-HANDLING PATTERNS:
 //
-//   Pattern A — Await + Match (synchronous flow):
+//   Pattern A — Await + Match (inline in one method):
 //     let result = client.root.remote.increment().await;
 //     match result {
 //         Ok(value) => Ok(value),
@@ -27,13 +27,14 @@
 //             if let Some(MaxReached { .. }) = gvm_error.try_as() { ... }
 //         }
 //     }
-//     Pro: Caller waits for the result and handles it inline.
-//     Con: Blocks until the remote call completes.
+//     Pro: Handle Ok/Err in the same method once the remote call finishes.
+//     Con: `.await` yields this activation; you return to the caller only after
+//          that chain completes.
 //
 //   Pattern B — Spawn + Callback (fire-and-forget):
 //     genie::spawn(client.root.remote.increment())
 //         .on_error(Self::callbacks().on_increment_error);
-//     Pro: Non-blocking. Good for "best effort" operations.
+//     Pro: Return right after scheduling; failure handling runs in a later activation.
 //     Con: Caller doesn't see the result directly.
 //
 // IMPORTANT — STORAGE ACROSS AWAIT:
@@ -111,7 +112,7 @@ pub mod async_error_handling {
                 let root_component_id = self.sub_component_id.root_component_id();
                 let client = CustomErrorsClient::new(root_component_id);
 
-                // `genie::spawn(future)` fires the call without waiting for the result.
+                // `genie::spawn(future)` schedules the call; this method does not `.await` the result.
                 // `.on_error(callback)` registers a handler invoked if the call fails.
                 // `Self::callbacks()` returns auto-generated callback refs for THIS component.
                 genie::spawn(client.root.remote.increment())

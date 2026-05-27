@@ -53,7 +53,7 @@ depends on the directory you run it from:
 gen genie init-contract \
   --name my-contract \
   --components 2 \
-  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.13.0
+  --gen-framework-path https://github.com/gen-bc/gen-framework-preview#v0.14.0
 ```
 
 To list available release versions (tags):

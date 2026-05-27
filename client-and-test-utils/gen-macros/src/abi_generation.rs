@@ -1088,7 +1088,7 @@ impl<'a> TypeCollector<'a> {
         Ok(AbiValueType::array(inner, length))
     }
 
-    fn register_option_type(&mut self, _type_name: String, inner: AbiValueType) -> AbiValueType {
+    fn register_option_type(&self, _type_name: String, inner: AbiValueType) -> AbiValueType {
         // Return the Option type inline - don't register as a named type definition.
         // Options are handled inline by the client SDK and don't need separate definitions.
         AbiValueType::option(inner)

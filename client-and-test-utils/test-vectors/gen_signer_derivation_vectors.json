@@ -1,0 +1,30 @@
+{
+  "_comment": "Frozen signer derivation fixtures for deterministic Ed25519 SLIP-0010 path coverage. These values come from public BIP-39 test mnemonics and are not secrets.",
+  "mnemonic_phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "cases": [
+    {
+      "path": "m/44'/218'/0'/0/0",
+      "private_key_hex": "6a90cfe7cbca0d933cd40822d3377ed9977183cd2659cfe3cd13c8497028d308",
+      "public_key_hex": "1c7b7ff01f8f3ccf7b9e0432bf2290b60c3d712b5d1eaaea9b68a079768e4634",
+      "entity_id_hex": "da9d112e70bad55651c9e84d2b1826debfe31cd9333b131131129b35c9fd2634",
+      "signable_buffer_hex": "01010000007b000000000000000000000000000000000000000000000000000000000000006400000000000000010000000093e28eee8f09ca0f810a0dc38584fb5ce25794de2c315ddb24874e01e979d058",
+      "signature_hex": "5593bdea75222db1dff1860e6165daa51c25748fc9807eff6afb97c7641cd7d59de43a461028895a2b269f1efd9de84479a6994bba3cce389e88a217dbbcb800"
+    },
+    {
+      "path": "m/44'/218'/0'/0/1",
+      "private_key_hex": "58e5a7aab60e887dce633c7553c414974260dc06a20b57bd09723e0631a06459",
+      "public_key_hex": "1621ef8bcbecd70c71dc1388bcbce3c2eeb9418ae80aae41a9e9060ce0a60d6f",
+      "entity_id_hex": "aabacd57789a4f8d16b8038b0c9e8b1ad0bbedbecc3ee0c38a1cb59e772a10f9",
+      "signable_buffer_hex": "01010000007b000000000000000000000000000000000000000000000000000000000000006400000000000000010000000093e28eee8f09ca0f810a0dc38584fb5ce25794de2c315ddb24874e01e979d058",
+      "signature_hex": "5c69f5b5fd404b945d2033033f04ad3329c216f551f0373b082a50f35458334c7b8d5dc29892fd65c43c7192f4de8f65dd1596fbc5362c495a3954989bc2ba0f"
+    },
+    {
+      "path": "m/44'/218'/1'/0/0",
+      "private_key_hex": "034a31269394c8da4316f4b46ccf9d39e30990fcfa9ba8884cde53181f1ae418",
+      "public_key_hex": "ade151ff59887cf35580e9b4ac3caf5844590dde820b7f8fdb3ee63441b4eb79",
+      "entity_id_hex": "e9c9308e7429c9c62b49adfbed67d7a4466c96a5fff8daefc8560065598c84fe",
+      "signable_buffer_hex": "01010000007b000000000000000000000000000000000000000000000000000000000000006400000000000000010000000093e28eee8f09ca0f810a0dc38584fb5ce25794de2c315ddb24874e01e979d058",
+      "signature_hex": "f54747aee7ffc0dde3e2e1903fbfe3b8f1ff62cff3c6eb04faf5386a7228a2ef46a97f4dda71130b43718607854ad8d28cc321b12dd6928a457c3af8f83ddb0a"
+    }
+  ]
+}

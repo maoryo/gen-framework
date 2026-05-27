@@ -10,13 +10,14 @@ transaction. It's aimed at users who want to interact with Gen without writing R
 code — operators, end-users, and anyone driving the chain from a shell.
 
 For exhaustive command-by-command reference (every flag, every output shape) see
-[`cli/gen-cli/README.md`](../../cli/gen-cli/README.md). This guide is the on-ramp;
+[`CLI_DEEP_DIVE.md`](CLI_DEEP_DIVE.md). This guide is the on-ramp;
 that one is the manual.
 
 ## Contents
 
 - [Prerequisites](#prerequisites)
 - [Verify the Install](#verify-the-install)
+- [Upgrading to a Newer Release](#upgrading-to-a-newer-release)
 - [Create Your First Wallet](#create-your-first-wallet)
 - [Connect to a Chain](#connect-to-a-chain)
 - [Get Some GEN](#get-some-gen)
@@ -51,6 +52,20 @@ are:
 single-node chain locally for development. Other node operations (full-nodes,
 split manager/agent processes for production deployments) are grouped under
 `gen service` — see [Running a Node](#running-a-node).
+
+## Upgrading to a Newer Release
+
+If `gen --version` shows an older release, upgrade in place:
+
+```bash
+gen --upgrade
+```
+
+This downloads the latest binary for your platform from the framework release
+repo, verifies its checksum, and replaces the installed `gen` binary. Run
+`gen --version` again to confirm. See
+[Upgrading (Existing Users)](../README.md#upgrading-existing-users) in the
+framework README for notes on devcontainer / Codespaces users.
 
 ## Create Your First Wallet
 
@@ -98,7 +113,7 @@ gen wallet export private-key alice --unsafe # prints the raw key — guard care
 ```
 
 For deeper coverage (encryption defaults, derivation paths, advanced storage
-modes), see [`cli/client/src/WALLET.md`](../../cli/client/src/WALLET.md).
+modes), see [`WALLET_DEEP_DIVE.md`](WALLET_DEEP_DIVE.md).
 
 ## Connect to a Chain
 
@@ -232,7 +247,7 @@ gen wallet sign-and-submit-activation    # convenience: sign + submit in one cal
 ```
 
 The unsigned bytes are the canonical artifact moved between parties. Full reference
-in [`cli/gen-cli/README.md`](../../cli/gen-cli/README.md#detached-activation-command-reference).
+in [`CLI_DEEP_DIVE.md`](CLI_DEEP_DIVE.md#detached-activation-command-reference).
 
 ## Running a Node
 
@@ -248,13 +263,13 @@ default RPC port. It's the same command used for "Local development" above.
 
 Other `gen service` subcommands cover full-node operation and split
 manager/agent processes for production deployments — see
-[`cli/gen-cli/README.md`](../../cli/gen-cli/README.md#node-commands) for the
+[`CLI_DEEP_DIVE.md`](CLI_DEEP_DIVE.md#node-commands) for the
 full command surface, config resolution rules, and per-command flags.
 
 ## Further Reading
 
-- [`cli/gen-cli/README.md`](../../cli/gen-cli/README.md) — Full command reference: every subcommand, every flag, the JSON output envelope, RPC config resolution rules, troubleshooting catalog.
-- [`cli/client/src/WALLET.md`](../../cli/client/src/WALLET.md) — Wallet operations in depth: encrypted portable bundles, derivation paths, account locator vs entity ID, advanced storage modes.
+- [`CLI_DEEP_DIVE.md`](CLI_DEEP_DIVE.md) — Full command reference: every subcommand, every flag, the JSON output envelope, RPC config resolution rules, troubleshooting catalog.
+- [`WALLET_DEEP_DIVE.md`](WALLET_DEEP_DIVE.md) — Wallet operations in depth: encrypted portable bundles, derivation paths, account locator vs entity ID, advanced storage modes.
 - [Client SDK Onboarding](CLIENT_SDK.md) — for moving past one-shot CLI commands into Rust scripts that build, sign, and submit programmatically.
 
 ---

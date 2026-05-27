@@ -1,6 +1,11 @@
 node_modules/
 dist/
+packages/*/dist/
 *.tsbuildinfo
 .yarn/*
 !.yarn/releases
 !.yarn/plugins
+packages/*/src/**/*.js
+packages/*/src/**/*.js.map
+packages/*/src/**/*.d.ts
+packages/*/src/**/*.d.ts.map

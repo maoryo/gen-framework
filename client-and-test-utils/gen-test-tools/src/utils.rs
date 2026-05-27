@@ -23,6 +23,42 @@ async fn check_grpc_health(endpoint: &Endpoint, service_name: &str) -> Option<()
 
 const VALIDATOR_GRPC_HEALTH_SERVICE_NAME: &str = "gen.rpc.v1.GenRpc";
 
+/// Performs a single JSON-RPC readiness probe against the validator.
+pub(crate) async fn probe_rpc_ready_once(rpc_url: &str, attempt_timeout: Duration) -> bool {
+    if let Ok(client) = new_json_rpc_client(
+        ClientConfig::builder()
+            .server_url(rpc_url.to_owned())
+            .build(),
+    ) {
+        return matches!(
+            timeout(
+                attempt_timeout,
+                client.get_block(GetBlockRequest::new(BlockIndex::from(0u64))),
+            )
+            .await,
+            Ok(Ok(_))
+        );
+    }
+
+    false
+}
+
+/// Performs a single gRPC readiness probe against the validator health service.
+pub(crate) async fn probe_grpc_ready_once(grpc_url: &str, attempt_timeout: Duration) -> bool {
+    if let Ok(endpoint) = Endpoint::from_shared(grpc_url.to_owned()) {
+        return matches!(
+            timeout(
+                attempt_timeout,
+                check_grpc_health(&endpoint, VALIDATOR_GRPC_HEALTH_SERVICE_NAME),
+            )
+            .await,
+            Ok(Some(()))
+        );
+    }
+
+    false
+}
+
 /// Waits for the RPC endpoint to become reachable.
 ///
 /// Polls the RPC endpoint until a successful response is received or the timeout is reached.
@@ -51,22 +87,9 @@ pub(crate) async fn wait_for_rpc_ready(
             return None;
         }
 
-        // Try to create a client and call a simple RPC method
-        if let Ok(client) = new_json_rpc_client(
-            ClientConfig::builder()
-                .server_url(rpc_url.to_owned())
-                .build(),
-        ) {
-            // Try to get block 0 - if the validator is ready, this should work
-            let attempt_timeout = remaining.min(Duration::from_secs(5));
-            if let Ok(Ok(_)) = timeout(
-                attempt_timeout,
-                client.get_block(GetBlockRequest::new(BlockIndex::from(0u64))),
-            )
-            .await
-            {
-                return Some(Instant::now());
-            }
+        let attempt_timeout = remaining.min(Duration::from_secs(5));
+        if probe_rpc_ready_once(rpc_url, attempt_timeout).await {
+            return Some(Instant::now());
         }
 
         tokio::time::sleep(remaining.min(poll_interval)).await;
@@ -102,17 +125,9 @@ pub(crate) async fn wait_for_grpc_ready(
             return None;
         }
 
-        if let Ok(endpoint) = Endpoint::from_shared(grpc_url.to_owned()) {
-            let attempt_timeout = remaining.min(Duration::from_secs(5));
-            let ready = timeout(
-                attempt_timeout,
-                check_grpc_health(&endpoint, VALIDATOR_GRPC_HEALTH_SERVICE_NAME),
-            )
-            .await;
-
-            if ready == Ok(Some(())) {
-                return Some(Instant::now());
-            }
+        let attempt_timeout = remaining.min(Duration::from_secs(5));
+        if probe_grpc_ready_once(grpc_url, attempt_timeout).await {
+            return Some(Instant::now());
         }
 
         tokio::time::sleep(remaining.min(poll_interval)).await;

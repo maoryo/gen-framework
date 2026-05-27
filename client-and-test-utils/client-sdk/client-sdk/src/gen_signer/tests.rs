@@ -253,6 +253,13 @@ fn entity_id_derivation_is_deterministic_and_wire_compatible() {
 }
 
 #[test]
+fn account_is_derived_from_the_signer_entity_id() {
+    let signer = GenSigner::generate();
+
+    assert_eq!(signer.account(), signer.entity_id().into());
+}
+
+#[test]
 fn entity_id_signer_wraps_entity_id() {
     let signer = GenSigner::generate();
     let eid_signer = signer.entity_id_signer();

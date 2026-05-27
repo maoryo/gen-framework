@@ -15,8 +15,8 @@
 //     with type-safe wrappers for each component type
 //
 // COMPONENT MODEL:
-//   A Gen contract can have multiple component types. The root is special
-//   (index 0, created at deploy). Non-root components must be *installed*:
+//   A Gen contract can have multiple component types. The root is special: exactly
+//   one per contract, deployed via `#[deploy]` (index 0). Non-root components must be *installed*:
 //
 //   1. Someone requests installation → root's `installation_request()` is called
 //   2. Root approves (returns Ok) or rejects
@@ -29,8 +29,8 @@
 //   `Self::root_client()` and can be used as method parameters for type safety.
 //
 // LOCAL vs REMOTE:
-//   - `.local.method()` — synchronous, same entity, atomic rollback on panic
-//   - `.remote.method().await` — asynchronous, any entity, state committed at yield
+//   This step uses `.remote...await` (cross-entity here). `.local` (same entity) is the
+//   other option — not used in this step.
 // ============================================================================
 
 #![no_std]
@@ -51,7 +51,7 @@ pub mod multi_component {
             // `#[installation_request]` is required when your contract has non-root
             // components. It lets the root component approve or reject installation.
             // The first parameter is the auto-generated component enum.
-            // Return Ok(value) to approve — the value is passed to #[install].
+            // Return Ok(value) to approve. The return value is passed to `#[install]`.
             // Return Err(...) to reject.
             #[installation_request]
             pub async fn installation_request(
@@ -60,6 +60,7 @@ pub mod multi_component {
             ) -> Result<()> {
                 Ok(())
             }
+
             #[deploy]
             pub async fn deploy() -> Result<Self> {
                 Ok(Self { counter: 0 })
@@ -103,7 +104,7 @@ pub mod multi_component {
             }
 
             // `#[owner]` — only the resetter's owner can call this.
-            // `Self::root_client()` returns a typed client pointing at the root
+            // `Self::root_client()` returns a typed client for the root
             // component of the same contract instance. Under the hood, it uses
             // the auto-generated `self_refs::Root` type for validation.
             // `.remote.reset()` is an async cross-component call.

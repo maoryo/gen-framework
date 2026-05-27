@@ -13,11 +13,12 @@ accounts and submit transactions with the `gen` CLI.
     - [1A) GitHub Codespaces](#1a-github-codespaces)
     - [1B) Local Devcontainer (VS Code / Cursor)](#1b-local-devcontainer-vs-code--cursor)
   - [Flow 2: Local Toolchain + `gen` Binary (No Devcontainer)](#flow-2-local-toolchain--gen-binary-no-devcontainer)
+- [Upgrading (Existing Users)](#upgrading-existing-users)
 - [Choose Your Path](#choose-your-path)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.13.0**.
-> All commands below use this version. To use a different version, replace `0.13.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.14.0**.
+> All commands below use this version. To use a different version, replace `0.14.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -78,7 +79,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -150,6 +151,7 @@ You only run it once. Pick one of the two flows — they are independent.
   If Docker is not installed, install Docker Desktop first: <https://www.docker.com/products/docker-desktop/>.
 
 - Dev Containers extension installed in VS Code/Cursor: <https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers>.
+  This extension is what surfaces the **Reopen in Container** action in step 4 below — without it, the option will not appear.
 
 ##### Steps
 
@@ -158,7 +160,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -177,7 +179,9 @@ You only run it once. Pick one of the two flows — they are independent.
    cursor .
    ```
 
-4. Click **Reopen in Container**.
+4. Click **Reopen in Container**. If you don't see this option, install the
+   [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+   and reload the window.
 5. Continue at [Choose Your Path](#choose-your-path).
 
 If `GH_TOKEN` is missing, devcontainer setup now fails explicitly so the
@@ -210,7 +214,7 @@ contract project):
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.13.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.13.0
+   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.14.0
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -236,21 +240,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.13.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
@@ -270,6 +274,80 @@ If you prefer to install manually:
 
 </details>
 
+## Upgrading (Existing Users)
+
+There are three independent upgrade activities — apply the ones that match
+your setup, and keep all three at the same release tag:
+
+1. **The `gen` CLI binary** on your machine — for local-toolchain users, or
+   for devcontainer / Codespaces users who want a quick in-container bump
+   without rebuilding.
+2. **The devcontainer bundle** (`.devcontainer/`, `.vscode/`, `scripts/`,
+   `.gen-framework-version`) — for devcontainer / Codespaces users only.
+   The rebuild's `post-create.sh` reinstalls `gen` to the new release
+   automatically, so devcontainer / Codespaces users typically do this
+   *instead of* step 1.
+3. **The framework / SDK crates** your project depends on via Cargo —
+   needed by any project that consumes the SDK.
+
+### Upgrade the `gen` CLI binary
+
+```bash
+gen --upgrade
+```
+
+Downloads the latest `gen` binary for your platform, verifies its checksum,
+and replaces the binary in place. Run `gen --version` afterwards to confirm.
+
+- **Devcontainer / Codespaces users:** running `gen --upgrade` inside the
+  container bumps just the binary on the container's writable layer — it does
+  not survive a `Rebuild Container`. To make the upgrade persist across
+  rebuilds, refresh the bundle (next section).
+- **Local-toolchain users** who installed via `install.sh`: `gen --upgrade`
+  is the fastest path; re-running `install.sh --version v<NEW>` also works.
+
+### Refresh the devcontainer bundle (devcontainer / Codespaces only)
+
+Picks up any changes to `.devcontainer/`, `.vscode/`, or `scripts/` between
+releases, and re-pins the in-container `gen` install via the bundle's
+version-templated `post-create.sh`. Run these from your **workspace root**
+(host or container — the workspace is a bind mount):
+
+1. Download and extract the new bundle (overwrites `.devcontainer/`,
+   `.vscode/`, `scripts/`, and `.gen-framework-version`):
+
+   ```bash
+   gh release download v<NEW> -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
+   ```
+
+2. Commit the refresh so the version pin is tracked:
+
+   ```bash
+   git add .devcontainer .vscode scripts .gen-framework-version
+   git commit -m "Bump devcontainer bundle to v<NEW>"
+   ```
+
+3. Rebuild the container so the new `post-create.sh` runs:
+   - VS Code / Cursor: Command Palette → **Dev Containers: Rebuild Container**.
+   - Codespaces: Command Palette → **Codespaces: Rebuild Container**.
+
+Named-volume caches survive the rebuild (`~/.cargo`, `~/.rustup`,
+`~/.config/gh`, `devcontainer_target`), so Rust toolchains, cargo registry,
+and `gh` auth don't re-fetch.
+
+### Upgrade the framework / SDK crates in your project
+
+The framework crates (`genie`, `client-sdk`, `client-sdk-macros`,
+`gen-test-tools`, …) are git dependencies pinned to a release tag in your
+`Cargo.toml`. Bump the `tag` value to the new version and run `cargo update`.
+Keep the CLI version and the crate tag in sync — running an older `gen`
+against contracts built with newer SDK crates (or vice versa) is not
+supported.
+
+> Access to private releases requires a GitHub token that can read
+> `gen-bc/gen-framework-preview` — the same token used during initial setup.
+
 ## Choose Your Path
 
 Setup done. Pick the toolkit that matches what you want to do next — each path
@@ -278,7 +356,7 @@ action, plus links to the full reference docs once you're ready.
 
 | If you want to... | Onboarding guide | Reference docs |
 |---|---|---|
-| Manage a wallet, send transactions, run a node | [CLI](developer-guide/CLI.md) | [gen-cli](../cli/gen-cli/README.md), [WALLET](../cli/client/src/WALLET.md) |
+| Manage a wallet, send transactions, run a node | [CLI](developer-guide/CLI.md) | [CLI_DEEP_DIVE](developer-guide/CLI_DEEP_DIVE.md), [WALLET_DEEP_DIVE](developer-guide/WALLET_DEEP_DIVE.md) |
 | Write a script or app that talks to the chain | [Client SDK](developer-guide/CLIENT_SDK.md) | [client-sdk](client-and-test-utils/client-sdk/README.md) |
 | Write smart contracts in Rust | [Smart Contracts](developer-guide/SMART_CONTRACTS.md) | [example-contracts](contract-libs/example-contracts/README.md), [genie](contract-libs/genie/README.md) |
 

@@ -1,0 +1,19 @@
+{
+  "name": "@gen/wire-internal",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.2.0",
+    "@scure/base": "2.0.0",
+    "borsh": "2.0.0"
+  }
+}

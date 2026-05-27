@@ -12,6 +12,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@gen/rpc-types": "workspace:*"
+    "@gen/rpc-types": "workspace:0.1.0"
   }
 }

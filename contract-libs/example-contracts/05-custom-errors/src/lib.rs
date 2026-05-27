@@ -16,11 +16,7 @@
 //   Contracts return `genie::Result<T>`, which wraps `GenieError`. Custom
 //   error types let callers programmatically match on specific failures
 //   (see Step 6 for the caller side with `gvm_error.try_as()`).
-//
-//   IMPORTANT: Returning `Err(...)` does NOT roll back state changes.
-//   Only panics trigger rollback. If you need atomic failure, use `panic!`
-//   or `assert_ok!`. For recoverable errors, return `Err` and let the
-//   caller decide.
+//   NOTE: Returning `Err` is NOT a revert — state is not rolled back.
 //
 // DEPLOY WITH PARAMETERS:
 //   The `deploy()` method now takes a `max` parameter, showing that contract
@@ -94,7 +90,6 @@ pub mod custom_errors {
                 Ok(self.counter)
             }
 
-            // `#[private]` — only callable by the resetter component (same contract).
             #[private]
             pub fn reset(&mut self) -> Result<u64> {
                 let pre_reset_value = self.counter;

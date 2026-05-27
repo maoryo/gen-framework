@@ -21,5 +21,8 @@ gen-digest = { path = "../gen-digest", default-features = false }
 strum = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+defmt = { workspace = true }
+
 [lints]
 workspace = true

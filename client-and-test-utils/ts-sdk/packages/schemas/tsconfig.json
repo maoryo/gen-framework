@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true,
+    "paths": {
+      "@gen/wire-internal": ["../wire-internal/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../wire-internal" }
+  ]
+}

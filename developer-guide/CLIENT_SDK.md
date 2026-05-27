@@ -46,13 +46,13 @@ cd my-gen-script
 ```
 
 Edit `Cargo.toml` and add the SDK as a git dependency pinned to the framework
-release you intend to target. Use the same `0.13.0` you used in
+release you intend to target. Use the same `0.14.0` you used in
 the [framework README](../README.md) setup.
 
 > **Why a git URL and not crates.io?** Gen Framework crates are not (yet)
 > published to crates.io. We currently use the
 > [`gen-bc/gen-framework-preview`](https://github.com/gen-bc/gen-framework-preview)
-> repo as the distribution channel — every release tag (`v0.13.0`
+> repo as the distribution channel — every release tag (`v0.14.0`
 > and friends) is an exported workspace you depend on directly via Cargo's
 > `git = ...` source. Once Gen ships to crates.io this will switch to a
 > normal `version = ...` reference; for now, every dependency below points at
@@ -60,8 +60,8 @@ the [framework README](../README.md) setup.
 
 ```toml
 [dependencies]
-client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.13.0", features = ["http"] }
-client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.13.0" }
+client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.14.0", features = ["http"] }
+client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.14.0" }
 tokio = { version = "1", features = ["full"] }
 borsh = "1"
 serde = { version = "1", features = ["derive"] }
@@ -150,7 +150,7 @@ in your script:
 
 ```bash
 gen wallet create my-script-wallet
-gen wallet export private-key my-script-wallet --unsafe --json
+gen wallet export private-key my-script-wallet --unsafe
 ```
 
 In code:
@@ -277,16 +277,20 @@ pub fn balance(&self) -> Result<AmountInSubunits>
 their inner type — the `borsh` dep added in the initial setup is enough:
 
 ```rust
-use client_sdk::{GenClient, GenSigner};
+use client_sdk::GenClient;
 use client_sdk::payload::{ViewPayload, encode_args};
+use client_sdk::types::{GvmAccount, GvmContract};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gen_client = GenClient::new_json_rpc("http://127.0.0.1:8080")?;
-    let signer = GenSigner::from_private_key_hex("<your 0x-prefixed key>")?;
 
-    // Your wallet's GEN holder, e.g. from `gen wallet show`.
-    let holder_component_id = "grd@<holder_component_id>".parse()?;
+    // Account locator from `gen wallet show --account-address-only`.
+    let account: GvmAccount = "grd@<your-account-locator>".parse()?;
+    // GEN token contract id (or any FT contract id you want to query).
+    let token_contract: GvmContract = "grd@<token-contract-id>".parse()?;
+
+    let holder_component_id = account.component_id_for(token_contract, None);
 
     // 1. balance() takes no args, so we encode the unit value.
     let args_bytes = encode_args(&())?;
@@ -296,7 +300,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .component_id(holder_component_id)
         .function("balance")
         .args_bytes(args_bytes)
-        .sender_account(signer.account())
+        .sender_account(account)
         .build();
     let result_bytes = gen_client.view(&payload).await?;
 
@@ -307,8 +311,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`signer.account()` is the `GvmAccount` the signer's key derives — view calls
-take it as the caller identity even though they don't change state.
+Views are read-only, so no signer is needed — `sender_account` is just the
+caller identity used for attribution.
 
 ## Your First Write Call
 
@@ -424,8 +428,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &holder_abi,
         "transfer",
         json!({
-            "amount": "100",
-            "destination": "grd@<recipient_holder_component_id>",
+            "amount": ["100"],
+            "destination": "grd@<part1>,grd@<part2>,grd@<part3>,grd@<part4>",
         }).as_object().unwrap(),
     )?;
     let activation_payload = ActivationPayload::builder()
@@ -449,7 +453,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 `encode_args_from_object` validates the JSON shape against the ABI: missing
 fields, extras, or type mismatches surface as `DynamicCodecError`. The names
 and types you pass in the JSON object must match what the ABI declares — dump
-it with `gen client get-abi-by-contract-id --contract-id grd@... --json` to
+it with `gen client get-abi-by-contract-id --contract grd@... --json` to
 see the canonical shape.
 
 ## Step Up to Typed Clients
@@ -491,7 +495,7 @@ If the contract is already deployed somewhere you have RPC access to:
 
 ```bash
 # By deployed contract id
-gen client get-abi-by-contract-id --contract-id grd@... --json > artifacts/my_contract.json
+gen client get-abi-by-contract-id --contract grd@... --json > artifacts/my_contract.json
 
 # Or by pushed code id (before deploy)
 gen client get-abi-by-contract-code-id --contract-code-id grd@... --json > artifacts/my_contract.json

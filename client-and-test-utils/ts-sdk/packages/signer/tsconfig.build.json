@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@gen/payloads": ["../payloads/dist/index.d.ts"],
+      "@gen/schemas": ["../schemas/dist/index.d.ts"],
+      "@gen/wire-internal": ["../wire-internal/dist/index.d.ts"]
+    }
+  },
+  "references": [
+    { "path": "../wire-internal" },
+    { "path": "../schemas" },
+    { "path": "../payloads" }
+  ],
+  "exclude": ["src/**/*.test.ts", "src/**/*.e2e.test.ts"]
+}

@@ -220,8 +220,8 @@ fi
 
 # --- Gen CLI bash completions ---
 if command -v gen &>/dev/null; then
-    COMPLETIONS_LINE='eval "$(gen completions bash)"'
-    if ! grep -qF 'gen completions bash' "${HOME}/.bashrc" 2>/dev/null; then
+    COMPLETIONS_LINE='eval "$(gen --generate-shell-completions bash)"'
+    if ! grep -qF 'gen --generate-shell-completions bash' "${HOME}/.bashrc" 2>/dev/null; then
         echo "${COMPLETIONS_LINE}" >> "${HOME}/.bashrc"
         echo "gen CLI bash completions added to .bashrc"
     fi

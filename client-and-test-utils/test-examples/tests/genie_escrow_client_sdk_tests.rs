@@ -16,7 +16,7 @@ pub mod fungible_token {}
 pub mod escrow {}
 
 #[tokio::test]
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-944 - https://linear.app/genlabs/issue/GVM-944"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 async fn install_local_escrow_with_validator_cli() {
     info!("Running escrow client-sdk example against a validator");
 

@@ -277,20 +277,24 @@ pub enum AbiExtractionError {
     ArtifactBuild(#[from] RiscvCodeArtifactError),
 }
 
-/// Typed 128-bit digest for a [`RiscvCodeArtifact`].
+/// Typed 256-bit digest for a [`RiscvCodeArtifact`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, BorshSerialize, BorshDeserialize)]
-pub struct RiscvCodeArtifactDigest([u8; 16]);
+pub struct RiscvCodeArtifactDigest([u8; 32]);
+
+// Locked at 32 bytes (full SHA-256) - narrower digests admit feasible
+// (~2^64) birthday collisions on the consensus-relevant code-cache key.
+static_assertions::const_assert_eq!(size_of::<RiscvCodeArtifactDigest>(), 32);
 
 impl RiscvCodeArtifactDigest {
-    pub fn new(bytes: [u8; 16]) -> Self {
+    pub fn new(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
-    pub fn as_bytes(&self) -> &[u8; 16] {
+    pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 
-    pub fn into_inner(self) -> [u8; 16] {
+    pub fn into_inner(self) -> [u8; 32] {
         self.0
     }
 }
@@ -301,13 +305,13 @@ impl AsRef<[u8]> for RiscvCodeArtifactDigest {
     }
 }
 
-impl From<[u8; 16]> for RiscvCodeArtifactDigest {
-    fn from(bytes: [u8; 16]) -> Self {
+impl From<[u8; 32]> for RiscvCodeArtifactDigest {
+    fn from(bytes: [u8; 32]) -> Self {
         Self::new(bytes)
     }
 }
 
-impl From<RiscvCodeArtifactDigest> for [u8; 16] {
+impl From<RiscvCodeArtifactDigest> for [u8; 32] {
     fn from(digest: RiscvCodeArtifactDigest) -> Self {
         digest.into_inner()
     }
@@ -364,7 +368,7 @@ impl BorshDeserialize for RiscvCodeArtifact {
 impl GenSafeSerialize for RiscvCodeArtifact {}
 
 impl RiscvCodeArtifact {
-    /// Computes a deterministic 128-bit digest from ELF bytes and entry-point metadata.
+    /// Computes a deterministic 256-bit digest from ELF bytes and entry-point metadata.
     ///
     /// This is a pure function and does not mutate the artifact.
     /// Use [`Self::populate_digest`] to write the computed value back into the artifact.
@@ -383,14 +387,9 @@ impl RiscvCodeArtifact {
             let name_bytes = name.as_bytes();
             hasher.update((name_bytes.len() as u64).to_le_bytes());
             hasher.update(name_bytes);
-            // Keep an explicit boundary between name and config hash payload.
-            hasher.update([0x00]);
             config.hash_digest(&mut hasher);
         }
-        let digest_256 = hasher.finalize();
-        let mut digest = [0_u8; 16];
-        digest.copy_from_slice(&digest_256[..16]);
-        RiscvCodeArtifactDigest::new(digest)
+        RiscvCodeArtifactDigest::new(hasher.finalize().into())
     }
 
     pub fn digest(&self) -> Option<RiscvCodeArtifactDigest> {

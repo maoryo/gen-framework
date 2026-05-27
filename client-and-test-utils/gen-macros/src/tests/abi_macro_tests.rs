@@ -2547,7 +2547,7 @@ pub(crate) mod tests {
 
         for _ in 0..method_count {
             let (expected, method_code) =
-                generate_random_method(rng, &mut struct_names, &mut used_method_names);
+                generate_random_method(rng, &mut struct_names, &used_method_names);
             used_method_names.insert(expected.name.clone());
             expected_methods.push(expected);
             method_impls.push(method_code);
@@ -2634,7 +2634,7 @@ pub(crate) mod tests {
     fn generate_random_method(
         rng: &mut impl Rng,
         struct_names: &mut Vec<String>,
-        used_method_names: &mut HashSet<String>,
+        used_method_names: &HashSet<String>,
     ) -> (ExpectedMethod, String) {
         let visibilities = ["view", "private", "public", "owner"];
         let visibility = visibilities[rng.random_range(0..visibilities.len())];

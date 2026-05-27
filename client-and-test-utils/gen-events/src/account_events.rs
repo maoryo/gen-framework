@@ -31,13 +31,19 @@ pub struct PushedArtifact {
     code_id: GvmComponentCodeId,
     name: String,
     name_truncated: bool,
-    digest: [u8; 16],
+    digest: [u8; 32],
 }
+
+// Locks `PushedArtifact.digest` to exactly `[u8; 32]`. Narrower digests
+// admit feasible (~2^64) birthday collisions on the consensus-relevant
+// code-cache key; see SEC-112. This guard also keeps the wire format in
+// sync with the indexer's `code_digest_t BYTEA CHECK length=32` domain.
+const _: fn(&PushedArtifact) -> &[u8; 32] = |a| &a.digest;
 
 impl PushedArtifact {
     /// Constructs a new `PushedArtifact`, truncating `name` at a UTF-8
     /// safe boundary if it exceeds [`MAX_ARTIFACT_NAME_BYTES`].
-    pub fn new(code_id: GvmComponentCodeId, mut name: String, digest: [u8; 16]) -> Self {
+    pub fn new(code_id: GvmComponentCodeId, mut name: String, digest: [u8; 32]) -> Self {
         let name_truncated = name.len() > MAX_ARTIFACT_NAME_BYTES;
         if name_truncated {
             let boundary = name.floor_char_boundary(MAX_ARTIFACT_NAME_BYTES);
@@ -63,7 +69,7 @@ impl PushedArtifact {
         self.name_truncated
     }
 
-    pub fn digest(&self) -> [u8; 16] {
+    pub fn digest(&self) -> [u8; 32] {
         self.digest
     }
 }

@@ -1,0 +1,19 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../..",
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": [
+    "./**/*.ts",
+    "../src/**/*.ts",
+    "../../payloads/src/**/*.ts",
+    "../../signer/src/**/*.ts",
+    "../../wire-internal/src/**/*.ts",
+    "../../rpc-client/src/**/*.ts",
+    "../../rpc-types/src/**/*.ts"
+  ]
+}

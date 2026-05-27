@@ -6,13 +6,16 @@
 use bon::Builder;
 use gen_rpc_client::{ClientConfig, HttpClient, new_json_rpc_client};
 use std::path::PathBuf;
+use std::process::Command as StdCommand;
+use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use tokio::process::{Child, Command};
+use tokio::time::sleep;
 
 use crate::DEFAULT_READY_TIMEOUT;
 use crate::DEFAULT_RPC_PORT;
-use crate::utils::{wait_for_grpc_ready, wait_for_rpc_ready};
+use crate::utils::{probe_grpc_ready_once, probe_rpc_ready_once};
 
 /// Error type for validator subprocess operations.
 #[derive(Error, Debug)]
@@ -29,9 +32,17 @@ pub enum ValidatorSubprocessError {
     #[error("validator gRPC did not become ready within {0:?}")]
     GrpcReadyTimeout(Duration),
 
+    /// Startup failed because another process is already listening on the validator port.
+    #[error("{message}")]
+    ExistingValidatorDetected { message: String },
+
     /// The subprocess exited unexpectedly.
     #[error("validator subprocess exited unexpectedly with code: {0:?}")]
     UnexpectedExit(Option<i32>),
+
+    /// Failed to inspect the subprocess exit state while waiting for readiness.
+    #[error("failed to inspect validator subprocess status: {0}")]
+    ProcessStatusCheckFailed(std::io::Error),
 
     /// Failed to connect to the RPC endpoint.
     #[error("failed to connect to RPC endpoint: {0}")]
@@ -59,6 +70,18 @@ pub struct ValidatorSubprocessConfig {
     ready_timeout: Duration,
     /// Working directory for the subprocess.
     working_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ListeningProcessInfo {
+    pid: u32,
+    command: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum ReadinessProbeKind {
+    Rpc,
+    Grpc,
 }
 
 fn default_rpc_url() -> String {
@@ -176,21 +199,21 @@ impl ValidatorSubprocess {
         // Enable process killing when the Child handle is dropped
         cmd.kill_on_drop(true);
 
-        let child = cmd.spawn().map_err(ValidatorSubprocessError::SpawnFailed)?;
-        let pid = child.id().expect("child process should have a PID");
+        let mut child = cmd.spawn().map_err(ValidatorSubprocessError::SpawnFailed)?;
+        let pid = child.id().ok_or_else(|| {
+            ValidatorSubprocessError::ConfigError(
+                "validator subprocess started without a PID".to_owned(),
+            )
+        })?;
 
         eprintln!("Validator subprocess started with pid={pid}");
 
         // Wait for the validator to become ready
         let wait_start = Instant::now();
-        let ready_at = match wait_for_rpc_ready(config.rpc_url(), config.ready_timeout()).await {
-            Some(rpc_ready_instant) => rpc_ready_instant,
-            None => {
-                return Err(ValidatorSubprocessError::ReadyTimeout(
-                    config.ready_timeout(),
-                ));
-            }
-        };
+        let ready_at =
+            wait_for_validator_rpc_ready(&mut child, config.rpc_url(), config.ready_timeout())
+                .await?;
+        ensure_listener_owned_by_child(config.rpc_url(), pid)?;
 
         eprintln!(
             "Validator subprocess is ready: rpc_url={}, elapsed_ms={}",
@@ -200,12 +223,8 @@ impl ValidatorSubprocess {
 
         let grpc_wait_start = Instant::now();
         let grpc_timeout = config.ready_timeout().saturating_sub(wait_start.elapsed());
-        let grpc_ready_at = match wait_for_grpc_ready(config.rpc_url(), grpc_timeout).await {
-            Some(grpc_ready_instant) => grpc_ready_instant,
-            None => {
-                return Err(ValidatorSubprocessError::GrpcReadyTimeout(grpc_timeout));
-            }
-        };
+        let grpc_ready_at =
+            wait_for_validator_grpc_ready(&mut child, config.rpc_url(), grpc_timeout).await?;
 
         eprintln!(
             "Validator subprocess gRPC is ready: grpc_url={}, elapsed_ms={}",
@@ -271,4 +290,304 @@ fn is_in_path(binary: &std::path::Path) -> bool {
             })
         })
         .unwrap_or(false)
+}
+
+async fn wait_for_validator_rpc_ready(
+    child: &mut Child,
+    rpc_url: &str,
+    timeout_duration: Duration,
+) -> Result<Instant, ValidatorSubprocessError> {
+    wait_for_validator_readiness(
+        child,
+        rpc_url,
+        timeout_duration,
+        ValidatorSubprocessError::ReadyTimeout(timeout_duration),
+        ReadinessProbeKind::Rpc,
+    )
+    .await
+}
+
+async fn wait_for_validator_grpc_ready(
+    child: &mut Child,
+    grpc_url: &str,
+    timeout_duration: Duration,
+) -> Result<Instant, ValidatorSubprocessError> {
+    wait_for_validator_readiness(
+        child,
+        grpc_url,
+        timeout_duration,
+        ValidatorSubprocessError::GrpcReadyTimeout(timeout_duration),
+        ReadinessProbeKind::Grpc,
+    )
+    .await
+}
+
+async fn wait_for_validator_readiness(
+    child: &mut Child,
+    endpoint_url: &str,
+    timeout_duration: Duration,
+    timeout_error: ValidatorSubprocessError,
+    probe_kind: ReadinessProbeKind,
+) -> Result<Instant, ValidatorSubprocessError> {
+    let start = Instant::now();
+    let poll_interval = Duration::from_millis(250);
+
+    loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(ValidatorSubprocessError::ProcessStatusCheckFailed)?
+        {
+            return Err(classify_startup_exit(endpoint_url, status));
+        }
+
+        let remaining = timeout_duration.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Err(timeout_error);
+        }
+
+        let attempt_timeout = remaining.min(Duration::from_millis(500));
+        let ready = match probe_kind {
+            ReadinessProbeKind::Rpc => probe_rpc_ready_once(endpoint_url, attempt_timeout).await,
+            ReadinessProbeKind::Grpc => probe_grpc_ready_once(endpoint_url, attempt_timeout).await,
+        };
+        if ready {
+            return Ok(Instant::now());
+        }
+
+        sleep(remaining.min(poll_interval)).await;
+    }
+}
+
+fn classify_startup_exit(endpoint_url: &str, status: ExitStatus) -> ValidatorSubprocessError {
+    if let Some(port) = extract_port_from_url(endpoint_url)
+        && let Some(process) = find_listening_process(port)
+    {
+        let message = format_listener_conflict_message(
+            endpoint_url,
+            "validator failed to start because the RPC port is already in use",
+            Some(process),
+        );
+        return ValidatorSubprocessError::ExistingValidatorDetected { message };
+    }
+
+    ValidatorSubprocessError::UnexpectedExit(status.code())
+}
+
+fn format_listener_conflict_message(
+    rpc_url: &str,
+    prefix: &str,
+    process: Option<ListeningProcessInfo>,
+) -> String {
+    let port = extract_port_from_url(rpc_url).unwrap_or(DEFAULT_RPC_PORT);
+    let listener_description = process
+        .as_ref()
+        .map(format_listener_description)
+        .unwrap_or_else(|| format!("port {port}"));
+    let remediation = process
+        .as_ref()
+        .map(kill_command_suggestion)
+        .unwrap_or_else(|| {
+            format!(
+                "Inspect it with `lsof -nP -iTCP:{port} -sTCP:LISTEN` and stop it if it is stale."
+            )
+        });
+
+    format!(
+        "{} at {}. Existing listener: {}. This usually means another local validator is still running in another shell or screen session. {}",
+        capitalize_first(prefix),
+        rpc_url,
+        listener_description,
+        remediation
+    )
+}
+
+fn ensure_listener_owned_by_child(
+    rpc_url: &str,
+    child_pid: u32,
+) -> Result<(), ValidatorSubprocessError> {
+    let Some(port) = extract_port_from_url(rpc_url) else {
+        return Ok(());
+    };
+
+    let Some(process) = find_listening_process(port) else {
+        return Ok(());
+    };
+
+    if process.pid == child_pid {
+        return Ok(());
+    }
+
+    let message = format!(
+        "Validator failed to start because the RPC port is already in use at {}. \
+Spawned subprocess pid {} did not take ownership of the listener. Existing listener: {}. {}",
+        rpc_url,
+        child_pid,
+        format_listener_description(&process),
+        kill_command_suggestion(&process)
+    );
+    Err(ValidatorSubprocessError::ExistingValidatorDetected { message })
+}
+
+fn format_listener_description(process: &ListeningProcessInfo) -> String {
+    match process.command.as_deref() {
+        Some(command) if !command.is_empty() => format!("pid {} ({command})", process.pid),
+        _ => format!("pid {}", process.pid),
+    }
+}
+
+fn kill_command_suggestion(process: &ListeningProcessInfo) -> String {
+    format!(
+        "If that process is not intentional, stop it with `kill {}`.",
+        process.pid
+    )
+}
+
+fn capitalize_first(message: &str) -> String {
+    let mut chars = message.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
+fn extract_port_from_url(url: &str) -> Option<u16> {
+    let authority = url
+        .split_once("://")
+        .map_or(url, |(_, remainder)| remainder)
+        .split('/')
+        .next()?;
+
+    if authority.starts_with('[') {
+        let (_, port) = authority.rsplit_once("]:")?;
+        return port.parse().ok();
+    }
+
+    let (_, port) = authority.rsplit_once(':')?;
+    port.parse().ok()
+}
+
+fn find_listening_process(port: u16) -> Option<ListeningProcessInfo> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The subprocess startup path needs a synchronous lsof probe to identify an already-running local validator by PID."
+    )]
+    let output = StdCommand::new("lsof")
+        .args(["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"])
+        .output()
+        .ok()?;
+
+    if !output.status.success() && output.stdout.is_empty() {
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let process = parse_lsof_process_info(stdout.as_ref())?;
+    let command = command_for_pid(process.pid).or(process.command);
+
+    Some(ListeningProcessInfo {
+        pid: process.pid,
+        command,
+    })
+}
+
+fn parse_lsof_process_info(output: &str) -> Option<ListeningProcessInfo> {
+    let mut pid = None;
+    let mut command = None;
+
+    for line in output.lines() {
+        if let Some(value) = line.strip_prefix('p') {
+            pid = value.parse::<u32>().ok();
+            continue;
+        }
+
+        if let Some(value) = line.strip_prefix('c') {
+            command = (!value.is_empty()).then(|| value.to_owned());
+        }
+
+        if pid.is_some() && command.is_some() {
+            break;
+        }
+    }
+
+    pid.map(|process_pid| ListeningProcessInfo {
+        pid: process_pid,
+        command,
+    })
+}
+
+fn command_for_pid(pid: u32) -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The subprocess startup path needs a synchronous ps probe to format a clear occupied-port error for developers."
+    )]
+    let output = StdCommand::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "command="])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let command = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!command.is_empty()).then_some(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_port_from_url_returns_port_for_ipv4_and_ipv6_urls() {
+        assert_eq!(extract_port_from_url("http://127.0.0.1:30001"), Some(30001));
+        assert_eq!(
+            extract_port_from_url("http://localhost:30002/rpc"),
+            Some(30002)
+        );
+        assert_eq!(extract_port_from_url("http://[::1]:30003"), Some(30003));
+    }
+
+    #[test]
+    fn extract_port_from_url_returns_none_without_explicit_port() {
+        assert_eq!(extract_port_from_url("http://127.0.0.1"), None);
+        assert_eq!(extract_port_from_url("not-a-url"), None);
+    }
+
+    #[test]
+    fn parse_lsof_process_info_reads_first_pid_and_command() {
+        let output = "p12345\ncgen\np54321\ncsecond\n";
+        let process = parse_lsof_process_info(output).expect("expected process info");
+        assert_eq!(
+            process,
+            ListeningProcessInfo {
+                pid: 12345,
+                command: Some("gen".to_owned()),
+            }
+        );
+    }
+
+    #[test]
+    fn format_listener_conflict_message_includes_pid_and_kill_command() {
+        let message = format_listener_conflict_message(
+            "http://127.0.0.1:30001",
+            "a validator is already responding on the test RPC URL",
+            Some(ListeningProcessInfo {
+                pid: 12345,
+                command: Some("gen service validator local".to_owned()),
+            }),
+        );
+        assert!(
+            message.contains("kill 12345"),
+            "message should include the suggested kill command"
+        );
+    }
+
+    #[test]
+    fn ensure_listener_owned_by_child_skips_when_url_has_no_port() {
+        let result = ensure_listener_owned_by_child("http://127.0.0.1", 12345);
+        assert!(
+            result.is_ok(),
+            "urls without explicit ports should be ignored"
+        );
+    }
 }

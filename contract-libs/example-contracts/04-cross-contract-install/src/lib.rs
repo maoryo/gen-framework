@@ -49,6 +49,7 @@ pub mod cross_contract_install {
                 // `Client::installer()` provides typed installation helpers.
                 // `.resetter.install(contract_id)` sends an installation request
                 // to the target contract's root, which must approve it.
+                // The installing component is set as owner of the installed resetter.
                 let sub_component_id = MultiComponentClient::installer()
                     .resetter
                     .install(contract_id)
@@ -61,10 +62,6 @@ pub mod cross_contract_install {
             }
 
             // Use the stored component ID to call the resetter on the target contract.
-            // `#[owner]` exposes this as an entry point only the entity owner
-            // can invoke. Without an access macro the method wouldn't appear
-            // in the generated ABI at all, so it would be silently
-            // unreachable.
             #[owner]
             pub async fn reset(&mut self) -> Result<u64> {
                 // Bump `number_of_resets` only after the remote reset returns

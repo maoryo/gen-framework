@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "typeRoots": ["../../node_modules/@types"],
+    "paths": {
+      "@gen/payloads": ["../payloads/src/index.ts"],
+      "@gen/payloads/node": ["../payloads/src/node.ts"],
+      "@gen/rpc-client": ["../rpc-client/src/index.ts"],
+      "@gen/rpc-types": ["../rpc-types/src/index.ts"],
+      "@gen/schemas": ["../schemas/src/index.ts"],
+      "@gen/signer": ["../signer/src/index.ts"],
+      "@gen/wire-internal": ["../wire-internal/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../payloads" },
+    { "path": "../schemas" },
+    { "path": "../rpc-types" },
+    { "path": "../rpc-client" },
+    { "path": "../signer" },
+    { "path": "../wire-internal" }
+  ]
+}

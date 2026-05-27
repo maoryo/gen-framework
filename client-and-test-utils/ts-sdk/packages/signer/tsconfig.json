@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true,
+    "types": ["node"],
+    "typeRoots": ["../../node_modules/@types"],
+    "paths": {
+      "@gen/payloads": ["../payloads/src/index.ts"],
+      "@gen/schemas": ["../schemas/src/index.ts"],
+      "@gen/wire-internal": ["../wire-internal/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../wire-internal" },
+    { "path": "../schemas" },
+    { "path": "../payloads" }
+  ]
+}

@@ -61,7 +61,7 @@ pub mod test_data {
 
 /// Builds an RPC `Event` that represents a GVM kernel async entrypoint call result (Ok bytes).
 ///
-/// Uses only gen-framework and client-sdk types (no `VpuPayloadEnvelope`). For use in tests.
+/// Uses only gen-framework and client-sdk types (no `GenPayloadEnvelope`). For use in tests.
 pub fn activation_result_event_ok_bytes(ok_bytes: Vec<u8>) -> gen_rpc_client::types::Event {
     use borsh::to_vec;
     use gen_events::{GvmEventPayload, KernelEvent, V1_EVENT_VERSION};

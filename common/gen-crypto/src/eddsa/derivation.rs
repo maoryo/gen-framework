@@ -53,6 +53,50 @@ pub enum EddsaDerivationError {
     InvalidDerivedKey(#[source] super::EddsaError),
 }
 
+/// `defmt::Format` is gated behind the same optional `defmt` feature as
+/// [`super::EddsaError`] (kept off the no_std / smart-contract paths
+/// through gen-framework). `bip39::Error` is external open-Display, so
+/// it goes through `defmt::Display2Format`; [`super::EddsaError`] is
+/// formatted directly via its own gated impl.
+#[cfg(feature = "defmt")]
+impl defmt::Format for EddsaDerivationError {
+    fn format(&self, f: defmt::Formatter<'_>) {
+        match self {
+            Self::InvalidMnemonic(e) => {
+                defmt::write!(f, "invalid mnemonic: {}", defmt::Display2Format(e))
+            }
+            Self::InvalidDerivationPathFormat => defmt::write!(
+                f,
+                "BIP-44 derivation path must have 6 segments in the form m/purpose'/coin_type'/account'/change/address_index (for example: {})",
+                DEFAULT_BIP44_PATH_EXAMPLE,
+            ),
+            Self::InvalidDerivationPathPurpose => {
+                defmt::write!(f, "BIP-44 derivation path purpose must be 44'")
+            }
+            Self::MissingDerivationPathHardeningMarker { component } => {
+                defmt::write!(f, "{} must end with a hardening marker (')", component)
+            }
+            Self::UnexpectedDerivationPathHardeningMarker { component } => {
+                defmt::write!(f, "{} must not end with a hardening marker (')", component)
+            }
+            Self::InvalidDerivationPathInteger { component } => defmt::write!(
+                f,
+                "{} must be an unsigned integer in the BIP-44 derivation path",
+                component
+            ),
+            Self::InvalidDerivationPathComponent { component, value } => defmt::write!(
+                f,
+                "invalid {}: {} already has the hardened bit set",
+                component,
+                value
+            ),
+            Self::InvalidDerivedKey(e) => {
+                defmt::write!(f, "derived private key bytes were rejected: {}", e)
+            }
+        }
+    }
+}
+
 /// BIP-44 purpose. Gen only supports the canonical `44'` purpose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Bip44Purpose;

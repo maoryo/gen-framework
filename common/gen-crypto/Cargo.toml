@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 bip39 = { workspace = true, features = ["zeroize"] }
 borsh = { workspace = true }
+defmt = { workspace = true, optional = true }
 fastcrypto = { workspace = true }
 hex = { workspace = true }
 slip10_ed25519 = { workspace = true }
@@ -34,4 +35,10 @@ googletest = { workspace = true }
 rstest = { workspace = true }
 
 [features]
+# `defmt` is optional so consumers building for no_std / smart-contract
+# targets don't pull it in. The `std` feature activates the dep (with
+# `encoding-raw`), which makes the cfg-gated `defmt::Format` impls in
+# this crate (e.g. on `EddsaError`) available to host-side callers.
+# Same shape as `vm-primitives`'s `std` feature.
+std = ["defmt/encoding-raw"]
 test-utils = []

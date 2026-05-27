@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@gen/payloads": ["../payloads/dist/index.d.ts"],
+      "@gen/payloads/node": ["../payloads/dist/node.d.ts"],
+      "@gen/rpc-client": ["../rpc-client/dist/index.d.ts"],
+      "@gen/rpc-types": ["../rpc-types/dist/index.d.ts"],
+      "@gen/schemas": ["../schemas/dist/index.d.ts"],
+      "@gen/signer": ["../signer/dist/index.d.ts"],
+      "@gen/wire-internal": ["../wire-internal/dist/index.d.ts"]
+    }
+  },
+  "references": [
+    { "path": "../payloads" },
+    { "path": "../schemas" },
+    { "path": "../rpc-types" },
+    { "path": "../rpc-client" },
+    { "path": "../signer/tsconfig.build.json" },
+    { "path": "../wire-internal" }
+  ],
+  "exclude": ["src/**/*.test.ts", "src/**/*.e2e.test.ts"]
+}

@@ -676,7 +676,7 @@ async fn compute_start_block(
 /// 4. Fetch blocks via `get_block` RPC
 /// 5. Parse events using `EventParser::parse_block`
 /// 6. Build indexed state and validate against expected values
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-945 - https://linear.app/genlabs/issue/GVM-945"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn parse_events_from_blocks_with_event_parser(#[future] test_context: TestContext) {
@@ -859,7 +859,7 @@ async fn parse_events_from_blocks_with_event_parser(#[future] test_context: Test
 /// This test shows the alternative approach of manually trying each component's
 /// decoder, which is useful when you don't have access to the contract code ID
 /// or want more control over the decoding process.
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-946 - https://linear.app/genlabs/issue/GVM-946"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
@@ -1004,7 +1004,7 @@ async fn parse_events_from_blocks_manual(#[future] test_context: TestContext) {
 /// This test demonstrates using `iter_block()` for lazy event iteration,
 /// which is useful when you want to process events one at a time without
 /// collecting them all into a Vec first.
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-947 - https://linear.app/genlabs/issue/GVM-947"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn iterator_event_parsing_test(#[future] test_context: TestContext) {
@@ -1108,7 +1108,7 @@ fn extract_burned_event(event: &fungible_token::Events) -> Option<BurnedEvent> {
 ///
 /// This test demonstrates using `parse_block_filtered()` and `iter_block_filtered()`
 /// to efficiently extract only the events you care about.
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-948 - https://linear.app/genlabs/issue/GVM-948"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
@@ -1206,7 +1206,7 @@ async fn filtered_event_parsing_test(#[future] test_context: TestContext) {
 /// 2. They're deserialized into Rust types (KernelEvent, fungible_token::Events)
 /// 3. The Rust types are then serialized to JSON via serde
 /// 4. The JSON is validated for structure and can be deserialized back (roundtrip)
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-949 - https://linear.app/genlabs/issue/GVM-949"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn json_serialization_of_user_and_kernel_events(#[future] test_context: TestContext) {
@@ -1551,7 +1551,7 @@ async fn json_serialization_of_user_and_kernel_events(#[future] test_context: Te
 ///
 /// This is more efficient than calling `parse_block_filtered` multiple times
 /// because the block is only parsed once.
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-950 - https://linear.app/genlabs/issue/GVM-950"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn multi_filter_event_parsing_test(#[future] test_context: TestContext) {
@@ -1794,7 +1794,7 @@ fn process_kernel_event(ke: &KernelEvent, counts: &mut KernelEventCounts) {
 ///
 /// Kernel events always carry an `execution_id` that correlates related events
 /// across operations and blocks.
-#[ignore = "Ignored test. Currently ignoring to allow the CI to pass. See more details: GVM-951 - https://linear.app/genlabs/issue/GVM-951"]
+#[ignore = "Requires a running validator and compiled contracts. Remove this #[ignore] once both are set up locally, or run with: cargo test -p gen-framework-test-examples --ignored"]
 #[tokio::test]
 #[rstest]
 async fn kernel_event_monitoring_test(#[future] test_context: TestContext) {

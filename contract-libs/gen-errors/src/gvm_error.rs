@@ -23,6 +23,7 @@ pub type GvmResult<T> = Result<T, GvmError>;
     Serialize,
     Deserialize,
 )]
+#[cfg_attr(not(target_arch = "riscv32"), derive(defmt::Format))]
 #[error("{name}({code}): {msg}")]
 pub struct GvmErrorDetails {
     // numeric code. Scoped to a "product" unit (Contract, UserCodeSystem, Kernel, etc.)
@@ -115,6 +116,7 @@ impl GvmErrorDetails {
     Serialize,
     Deserialize,
 )]
+#[cfg_attr(not(target_arch = "riscv32"), derive(defmt::Format))]
 #[repr(u8)]
 #[borsh(use_discriminant = true)]
 pub enum GvmError {

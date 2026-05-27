@@ -146,7 +146,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
             let args_bytes = match get_ecall_arg(memory_accessor, input_data_size, input_data_ptr) {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    error!("Failed to get ecall argument: {e}");
+                    error!("Failed to get ecall argument: {}", e);
                     registers.set_ecall_error(EcallError::InternalError as i32);
                     return;
                 }
