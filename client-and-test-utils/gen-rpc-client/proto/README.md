@@ -14,6 +14,24 @@ If the Rust JSON-RPC traits change, the proto definitions in this directory shou
 - `gen_rpc.proto` contains the public `GenRpc` service plus method messages
 - `internal_gen_rpc.proto` contains the internal `InternalGenRpc` service plus method messages
 
+## Public vs internal services
+
+| Service | JSON-RPC namespace | Purpose |
+|---------|-------------------|---------|
+| `GenRpc` | `gen_*` | Public wallet/SDK/contract RPC (wire activations) |
+| `InternalGenRpc` | `gen_internal_*` | GCI/genesis (`GenExternalActivation` borsh), `gci_get_balance`, internal view |
+
+Both services are registered on the same validator listener (with JSON-RPC on the same TCP port).
+
+## `inner` vs `internal` in `GrpcClient`
+
+In `gen_rpc_client::GrpcClient` (see rustdoc on that struct):
+
+- **`inner`** — tonic client for **public** `GenRpc` (ordinary “wrapped stub” field name).
+- **`internal`** — tonic client for **internal** `InternalGenRpc` (this protobuf service).
+
+JSON-RPC uses one `HttpClient` for both namespaces; gRPC needs two stubs on one shared `Channel`.
+
 ## Mapping Conventions
 
 - `u128` values are represented as `U128 { lo, hi }` using little-endian limb order

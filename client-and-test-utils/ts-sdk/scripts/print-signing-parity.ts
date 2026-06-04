@@ -1,6 +1,10 @@
 import {readFileSync} from 'node:fs';
 
-import {ActivationPayload} from '@gen/payloads';
+import {
+  ActivationPayload,
+  ViewPayload,
+  accountFromEntityIdString,
+} from '@gen/payloads';
 
 import {
   ChainId,
@@ -10,9 +14,11 @@ import {
   DEFAULT_EXTERNAL_ACTIVATION_VERSION,
   ExternalActivationHeader,
   ExternalActivationVersion,
+  GenReadOnlyActivation,
   GenSigner,
   PayloadEncodingVersion,
   bytesToHex,
+  bytesToPrefixedHex,
   hexToBytes,
 } from '../packages/signer/src/index.js';
 
@@ -40,9 +46,15 @@ interface SigningParityVector {
   readonly signed_activation_hex: string;
 }
 
+interface ViewParityVector {
+  readonly sender_entity_id_hex: string;
+  readonly read_only_activation_hex: string;
+}
+
 interface SigningParitySnapshot {
   readonly private_key: SigningParityVector;
   readonly mnemonic: SigningParityVector;
+  readonly view: ViewParityVector;
 }
 
 function loadFixture(): SignerVectorFixture {
@@ -101,11 +113,22 @@ function buildSigningParitySnapshot(): SigningParitySnapshot {
     );
   }
 
+  const privateKeySigner = GenSigner.fromPrivateKeyHex(
+    fixture.private_key.private_key_hex,
+  );
+  const senderEntityIdHex = privateKeySigner.entityId().slice(2);
+  const senderAccount = accountFromEntityIdString(
+    bytesToPrefixedHex(hexToBytes(senderEntityIdHex)),
+  );
+  const viewPayload = new ViewPayload({
+    componentId: fixture.payload.component_id,
+    function: fixture.payload.function,
+    argsBytes: hexToBytes(fixture.payload.args_hex),
+    senderAccount,
+  });
+
   return {
-    private_key: vectorForSigner(
-      GenSigner.fromPrivateKeyHex(fixture.private_key.private_key_hex),
-      payload,
-    ),
+    private_key: vectorForSigner(privateKeySigner, payload),
     mnemonic: vectorForSigner(
       GenSigner.fromMnemonicWithPath(
         fixture.mnemonic.phrase,
@@ -113,6 +136,12 @@ function buildSigningParitySnapshot(): SigningParitySnapshot {
       ),
       payload,
     ),
+    view: {
+      sender_entity_id_hex: senderEntityIdHex,
+      read_only_activation_hex: bytesToHex(
+        GenReadOnlyActivation.fromPayload(viewPayload).toBytes(),
+      ),
+    },
   };
 }
 

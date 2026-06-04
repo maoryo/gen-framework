@@ -17,30 +17,26 @@ import type {
   GvmContract,
   GvmContractCodeId,
 } from '@gen/rpc-types';
-import {
-  bytesToPrefixedHex,
-  hexToBytes,
-  sha256,
-  utf8Bytes,
-} from '@gen/wire-internal';
+import {hexToBytes, sha256, utf8Bytes} from '@gen/wire-internal';
 import {GenSigner} from '@gen/signer';
 
 import {ActivationTag} from './activation-options.js';
 import {SdkValidationError} from './errors.js';
+import {
+  FAUCET_ENTITY_ID,
+  FAUCET_SEED,
+  GENESIS_FT_ENTITY_ID,
+  GENESIS_FT_HOLDER_COMPONENT_TYPE_INDEX,
+  GENESIS_FT_PUSH_INDEX,
+} from './generated-constants.js';
 
 const ACCOUNT_CREATE_ENTITY_WITH_ID_FUNC = 'create_entity_with_id';
 export const FAUCET_TRANSFER_METHOD = 'transfer';
 export const FAUCET_TRANSFER_WITH_CONFIRMATION_METHOD =
   'transfer_with_confirmation';
-const FAUCET_SEED = 'gen-faucet';
-const GENESIS_FT_ENTITY_ID_LABEL = 'gen_fungible_token';
-const FAUCET_ENTITY_ID_LOW_U64 = 0xd198_c938_33ea_6bdfn;
-const GENESIS_FT_HOLDER_COMPONENT_TYPE_INDEX = 2;
-const GENESIS_FT_PUSH_INDEX = 1;
 const MAX_U128 = 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffn;
 
 let cachedFaucetSigner: GenSigner | undefined;
-let cachedGenesisFungibleTokenEntityId: EntityId | undefined;
 let cachedGenesisFungibleTokenContract: GvmContract | undefined;
 let cachedGenesisFungibleTokenCodeId: GvmContractCodeId | undefined;
 
@@ -94,17 +90,11 @@ export function faucetSigner(): GenSigner {
 }
 
 export function faucetEntityId(): EntityId {
-  return faucetSigner().entityId() as EntityId;
+  return FAUCET_ENTITY_ID as EntityId;
 }
 
 export function genesisFungibleTokenEntityId(): EntityId {
-  if (cachedGenesisFungibleTokenEntityId === undefined) {
-    const bytes = new Uint8Array(32);
-    new DataView(bytes.buffer).setBigUint64(0, FAUCET_ENTITY_ID_LOW_U64, true);
-    bytes.set(utf8Bytes(GENESIS_FT_ENTITY_ID_LABEL), 8);
-    cachedGenesisFungibleTokenEntityId = bytesToPrefixedHex(bytes) as EntityId;
-  }
-  return cachedGenesisFungibleTokenEntityId;
+  return GENESIS_FT_ENTITY_ID as EntityId;
 }
 
 export function genesisFungibleTokenCodeId(): GvmContractCodeId {

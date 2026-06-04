@@ -6,8 +6,6 @@ use serde_json::json;
 
 use super::*;
 use crate::test_utils::MOCK_SERVER_ADDRESS;
-use gen_rpc_client::activation_not_found_error_object;
-
 #[tokio::test]
 async fn rpc_call_error_maps_to_sdk_server_error() {
     let mock = start_mock().await;
@@ -30,26 +28,6 @@ async fn rpc_call_error_maps_to_sdk_server_error() {
         matches!(err, SdkError::Server(ServerError::JsonRpc { .. })),
         "expected SdkError::Server, got {err:?}"
     );
-}
-
-#[tokio::test]
-async fn activation_not_found_maps_to_none() {
-    let mock = start_mock().await;
-    mock.service
-        .get_activation
-        .push_response(Err(activation_not_found_error_object(format!(
-            "Activation not found: {}",
-            test_activation_id(1)
-        ))))
-        .await;
-
-    let result = mock
-        .client
-        .get_activation(test_activation_id(1))
-        .await
-        .expect("not found should map to None");
-
-    assert!(result.is_none());
 }
 
 #[tokio::test]

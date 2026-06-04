@@ -10,6 +10,8 @@
   "scripts": {
     "generate": "tsx scripts/generate.ts",
     "generate:test": "tsx scripts/generate.ts --test",
+    "generate:constants": "tsx scripts/generate-constants.ts",
+    "generate:constants:test": "tsx scripts/generate-constants.ts --test",
     "print:signing-parity": "tsx scripts/print-signing-parity.ts",
     "build": "tsc --build",
     "check:crypto-deps": "node scripts/check-crypto-deps.mjs",
@@ -19,8 +21,8 @@
     "fix": "eslint . --fix",
     "test": "tsx --test \"packages/*/src/**/*.test.ts\"",
     "test:browser-smoke": "node scripts/browser-smoke.mjs",
-    "test:unit": "tsx --test \"packages/*/src/**/*.test.ts\" \"!packages/client-sdk/src/lifecycle.test.ts\" \"!packages/client-sdk/src/version-parity.test.ts\" \"!packages/signer/src/signing-parity.test.ts\"",
-    "test:rust-parity": "tsx --test packages/client-sdk/src/lifecycle.test.ts packages/client-sdk/src/version-parity.test.ts packages/signer/src/signing-parity.test.ts",
+    "test:unit": "tsx --test \"packages/*/src/**/*.test.ts\" \"!packages/client-sdk/src/lifecycle.test.ts\" \"!packages/signer/src/signing-parity.test.ts\"",
+    "test:rust-parity": "yarn generate:constants:test && tsx --test packages/client-sdk/src/lifecycle.test.ts packages/signer/src/signing-parity.test.ts",
     "test:e2e": "tsx --test \"packages/*/e2e/**/*.e2e.test.ts\""
   },
   "devDependencies": {

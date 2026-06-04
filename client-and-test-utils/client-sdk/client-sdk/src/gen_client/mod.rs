@@ -1,13 +1,11 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use borsh::BorshSerialize;
 use bytes::Bytes;
-use enum_dispatch::enum_dispatch;
 use gen_activation_wire::encode_gvm_read_only_operations_payload;
 use gen_rpc_client::{
-    ClientConfig, GrpcClient, HttpClient,
+    ClientConfig, HttpClient,
     errors::GenJsonRpcError,
     types::{
         ActivationId, ActivationInfo, Amount, Base64Bytes, ClosedBlock, SimulateActivationResponse,
@@ -30,7 +28,7 @@ use rpc_types::{
     SubmitActivationRequest, ViewRequest,
 };
 use vm_primitives::{
-    BlockIndex, ComponentId, EddsaSignature, H256, TransactionId,
+    BlockIndex, ComponentId, EddsaSignature, EntityId, H256, TransactionId,
     external_activation::{ChainId, ExternalActivationVersion, PayloadEncodingVersion},
     gvm::{GvmAccount, GvmComponentId, GvmContract, GvmContractCodeId},
 };
@@ -52,7 +50,7 @@ use crate::wait_strategy::{TokioSleepStrategy, WaitStrategy};
 
 mod rpc_transport;
 
-use rpc_transport::GenClientRpcTransport;
+pub use rpc_transport::{GenClientRpcTransport, GrpcTransport, JsonRpcTransport};
 
 const PLACEHOLDER_EXTERNAL_ACTIVATION_CHAIN_ID: ChainId = ChainId::new(1);
 const VALID_UNTIL_BLOCK_CACHE_RETRY_ATTEMPTS: usize = 20;
@@ -114,8 +112,7 @@ impl GenClientConfig {
 
 /// Identity-free runtime orchestration layer for the Gen blockchain.
 ///
-/// Wraps either a JSON-RPC-over-HTTP [`HttpClient`] or a [`GrpcClient`], and
-/// provides the payload-first lifecycle: build a
+/// Wraps JSON-RPC (jsonrpsee [`HttpClient`]) or gRPC (`gen_rpc_client::GrpcClient`) and provides the payload-first lifecycle: build a
 /// payload, inspect it, then submit_activation / view / simulate_activation through
 /// this client.
 ///
@@ -123,19 +120,15 @@ impl GenClientConfig {
 /// unsigned until they are turned into canonical signable activations, while
 /// read-only calls keep the caller on `ViewPayload.sender_account`.
 #[derive(Clone)]
-pub struct GenClient {
-    transport: GenClientTransport,
-    wait_strategy: Arc<dyn WaitStrategy>,
+pub struct GenClient<TTransport = JsonRpcTransport, TWaitStrategy = TokioSleepStrategy> {
+    transport: TTransport,
+    wait_strategy: TWaitStrategy,
     poll_config: ActivationInfoPollConfig,
     config: GenClientConfig,
 }
 
-#[derive(Clone)]
-#[enum_dispatch(GenClientRpcTransport)]
-pub enum GenClientTransport {
-    JsonRpc(Box<HttpClient>),
-    Grpc(Box<GrpcClient>),
-}
+pub type GenJsonRpcClient = GenClient<JsonRpcTransport, TokioSleepStrategy>;
+pub type GenGrpcClient = GenClient<GrpcTransport, TokioSleepStrategy>;
 
 fn map_transport_init_error(error: GenJsonRpcError) -> TransportError {
     match error {
@@ -147,7 +140,10 @@ fn map_transport_init_error(error: GenJsonRpcError) -> TransportError {
 }
 
 #[bon::bon]
-impl GenClient {
+impl<TWaitStrategy> GenClient<JsonRpcTransport, TWaitStrategy>
+where
+    TWaitStrategy: WaitStrategy,
+{
     /// Creates a `GenClient` from an existing jsonrpsee JSON-RPC [`HttpClient`]
     /// with custom wait strategy, poll configuration, and chain config.
     ///
@@ -156,18 +152,20 @@ impl GenClient {
     #[builder]
     pub fn new(
         client: HttpClient,
-        wait_strategy: Arc<dyn WaitStrategy>,
+        wait_strategy: TWaitStrategy,
         poll_config: ActivationInfoPollConfig,
         #[builder(default)] config: GenClientConfig,
     ) -> Self {
         Self {
-            transport: GenClientTransport::JsonRpc(Box::new(client)),
+            transport: JsonRpcTransport::new(client),
             wait_strategy,
             poll_config,
             config,
         }
     }
+}
 
+impl GenClient<JsonRpcTransport, TokioSleepStrategy> {
     /// Creates a new `GenClient` connected to the given JSON-RPC endpoint URL.
     ///
     /// Uses default wait strategy, poll config, and chain config (testnet).
@@ -184,25 +182,29 @@ impl GenClient {
     ///
     /// * `SdkError::Transport` if the URL is invalid or the JSON-RPC client cannot
     ///   be constructed
-    pub fn new_json_rpc(url: &str) -> Result<Self> {
-        Self::new_json_rpc_with_rpc_config(json_rpc_client_config_without_default_headers(url))
+    pub fn new_json_rpc(url: &str) -> Result<GenJsonRpcClient> {
+        GenClient::<JsonRpcTransport, TokioSleepStrategy>::new_json_rpc_with_rpc_config(
+            json_rpc_client_config_without_default_headers(url),
+        )
     }
 
     /// Creates a new `GenClient` using a caller-provided transport configuration.
-    pub fn new_json_rpc_with_rpc_config(rpc_config: ClientConfig) -> Result<Self> {
+    pub fn new_json_rpc_with_rpc_config(rpc_config: ClientConfig) -> Result<GenJsonRpcClient> {
         let client =
             gen_rpc_client::new_json_rpc_client(rpc_config).map_err(map_transport_init_error)?;
-        Ok(Self::new_with_transport(
-            GenClientTransport::JsonRpc(Box::new(client)),
-            Arc::new(TokioSleepStrategy),
-            ActivationInfoPollConfig::default(),
-            GenClientConfig::default(),
-        ))
+        Ok(GenClient {
+            transport: JsonRpcTransport::new(client),
+            wait_strategy: TokioSleepStrategy,
+            poll_config: ActivationInfoPollConfig::default(),
+            config: GenClientConfig::default(),
+        })
     }
+}
 
+impl GenClient<GrpcTransport, TokioSleepStrategy> {
     /// Creates a new `GenClient` connected to the given gRPC RPC endpoint.
-    pub fn new_grpc(url: &str) -> Result<Self> {
-        Self::new_grpc_with_rpc_config(
+    pub fn new_grpc(url: &str) -> Result<GenGrpcClient> {
+        GenClient::<GrpcTransport, TokioSleepStrategy>::new_grpc_with_rpc_config(
             ClientConfig::builder().server_url(url.to_owned()).build(),
             GenClientConfig::default(),
         )
@@ -211,36 +213,29 @@ impl GenClient {
     pub fn new_grpc_with_rpc_config(
         rpc_config: ClientConfig,
         config: GenClientConfig,
-    ) -> Result<Self> {
+    ) -> Result<GenGrpcClient> {
         let client =
             gen_rpc_client::new_grpc_client(rpc_config).map_err(map_transport_init_error)?;
-        Ok(Self::new_with_transport(
-            GenClientTransport::Grpc(Box::new(client)),
-            Arc::new(TokioSleepStrategy),
-            ActivationInfoPollConfig::default(),
+        Ok(GenClient {
+            transport: GrpcTransport::new(client),
+            wait_strategy: TokioSleepStrategy,
+            poll_config: ActivationInfoPollConfig::default(),
             config,
-        ))
+        })
     }
+}
 
-    fn new_with_transport(
-        transport: GenClientTransport,
-        wait_strategy: Arc<dyn WaitStrategy>,
-        poll_config: ActivationInfoPollConfig,
-        config: GenClientConfig,
-    ) -> Self {
-        Self {
-            transport,
-            wait_strategy,
-            poll_config,
-            config,
-        }
-    }
-
-    /// Exposes the underlying transport client for direct access.
+impl<TTransport, TWaitStrategy> GenClient<TTransport, TWaitStrategy>
+where
+    TTransport: GenClientRpcTransport,
+    TWaitStrategy: WaitStrategy,
+{
+    /// Returns the normalized RPC transport (JSON-RPC or gRPC).
     ///
-    /// Use this when you need transport-specific behavior, or to access an
-    /// underlying method that `GenClient` does not wrap.
-    pub fn transport(&self) -> &GenClientTransport {
+    /// Exposes the same RPC methods as [`GenClient`] (for example `rpc_get_version`) on the
+    /// active backend. For behavior not on this surface, construct a `gen_rpc_client` client
+    /// separately.
+    pub fn rpc_transport(&self) -> &TTransport {
         &self.transport
     }
 
@@ -248,7 +243,7 @@ impl GenClient {
         &self.poll_config
     }
 
-    pub fn wait_strategy(&self) -> &Arc<dyn WaitStrategy> {
+    pub fn wait_strategy(&self) -> &TWaitStrategy {
         &self.wait_strategy
     }
 
@@ -520,6 +515,36 @@ impl GenClient {
         self.transport
             .rpc_submit_activation(SubmitActivationRequest::new(wire))
             .await
+    }
+
+    /// Submits an already-encoded activation payload as-is.
+    pub async fn submit_activation_payload(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        self.transport
+            .rpc_submit_activation(SubmitActivationRequest::new(payload))
+            .await
+    }
+
+    /// Executes a raw wire-level view request.
+    pub async fn view_with_request(&self, request: ViewRequest) -> Result<ViewResult> {
+        self.transport.rpc_view(request).await
+    }
+
+    /// Queries entity/account data using a pre-built request.
+    pub async fn get_account_with_request(
+        &self,
+        request: GetAccountRequest,
+    ) -> Result<GetAccountResponse> {
+        self.transport.rpc_get_account(request).await
+    }
+
+    /// Submits a payload through the internal RPC endpoint.
+    pub async fn internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        self.transport.rpc_internal_submit_activation(payload).await
+    }
+
+    /// Reads native-token balance through the internal RPC endpoint.
+    pub async fn gci_get_balance(&self, entity_id: EntityId) -> Result<Amount> {
+        self.transport.rpc_gci_get_balance(entity_id).await
     }
 
     /// Builds, signs, and submits a transaction in one step.
@@ -1155,6 +1180,16 @@ impl GenClient {
             .await?
             .into_trace_outcome()
     }
+}
+
+/// Connects to the validator and returns a configured JSON-RPC [`GenClient`].
+pub fn connect_jsonrpc_gen_client(rpc_config: ClientConfig) -> Result<GenJsonRpcClient, SdkError> {
+    GenClient::new_json_rpc_with_rpc_config(rpc_config)
+}
+
+/// Connects to the validator and returns a configured gRPC [`GenGrpcClient`].
+pub fn connect_grpc_gen_client(rpc_config: ClientConfig) -> Result<GenGrpcClient, SdkError> {
+    GenClient::new_grpc_with_rpc_config(rpc_config, GenClientConfig::default())
 }
 
 pub(crate) fn json_rpc_client_config_without_default_headers(url: &str) -> ClientConfig {

@@ -19,6 +19,7 @@ use jsonrpsee::http_client::{HeaderMap, HeaderValue, HttpClient, HttpClientBuild
 use jsonrpsee::ws_client::{WsClient, WsClientBuilder};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::str::FromStr;
 use std::time::Duration;
 
 use crate::errors::GenJsonRpcError;
@@ -35,6 +36,45 @@ const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 29; // Under 30 seconds
 const DEFAULT_GRPC_HTTP2_KEEP_ALIVE_INTERVAL_SECS: u64 = 30;
 const DEFAULT_GRPC_KEEP_ALIVE_TIMEOUT_SECS: u64 = 5;
 const DEFAULT_GRPC_KEEP_ALIVE_WHILE_IDLE: bool = true;
+
+/// Transport used to communicate with the validator RPC endpoint.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RpcTransport {
+    /// JSON-RPC over HTTP.
+    #[default]
+    JsonRpc,
+    /// gRPC over HTTP/2.
+    Grpc,
+}
+
+impl RpcTransport {
+    pub fn to_cli_value(self) -> &'static str {
+        match self {
+            Self::Grpc => "grpc",
+            Self::JsonRpc => "jsonrpc",
+        }
+    }
+
+    pub fn from_cli_value(input: &str) -> Result<Self, String> {
+        let normalized = input.trim().to_ascii_lowercase();
+        match normalized.as_str() {
+            "grpc" => Ok(Self::Grpc),
+            "jsonrpc" | "json_rpc" => Ok(Self::JsonRpc),
+            _ => Err(format!(
+                "unsupported RPC transport `{input}`; expected `grpc` or `jsonrpc`"
+            )),
+        }
+    }
+}
+
+impl FromStr for RpcTransport {
+    type Err = String;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        Self::from_cli_value(input)
+    }
+}
 fn default_max_concurrent_requests() -> usize {
     DEFAULT_MAX_CONCURRENT_REQUESTS
 }
@@ -489,5 +529,43 @@ mod tests {
                 .get(rpc_types::RPC_PROTOCOL_VERSION_HEADER_NAME),
             Some(&rpc_types::RPC_PROTOCOL_VERSION.to_string())
         );
+    }
+
+    #[test]
+    fn rpc_transport_to_cli_value_matches_cli_variants() {
+        assert_eq!(RpcTransport::Grpc.to_cli_value(), "grpc");
+        assert_eq!(RpcTransport::JsonRpc.to_cli_value(), "jsonrpc");
+    }
+
+    #[test]
+    fn rpc_transport_from_str_accepts_case_insensitive_cli_variants() {
+        assert_eq!(
+            RpcTransport::from_str("gRpc").expect("gRpc should parse"),
+            RpcTransport::Grpc
+        );
+        assert_eq!(
+            RpcTransport::from_str("JSONRPC").expect("JSONRPC should parse"),
+            RpcTransport::JsonRpc
+        );
+    }
+
+    #[test]
+    fn rpc_transport_from_str_accepts_json_rpc_alias() {
+        assert_eq!(
+            RpcTransport::from_str("json_rpc").expect("json_rpc should parse"),
+            RpcTransport::JsonRpc
+        );
+    }
+
+    #[test]
+    fn rpc_transport_from_str_rejects_unknown_value() {
+        let error = RpcTransport::from_str("invalid-transport")
+            .expect_err("invalid transport should fail to parse");
+        assert!(error.contains("unsupported RPC transport"));
+    }
+
+    #[test]
+    fn rpc_transport_default_is_jsonrpc() {
+        assert_eq!(RpcTransport::default(), RpcTransport::JsonRpc);
     }
 }

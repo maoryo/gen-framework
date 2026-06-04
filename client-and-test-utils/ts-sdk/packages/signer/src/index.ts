@@ -44,6 +44,8 @@ export {
   DEFAULT_EXTERNAL_ACTIVATION_VERSION,
   DEFAULT_MAX_EXTERNAL_ACTIVATION_VALIDITY_WINDOW_IN_BLOCKS,
 } from './runtime-defaults.js';
+export {GVM_COMPONENT_ID_HRP} from '@gen/wire-internal';
+export {GEN_COIN_TYPE} from './generated-constants.js';
 export {
   ChainId,
   ExternalActivationHeader,

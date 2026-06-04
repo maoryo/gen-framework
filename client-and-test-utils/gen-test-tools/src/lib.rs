@@ -31,12 +31,14 @@ pub use activations::{assert_get_block_observes_activation_starts, poll_activati
 pub use amounts::tokens_to_subunits;
 pub use context::{TestContext, VALIDATOR_RPC_URL_ENV_VAR};
 pub use signer_factory::TestSignerFactory;
+pub use utils::{wait_for_grpc_ready, wait_for_rpc_ready};
 
 pub use fixture::{
     DEFAULT_IMAGE_NAME, DEFAULT_IMAGE_TAG, GEN_CLI_PATH_ENV_VAR, GEN_CONTAINER_IMAGE_ENV_VAR,
     GEN_CONTAINER_TAG_ENV_VAR, GEN_VALIDATOR_CONFIG_ENV_VAR, GEN_VALIDATOR_MODE_ENV_VAR,
     ValidatorMode, build_test_context, create_external_context, create_test_container_context,
-    create_test_container_context_with_volumes, create_test_context, test_context,
+    create_test_container_context_with_volumes, create_test_context, resolve_subprocess_cli_path,
+    test_context,
 };
 pub use seed::{TEST_SEED_ENV_VAR, TestSeed};
 
@@ -50,10 +52,20 @@ pub use validator_subprocess::{
 // Re-export CLI executor types
 pub use cli_executor::{
     CliExecutor, CliExecutorError, CliOutput, ContainerCliExecutor, SubprocessCliExecutor,
+    prepend_rpc_global_cli_args,
 };
 
 /// Default RPC port used by the validator config.
-pub(crate) const DEFAULT_RPC_PORT: u16 = 30001;
+pub const DEFAULT_RPC_PORT: u16 = 30001;
+
+/// RPC URL for CLI commands executed inside a validator testcontainer.
+///
+/// The host-mapped URL from [`ValidatorContainer::rpc_url`] is not reachable from
+/// `docker exec`; the validator listens on [`DEFAULT_RPC_PORT`] on loopback inside
+/// the container.
+pub fn container_local_rpc_url() -> String {
+    format!("http://127.0.0.1:{DEFAULT_RPC_PORT}")
+}
 /// Default timeout for waiting for the validator to become ready.
 pub(crate) const DEFAULT_READY_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -128,5 +140,15 @@ async fn poll_block_index_past_genesis(rpc_client: &HttpClient) -> Result<(), Re
             "block index not past genesis migration block".to_string(),
         )),
         Err(e) => Err(RetryError::transient(format!("RPC error: {e}"))),
+    }
+}
+
+#[cfg(test)]
+mod container_rpc_url_tests {
+    use super::container_local_rpc_url;
+
+    #[test]
+    fn container_local_rpc_url_targets_loopback_internal_port() {
+        assert_eq!(container_local_rpc_url(), "http://127.0.0.1:30001");
     }
 }

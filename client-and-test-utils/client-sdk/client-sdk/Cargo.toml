@@ -46,7 +46,6 @@ bytes = { workspace = true }
 client-sdk-macros = { workspace = true }
 dynamic-codecs = { workspace = true }
 ecalls = { workspace = true }
-enum_dispatch = { workspace = true }
 gen-activation-wire = { workspace = true }
 gen-contract-metadata = { workspace = true, features = ["std"] }
 gen-crypto = { workspace = true }

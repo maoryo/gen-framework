@@ -318,7 +318,7 @@ async fn new_grpc_get_block_returns_closed_block() {
 }
 
 #[tokio::test]
-async fn new_grpc_get_account_reaches_grpc_transport() {
+async fn new_grpc_get_account_returns_response() {
     let server = start_grpc_test_server(GrpcTestService::new()).await;
     let client = GenClient::new_grpc(&server.url).expect("build gRPC client");
 

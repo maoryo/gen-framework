@@ -1,3 +1,36 @@
+//! gRPC client for the validator **public** and **internal** RPC surfaces.
+//!
+//! # Public vs internal validator APIs
+//!
+//! The validator exposes two logical APIs on the same listener (multiplexed with JSON-RPC):
+//!
+//! | Surface | JSON-RPC namespace | gRPC service | Typical callers |
+//! |---------|-------------------|--------------|-----------------|
+//! | **Public** | `gen_*` | [`GenRpc`](crate::proto::gen_rpc_client::GenRpcClient) | Wallets, SDK, GVM/GTF contract flows |
+//! | **Internal** | `gen_internal_*` | [`InternalGenRpc`](crate::proto::internal_gen_rpc_client::InternalGenRpcClient) | Gen-owned infra/tools only (GCI, genesis, load tests); not a public release surface |
+//!
+//! - **Public** methods expect canonical **wire** activations (`gen_rpc_wire` types) for
+//!   `submit_activation`, `view`, `simulate_activation`, and the read/query endpoints.
+//! - **Internal** methods are intentionally for Gen-internal usage only and are not part of the
+//!   external/public API contract.
+//!
+//! On JSON-RPC, a single [`crate::HttpClient`] implements both [`crate::GenRpcApiClient`] and
+//! `gen_rpc::InternalGenRpcApiClient` (different namespaces, one HTTP connection).
+//!
+//! On gRPC, protobuf defines two services, so this module holds **two** tonic clients on one
+//! shared [`Channel`].
+//!
+//! # Field naming: `public_rpc` vs `internal_rpc`
+//!
+//! These names mean different things and should not be conflated:
+//!
+//! - **`public_rpc`**: tonic stub for the **public** `GenRpc` service held inside [`GrpcClient`].
+//! - **`internal_rpc`**: tonic stub for the **internal** `InternalGenRpc` service
+//!   (`internal_submit_activation`, `gci_get_balance`, `internal_view`).
+//!
+//! Public RPC methods on [`GrpcClient`] delegate to `public_rpc`; internal-only methods delegate
+//! to `internal_rpc`.
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -32,7 +65,8 @@ use crate::proto::{
     BlockOrderEventKind as ProtoBlockOrderEventKind, ComponentId as ProtoComponentId,
     ComponentOwner as ProtoComponentOwner, ContractDetails as ProtoContractDetails,
     EntityId as ProtoEntityId, Event as ProtoEvent, ExecutionOutcome as ProtoExecutionOutcome,
-    FailureOutcome as ProtoFailureOutcome,
+    FailureOutcome as ProtoFailureOutcome, GciGetBalanceRequest as ProtoGciGetBalanceRequest,
+    GciGetBalanceResponse as ProtoGciGetBalanceResponse,
     GetAbiByContractCodeIdRequest as ProtoGetAbiByContractCodeIdRequest,
     GetAbiByContractCodeIdResponse as ProtoGetAbiByContractCodeIdResponse,
     GetAbiByContractIdRequest as ProtoGetAbiByContractIdRequest,
@@ -53,8 +87,10 @@ use crate::proto::{
     GetTraceResponse as ProtoGetTraceResponse, GetVersionRequest as ProtoGetVersionRequest,
     GetVersionResponse as ProtoGetVersionResponse, GvmAccount as ProtoGvmAccount,
     GvmComponentId as ProtoGvmComponentId, GvmContract as ProtoGvmContract,
-    GvmContractCodeId as ProtoGvmContractCodeId, LamportTimestamp as ProtoLamportTimestamp,
-    OperationResult as ProtoOperationResult,
+    GvmContractCodeId as ProtoGvmContractCodeId,
+    InternalSubmitActivationRequest as ProtoInternalSubmitActivationRequest,
+    InternalSubmitActivationResponse as ProtoInternalSubmitActivationResponse,
+    LamportTimestamp as ProtoLamportTimestamp, OperationResult as ProtoOperationResult,
     SimulateActivationRequest as ProtoSimulateActivationRequest,
     SimulateActivationResponse as ProtoSimulateActivationResponse,
     SimulationActivationResult as ProtoSimulationActivationResult,
@@ -63,7 +99,7 @@ use crate::proto::{
     SubmitActivationResponse as ProtoSubmitActivationResponse, TraceId as ProtoTraceId,
     U128 as ProtoU128, ViewRequest as ProtoViewRequest, ViewResponse as ProtoViewResponse,
     block_order_event_kind, component_owner::Kind as ProtoComponentOwnerKind, execution_outcome,
-    gen_rpc_client::GenRpcClient,
+    gen_rpc_client::GenRpcClient, internal_gen_rpc_client::InternalGenRpcClient,
 };
 use crate::types::{
     ActivationInfo, BlockOrderEvent, BlockOrderEventKind, ClosedBlock, Event, ExecutionOutcome,
@@ -73,9 +109,19 @@ use crate::types::{
 
 type ProtoDecodeResult<T> = Result<T, ProtoDecodeError>;
 
+/// Validator gRPC client combining public [`GenRpc`] and internal [`InternalGenRpc`] stubs.
+///
+/// Both stubs share one lazily connected [`Channel`] to the validator URL configured in
+/// [`ClientConfig`]. See the [module-level documentation](self) for how **public** vs
+/// **internal** APIs differ and why this struct has both a `public_rpc` and an `internal_rpc`
+/// field.
 #[derive(Clone)]
 pub struct GrpcClient {
-    inner: GenRpcClient<Channel>,
+    /// Tonic client for the public `GenRpc` service (`submit_activation`, `get_balance`, …).
+    public_rpc: GenRpcClient<Channel>,
+    /// Tonic client for the internal `InternalGenRpc` service (`internal_submit_activation`,
+    /// `gci_get_balance`, `internal_view`).
+    internal_rpc: InternalGenRpcClient<Channel>,
 }
 
 pub fn new_grpc_client(config: ClientConfig) -> Result<GrpcClient, GenJsonRpcError> {
@@ -108,7 +154,7 @@ const _: fn() = grpc_client_api_parity_guard;
 impl GrpcClient {
     // tonic-generated stubs require `&mut self` for RPC calls. This wrapper
     // exposes `&self` methods, so each RPC clones the lightweight tonic client
-    // handle (`self.inner`) before invoking request methods.
+    // handle (`self.public_rpc` / `self.internal_rpc`) before invoking request methods.
     pub fn new(config: ClientConfig) -> Result<Self, GenJsonRpcError> {
         let endpoint = Endpoint::from_shared(config.server_url().to_owned())
             .map_err(|error| GenJsonRpcError::GrpcClient(error.to_string()))?
@@ -120,17 +166,53 @@ impl GrpcClient {
             .keep_alive_timeout(Duration::from_secs(config.grpc_keep_alive_timeout_secs()))
             .keep_alive_while_idle(config.grpc_keep_alive_while_idle());
         let channel = endpoint.connect_lazy();
-        let inner = GenRpcClient::new(channel)
+        let public_rpc = GenRpcClient::new(channel.clone())
             .max_decoding_message_size(config.max_response_size() as usize)
             .max_encoding_message_size(config.max_request_size() as usize);
-        Ok(Self { inner })
+        let internal_rpc = InternalGenRpcClient::new(channel)
+            .max_decoding_message_size(config.max_response_size() as usize)
+            .max_encoding_message_size(config.max_request_size() as usize);
+        Ok(Self {
+            public_rpc,
+            internal_rpc,
+        })
+    }
+
+    pub async fn internal_submit_activation(
+        &self,
+        payload: rpc_types::Base64Bytes,
+    ) -> Result<ActivationId, Box<Status>> {
+        let mut client = self.internal_rpc.clone();
+        let rpc_response: tonic::Response<ProtoInternalSubmitActivationResponse> = client
+            .internal_submit_activation(ProtoInternalSubmitActivationRequest {
+                payload: payload.into_bytes().to_vec(),
+            })
+            .await?;
+        let proto_response = rpc_response.into_inner();
+        let activation_id = required_field(proto_response.activation_id, "activation_id")?;
+        Ok(activation_id_from_proto(activation_id)?)
+    }
+
+    pub async fn gci_get_balance(
+        &self,
+        entity_id: EntityId,
+    ) -> Result<rpc_types::Amount, Box<Status>> {
+        let mut client = self.internal_rpc.clone();
+        let rpc_response: tonic::Response<ProtoGciGetBalanceResponse> = client
+            .gci_get_balance(ProtoGciGetBalanceRequest {
+                entity_id: Some(entity_id_to_proto(entity_id)),
+            })
+            .await?;
+        let proto_response = rpc_response.into_inner();
+        let amount = required_field(proto_response.amount, "amount")?;
+        Ok(amount_from_proto(amount)?)
     }
 
     pub async fn submit_activation(
         &self,
         request: SubmitActivationRequest,
     ) -> Result<ActivationId, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoSubmitActivationResponse> = client
             .submit_activation(ProtoSubmitActivationRequest {
                 payload: request.into_payload().into_bytes().to_vec(),
@@ -142,7 +224,7 @@ impl GrpcClient {
     }
 
     pub async fn view(&self, request: ViewRequest) -> Result<ViewResult, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoViewResponse> = client
             .view(ProtoViewRequest {
                 payload: request.into_payload().into_bytes().to_vec(),
@@ -157,7 +239,7 @@ impl GrpcClient {
         &self,
         request: GetBalanceRequest,
     ) -> Result<rpc_types::Amount, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetBalanceResponse> = client
             .get_balance(get_balance_request_to_proto(request))
             .await?;
@@ -170,7 +252,7 @@ impl GrpcClient {
         &self,
         request: GetBalancesRequest,
     ) -> Result<GetBalancesResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetBalancesResponse> = client
             .get_balances(ProtoGetBalancesRequest {
                 account: Some(gvm_account_to_proto(request.account())),
@@ -183,7 +265,7 @@ impl GrpcClient {
         &self,
         request: GetComponentRequest,
     ) -> Result<GetComponentResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetComponentResponse> = client
             .get_component(ProtoGetComponentRequest {
                 component_id: Some(gvm_component_id_to_proto(*request.component_id())?),
@@ -198,7 +280,7 @@ impl GrpcClient {
         &self,
         request: GetStorageAtRequest,
     ) -> Result<Option<rpc_types::Base64Bytes>, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetStorageAtResponse> = client
             .get_storage_at(ProtoGetStorageAtRequest {
                 component_id: Some(component_id_to_proto(request.component_id().clone())),
@@ -215,7 +297,7 @@ impl GrpcClient {
         &self,
         _request: GetCurrentBlockIndexRequest,
     ) -> Result<GetCurrentBlockIndexResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetCurrentBlockIndexResponse> = client
             .get_current_block_index(ProtoGetCurrentBlockIndexRequest {})
             .await?;
@@ -226,7 +308,7 @@ impl GrpcClient {
     }
 
     pub async fn get_block(&self, request: GetBlockRequest) -> Result<ClosedBlock, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetBlockResponse> = client
             .get_block(get_block_request_to_proto(request))
             .await?;
@@ -237,7 +319,7 @@ impl GrpcClient {
         &self,
         _request: GetVersionRequest,
     ) -> Result<GetVersionResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetVersionResponse> =
             client.get_version(ProtoGetVersionRequest {}).await?;
         let proto_response = rpc_response.into_inner();
@@ -251,7 +333,7 @@ impl GrpcClient {
         &self,
         request: GetContractRequest,
     ) -> Result<GetContractResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetContractResponse> = client
             .get_contract(ProtoGetContractRequest {
                 contract: Some(gvm_contract_to_proto(*request.contract())),
@@ -264,7 +346,7 @@ impl GrpcClient {
         &self,
         request: GetAbiByContractIdRequest,
     ) -> Result<GetAbiByContractIdResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetAbiByContractIdResponse> = client
             .get_abi_by_contract_id(ProtoGetAbiByContractIdRequest {
                 contract: Some(gvm_contract_to_proto(*request.contract())),
@@ -282,7 +364,7 @@ impl GrpcClient {
         &self,
         request: GetAbiByContractCodeIdRequest,
     ) -> Result<GetAbiByContractCodeIdResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetAbiByContractCodeIdResponse> = client
             .get_abi_by_contract_code_id(ProtoGetAbiByContractCodeIdRequest {
                 contract_code_id: Some(gvm_contract_code_id_to_proto(*request.contract_code_id())?),
@@ -300,7 +382,7 @@ impl GrpcClient {
         &self,
         request: GetTraceRequest,
     ) -> Result<GetTraceResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetTraceResponse> = client
             .get_trace(ProtoGetTraceRequest {
                 trace_id: Some(trace_id_to_proto(request.trace_id())),
@@ -318,7 +400,7 @@ impl GrpcClient {
         &self,
         request: GetAccountRequest,
     ) -> Result<GetAccountResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetAccountResponse> = client
             .get_account(ProtoGetAccountRequest {
                 account: Some(gvm_account_to_proto(request.account())),
@@ -337,7 +419,7 @@ impl GrpcClient {
         &self,
         request: GetActivationRequest,
     ) -> Result<GetActivationResponse, Box<Status>> {
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoGetActivationResponse> = client
             .get_activation(ProtoGetActivationRequest {
                 activation_id: Some(activation_id_to_proto(request.activation_id())),
@@ -355,7 +437,7 @@ impl GrpcClient {
     ) -> Result<SimulateActivationResponse, Box<Status>> {
         let block_index = request.block_index().copied();
         let payload = request.into_payload().into_bytes().to_vec();
-        let mut client = self.inner.clone();
+        let mut client = self.public_rpc.clone();
         let rpc_response: tonic::Response<ProtoSimulateActivationResponse> = client
             .simulate_activation(ProtoSimulateActivationRequest {
                 payload,
@@ -759,6 +841,12 @@ fn gvm_contract_code_id_from_proto(
 fn amount_from_proto(value: ProtoAmount) -> ProtoDecodeResult<rpc_types::Amount> {
     let u128_value = u128_from_proto(required_field(value.value, "amount.value")?);
     Ok(rpc_types::Amount::from(u128_value))
+}
+
+fn entity_id_to_proto(value: EntityId) -> ProtoEntityId {
+    ProtoEntityId {
+        value: value.as_bytes().to_vec(),
+    }
 }
 
 fn u128_from_proto(value: ProtoU128) -> u128 {

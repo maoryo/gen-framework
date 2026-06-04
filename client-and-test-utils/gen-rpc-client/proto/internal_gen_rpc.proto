@@ -4,10 +4,7 @@ package gen.rpc.v1;
 
 import "types.proto";
 
-// Internal Gen RPC surface.
-//
-// JSON-RPC adapters keep the existing `gen_internal_*` wire methods while gRPC
-// uses this canonical protobuf schema.
+// Internal Gen RPC surface (paired with public `GenRpc` in `gen_rpc.proto`).
 service InternalGenRpc {
   // JSON-RPC: gen_internal_submit_activation
   rpc InternalSubmitActivation(InternalSubmitActivationRequest)

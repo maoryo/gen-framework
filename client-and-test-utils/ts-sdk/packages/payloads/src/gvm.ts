@@ -5,6 +5,9 @@ import {
   SerializedComponentId,
 } from '@gen/schemas';
 import {
+  COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
+  GVM_COMPONENT_ID_HRP,
+  GVM_ROOT_LEN_IN_BYTES,
   bytesToPrefixedHex,
   decodeBech32m as decodeBech32mRaw,
   deserialize,
@@ -15,6 +18,11 @@ import {
 } from '@gen/wire-internal';
 
 import {PayloadParseError, PayloadValidationError} from './errors.js';
+import {
+  ACCOUNT_COMPONENT_INDEX,
+  CONTRACT_VERSION_LATEST,
+  ROOT_COMPONENT_TYPE_INDEX,
+} from './generated-constants.js';
 import type {
   ComponentId,
   EntityId,
@@ -24,13 +32,6 @@ import type {
   GvmContract,
   GvmContractCodeId,
 } from '@gen/rpc-types';
-
-const GVM_COMPONENT_ID_HRP = 'grd@';
-const GVM_ROOT_BYTES_LEN = 36;
-const COMPONENT_TYPE_INDEX_BYTES_LEN = 4;
-const CONTRACT_VERSION_LATEST = 0;
-const ACCOUNT_COMPONENT_INDEX = 0;
-const ROOT_COMPONENT_TYPE_INDEX = 0;
 
 function asGvmAccount(value: string): GvmAccount {
   return value as unknown as GvmAccount;
@@ -119,7 +120,7 @@ function entityIdToBytes(entityId: EntityId): Uint8Array {
 }
 
 function rootBytes(entityId: EntityId, index: number): Uint8Array {
-  const bytes = new Uint8Array(GVM_ROOT_BYTES_LEN);
+  const bytes = new Uint8Array(GVM_ROOT_LEN_IN_BYTES);
   bytes.set(entityIdToBytes(entityId), 0);
   new DataView(bytes.buffer).setUint32(32, index, true);
   return bytes;
@@ -221,7 +222,7 @@ export function formatGvmContractCodeId(
 }
 
 export function formatComponentTypeIndex(componentTypeIndex: number): string {
-  const bytes = new Uint8Array(COMPONENT_TYPE_INDEX_BYTES_LEN);
+  const bytes = new Uint8Array(COMPONENT_TYPE_INDEX_LEN_IN_BYTES);
   new DataView(bytes.buffer).setUint32(0, componentTypeIndex, true);
   return encodeBech32m(bytes);
 }
@@ -255,7 +256,7 @@ export function accountFromEntityIdString(entityId: string): GvmAccount {
 
 export function entityIdFromAccount(account: GvmAccount): EntityId {
   return readEntityIdFromRoot(
-    decodeBech32m(account, GVM_ROOT_BYTES_LEN, 'GvmAccount'),
+    decodeBech32m(account, GVM_ROOT_LEN_IN_BYTES, 'GvmAccount'),
   );
 }
 
@@ -292,7 +293,7 @@ export function parseGvmContract(contract: GvmContract): {
   readonly deployerEntityId: EntityId;
   readonly componentIndex: number;
 } {
-  const bytes = decodeBech32m(contract, GVM_ROOT_BYTES_LEN, 'GvmContract');
+  const bytes = decodeBech32m(contract, GVM_ROOT_LEN_IN_BYTES, 'GvmContract');
   return {
     deployerEntityId: readEntityIdFromRoot(bytes),
     componentIndex: readIndexFromRoot(bytes),
@@ -305,7 +306,7 @@ export function parseGvmContractCodeId(contractCodeId: GvmContractCodeId): {
 } {
   const bytes = decodeBech32m(
     contractCodeId,
-    GVM_ROOT_BYTES_LEN,
+    GVM_ROOT_LEN_IN_BYTES,
     'GvmContractCodeId',
   );
   return {
@@ -334,7 +335,7 @@ export function parseGvmComponentCodeId(componentCodeId: GvmComponentCodeId): {
   const componentTypeIndexPart = raw.slice(secondPrefixIndex);
   const componentTypeIndexBytes = decodeBech32m(
     componentTypeIndexPart,
-    COMPONENT_TYPE_INDEX_BYTES_LEN,
+    COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
     'ComponentTypeIndex',
   );
   const parsedContractCodeId = parseGvmContractCodeId(
@@ -354,7 +355,7 @@ export function parseGvmComponentCodeId(componentCodeId: GvmComponentCodeId): {
 }
 
 export function parseGvmRootData(bech32mValue: string, label: string): GvmRoot {
-  const bytes = decodeBech32m(bech32mValue, GVM_ROOT_BYTES_LEN, label);
+  const bytes = decodeBech32m(bech32mValue, GVM_ROOT_LEN_IN_BYTES, label);
   return deserialize(GvmRoot.schema, bytes) as GvmRoot;
 }
 
@@ -398,7 +399,7 @@ export function componentIdData(
 
   const entityAndIndex = decodeBech32m(
     parts[0],
-    GVM_ROOT_BYTES_LEN,
+    GVM_ROOT_LEN_IN_BYTES,
     'component_entity_id',
   );
   const contract = parseGvmRootData(parts[1], 'GvmContract');
@@ -410,7 +411,7 @@ export function componentIdData(
   if (parts.length === 4) {
     const componentTypeIndexBytes = decodeBech32m(
       parts[3],
-      COMPONENT_TYPE_INDEX_BYTES_LEN,
+      COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
       'ComponentTypeIndex',
     );
     componentTypeIndex = new DataView(

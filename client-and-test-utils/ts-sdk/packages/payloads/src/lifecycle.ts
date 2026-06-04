@@ -8,6 +8,7 @@ import {
 } from '@gen/wire-internal';
 
 import {PayloadValidationError} from './errors.js';
+import {CONTRACT_VERSION_LATEST} from './generated-constants.js';
 import type {
   ActivationId,
   EntityId,
@@ -37,8 +38,6 @@ import {
 const ACCOUNT_PUSH_FUNC = 'push';
 const ACCOUNT_DEPLOY_FUNC = 'deploy';
 const ACCOUNT_INSTALL_FUNC = 'install';
-const CONTRACT_VERSION_LATEST = 0;
-
 export interface ActivationExecutionOutcome {
   readonly resultBytes: Uint8Array;
 }

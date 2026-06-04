@@ -66,15 +66,23 @@ pub enum EcallCode {
 // The code generation macros and build script assume that the EcallImplementation trait has
 // a function for each EcallCode variant which name is the snake_case of the EcallCode variant.
 // For example, EcallCode::DebugMessage will have a function called debug_message.
+//
+// `storage_get` and `storage_exists` are async because the kernel-side implementation
+// awaits the storage layer. The trait is only used with generic dispatch (never `dyn`),
+// so the lack of `Send` auto-trait bound on the returned future is acceptable.
+#[expect(
+    async_fn_in_trait,
+    reason = "trait is consumed via generics only, never as a trait object; user-side stubs are generated separately and intentionally sync"
+)]
 pub trait EcallImplementation {
     // Execution-continuing ecalls
 
     // Emit a log message
     fn debug_message(&mut self, msg: &str) -> Result<(), EcallError>;
     // Retrieve a value from storage. If the key doesn't exist, return None
-    fn storage_get(&mut self, key: &StorageKeyType) -> Result<Option<VmBytes>, EcallError>;
+    async fn storage_get(&mut self, key: &StorageKeyType) -> Result<Option<VmBytes>, EcallError>;
     // Check if a key exists in storage
-    fn storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
+    async fn storage_exists(&mut self, key: &StorageKeyType) -> Result<bool, EcallError>;
 
     // Execution-halting ecalls
 

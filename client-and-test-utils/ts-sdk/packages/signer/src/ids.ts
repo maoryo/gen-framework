@@ -1,10 +1,14 @@
 import {SerializedGvmComponentId} from '@gen/schemas';
-import {decodeBech32m, expectByteLength, hexToBytes} from '@gen/wire-internal';
+import {
+  COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
+  GVM_COMPONENT_ID_HRP,
+  GVM_ROOT_LEN_IN_BYTES,
+  decodeBech32m,
+  expectByteLength,
+  hexToBytes,
+} from '@gen/wire-internal';
 
 import {SignerInputError} from './errors.js';
-
-const GVM_COMPONENT_ID_HRP = 'grd@';
-const GVM_ROOT_BYTES_LEN = 36;
 
 export interface ParsedGvmContract {
   readonly deployerBytes: Uint8Array;
@@ -27,7 +31,7 @@ export interface ParsedGvmComponentId {
 function decodeGvmRoot(value: string): Uint8Array {
   return expectByteLength(
     decodeBech32m(value, GVM_COMPONENT_ID_HRP),
-    GVM_ROOT_BYTES_LEN,
+    GVM_ROOT_LEN_IN_BYTES,
     'GVM root',
   );
 }
@@ -73,10 +77,14 @@ export function parseGvmContractCodeId(value: string): ParsedGvmContractCodeId {
 export function parseComponentTypeIndex(value: string): number {
   const bytes = expectByteLength(
     decodeBech32m(value, GVM_COMPONENT_ID_HRP),
-    4,
+    COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
     'ComponentTypeIndex',
   );
-  return new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
+  return new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
+  ).getUint32(0, true);
 }
 
 export function parseGvmComponentId(value: string): ParsedGvmComponentId {

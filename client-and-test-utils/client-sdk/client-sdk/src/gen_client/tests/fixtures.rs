@@ -6,8 +6,8 @@ use gen_contract_metadata::abi::abi_v1::{AbiContract, AbiEncoding, ComponentType
 use gen_rpc_client::types::ActivationStatus;
 use gen_rpc_wire::GvmWireExternalOperation;
 use rpc_types::ContractDetails;
+use vm_primitives::VmComponentIndex;
 use vm_primitives::gvm::{ComponentOwner, GvmComponentIndex, GvmPushIndex};
-use vm_primitives::{EntityId, VmComponentIndex};
 
 use super::super::*;
 use crate::gen_signer::GenSigner;
@@ -326,7 +326,7 @@ pub(super) fn test_client() -> GenClient {
     .expect("client");
     GenClient::builder()
         .client(json_rpc_client)
-        .wait_strategy(Arc::new(TokioSleepStrategy))
+        .wait_strategy(TokioSleepStrategy)
         .poll_config(ActivationInfoPollConfig::default())
         .build()
 }

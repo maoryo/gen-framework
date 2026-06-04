@@ -39,7 +39,7 @@ use crate::activation_info_polling::ActivationInfoPollConfig;
 use crate::gen_client::GenClient;
 #[cfg(feature = "http")]
 use crate::gen_signer::GenSigner;
-use crate::wait_strategy::NoWaitStrategy;
+use crate::wait_strategy::TokioSleepStrategy;
 
 /// Default address for the mock server (uses port 0 for OS-assigned port).
 pub const MOCK_SERVER_ADDRESS: &str = "127.0.0.1:0";
@@ -537,7 +537,7 @@ async fn start_mock_with_service(
     .expect("JSON-RPC client");
     let client = GenClient::builder()
         .client(json_rpc_client.clone())
-        .wait_strategy(Arc::new(NoWaitStrategy))
+        .wait_strategy(TokioSleepStrategy)
         .poll_config(poll_config)
         .build();
 

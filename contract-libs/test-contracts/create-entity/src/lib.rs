@@ -24,7 +24,6 @@ pub mod create_entity {
                 Ok(Self)
             }
 
-            /// Called when a component requests installation.
             #[installation_request]
             pub async fn installation_request(
                 &mut self,
@@ -104,12 +103,12 @@ pub mod create_entity {
                 Ok(new_entity_id)
             }
 
-            /// Returns the owner of this system component.
-            /// Used for testing the get_owner() API.
+            /// Returns the owner of this component (the root).
+            /// Used for testing the `Component::get_owner()` API.
             #[owner]
             pub async fn get_my_owner() -> Result<Option<ComponentOwner>> {
                 let owner = Component::get_owner();
-                Debug::log(format!("System get_my_owner: {owner:?}"));
+                Debug::log(format!("Root get_my_owner: {owner:?}"));
                 Ok(owner)
             }
 
@@ -128,7 +127,7 @@ pub mod create_entity {
         }
     }
 
-    /// Worker role - a simple component that can be installed on entities.
+    /// Worker role - a minimal component target for install on entities example.
     pub mod worker {
         use alloc::format;
         use genie::prelude::{Component, Debug};
@@ -137,18 +136,17 @@ pub mod create_entity {
         pub struct CreateEntityWorker;
 
         impl CreateEntityWorker {
-            /// Simple ping function to verify the worker is functional.
-            #[owner]
-            pub async fn ping() -> Result<()> {
-                Debug::log("Worker: Pong!");
-                Ok(())
-            }
-
-            /// Install function for the worker component.
             #[install]
             pub async fn install(_metadata: ()) -> Result<Self> {
                 Debug::log("Worker component installed");
                 Ok(Self)
+            }
+
+            /// Called remotely after install to verify the worker is reachable.
+            #[owner]
+            pub async fn ping() -> Result<()> {
+                Debug::log("Worker: Pong!");
+                Ok(())
             }
 
             /// Returns the owner of this worker component.

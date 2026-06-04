@@ -99,6 +99,9 @@ pub enum TransportError {
     /// A request could not be sent (network error, TLS error, etc.).
     #[error("request failed: {message}")]
     RequestFailed { message: String },
+    /// gRPC request failed with a transport-level status.
+    #[error("gRPC request failed ({code}): {message}")]
+    GrpcStatus { code: GrpcCode, message: String },
 
     /// A response body could not be read.
     #[error("failed to read response: {message}")]
@@ -123,6 +126,9 @@ pub enum ServerError {
         message: String,
         data: Option<RpcErrorData>,
     },
+    /// gRPC status returned by the validator.
+    #[error("gRPC status ({code}): {message}")]
+    Grpc { code: GrpcCode, message: String },
 
     /// A generic server error message (fallback).
     #[error("{message}")]
@@ -274,11 +280,13 @@ impl From<GrpcStatus> for SdkError {
     fn from(err: GrpcStatus) -> Self {
         match err.code() {
             GrpcCode::Unavailable | GrpcCode::DeadlineExceeded | GrpcCode::Cancelled => {
-                Self::Transport(TransportError::RequestFailed {
+                Self::Transport(TransportError::GrpcStatus {
+                    code: err.code(),
                     message: err.to_string(),
                 })
             }
-            _ => Self::Server(ServerError::Other {
+            _ => Self::Server(ServerError::Grpc {
+                code: err.code(),
                 message: err.to_string(),
             }),
         }

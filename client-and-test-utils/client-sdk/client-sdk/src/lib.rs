@@ -36,7 +36,10 @@ pub use crate::activation_options::ActivationOptions;
 pub use crate::activation_result::{ActivationResultError, TraceOutcome};
 pub use crate::activation_tree::ActivationTree;
 pub use crate::errors::SdkError;
-pub use crate::gen_client::{GenClient, GenClientConfig};
+pub use crate::gen_client::{
+    GenClient, GenClientConfig, GenGrpcClient, GenJsonRpcClient, GrpcTransport, JsonRpcTransport,
+    connect_grpc_gen_client, connect_jsonrpc_gen_client,
+};
 pub use crate::gen_signer::{
     Bip44Account, Bip44AddressIndex, Bip44Change, Bip44CoinType, Bip44Path, Bip44Purpose,
     DEFAULT_BIP44_DERIVATION_PATH, EddsaSigner, EddsaSignerOpError, GenPublicKey, GenSigner,

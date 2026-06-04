@@ -6,7 +6,7 @@
 //   DEMO: A player scoreboard that uses two storage strategies side by side.
 //   The main scores are kept in an `IndexMap` struct field (auto-persisted),
 //   while detailed per-player audit logs use the manual `Storage::save_by_key`
-//   / `load_by_key` API for data that is too large to load on every call.
+//   / `load_by_key` API for data that is too large to load on every activation.
 //
 //   - `IndexMap<K, V>` as a struct field (auto-persisted, appears in ABI)
 //   - Manual `Storage::save_by_key / load_by_key / delete_by_key` for dynamic data
@@ -17,12 +17,12 @@
 //
 //   1. STRUCT FIELDS (preferred):
 //      Fields on your component struct are automatically serialized (Borsh)
-//      before/after every method call. They appear in the contract's ABI.
+//      before/after every activation. They appear in the contract's ABI.
 //      Use for your main state: balances, configs, maps, lists.
 //
 //   2. MANUAL STORAGE API:
 //      `Storage::save_by_key(key, value)` / `Storage::load_by_key::<T>(key)`
-//      Use for data that is too large to load every call, or keyed by dynamic
+//      Use for data that is too large to load every activation, or keyed by dynamic
 //      values that don't belong in the main struct.
 //
 // GENIE COLLECTIONS:
@@ -108,8 +108,8 @@ pub mod collections_and_storage {
                 self.total_updates = self.total_updates.saturating_add(1);
 
                 // Append to the per-player audit log via manual Storage API.
-                // This data is NOT loaded on every method call — only when we
-                // explicitly `load_by_key`. Good for large or rarely-needed data.
+                // Not loaded on every activation — only when we `load_by_key` this key.
+                // You must `save_by_key` after mutating; changes are not auto-persisted.
                 let mut log: AuditLog =
                     Storage::load_by_key::<AuditLog>(Self::audit_key(&player)).unwrap_or_default();
                 log.entries.push(AuditEntry {

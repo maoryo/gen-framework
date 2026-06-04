@@ -177,9 +177,19 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
         proc_macro2::Span::call_site(),
     );
 
+    // Every wrapper is emitted as `async fn` for a uniform dispatch surface in
+    // `generate_handle_ecall`. We only `.await` the trait method itself when
+    // that trait method is async (storage_get / storage_exists); for sync
+    // methods the wrapper is a no-op async function.
+    let maybe_await = if input_fn.sig.asyncness.is_some() {
+        quote! { .await }
+    } else {
+        quote! {}
+    };
+
     let expanded = quote! {
         // Auto-generated wrapper function
-        pub fn #wrapper_name<E: EcallImplementation + EcallImplState>(
+        pub async fn #wrapper_name<E: EcallImplementation + EcallImplState>(
             ecall_implementation: &mut E,
             memory_accessor: &mut dyn MemoryAccessor,
             registers: &mut RegistersInOut,
@@ -187,7 +197,7 @@ fn generate_ecall_wrapper(input_fn: &TraitItemFn) -> TokenStream2 {
             #tuple_deserialization
 
             ecall_implementation.set_remaining_gas(memory_accessor.get_gas());
-            let is_error = ecall_implementation.#fn_name(#(#fn_args),*);
+            let is_error = ecall_implementation.#fn_name(#(#fn_args),*) #maybe_await;
             match is_error {
                 Ok(#result_var) => {
                     #result_assignment
@@ -450,5 +460,64 @@ mod tests {
         assert!(generated_code.contains("ecall_storage_get_wrapper"));
         assert!(generated_code.contains("ecall_storage_exists_wrapper"));
         assert!(generated_code.contains("args_tuple"));
+    }
+
+    // The wrapper is always `pub async fn`, but the trait call inside its body
+    // is only `.await`-ed when the original trait method is itself `async`.
+    // These two tests pin that branching down so a future change to
+    // `maybe_await` (or its placement) doesn't silently regress the dispatch.
+
+    #[test]
+    fn async_trait_method_emits_awaited_call_in_wrapper_body() {
+        let input_trait: TokenStream2 = quote! {
+            trait TestEcallImplementation {
+                async fn storage_get(
+                    &mut self,
+                    key: &StorageKeyType,
+                ) -> Result<(), EcallError>;
+            }
+        };
+        let result = generate_ecall_wrappers_from_trait(quote! { #input_trait });
+        let formatted = prettyplease::unparse(
+            &syn::parse_file(&result.to_string()).expect("Failed to parse generated code"),
+        );
+
+        // Wrapper signature is always async for a uniform dispatch surface.
+        assert!(
+            formatted.contains("pub async fn storage_get_wrapper"),
+            "missing async wrapper signature; got:\n{formatted}"
+        );
+        // Async trait method ⇒ the inner trait-method call is awaited.
+        assert!(
+            formatted.contains(".storage_get(") && formatted.contains(".await"),
+            "expected `.storage_get(...).await` in wrapper body; got:\n{formatted}"
+        );
+    }
+
+    #[test]
+    fn sync_trait_method_emits_non_awaited_call_in_wrapper_body() {
+        let input_trait: TokenStream2 = quote! {
+            trait TestEcallImplementation {
+                fn debug_message(&mut self, msg: &str) -> Result<(), EcallError>;
+            }
+        };
+        let result = generate_ecall_wrappers_from_trait(quote! { #input_trait });
+        let formatted = prettyplease::unparse(
+            &syn::parse_file(&result.to_string()).expect("Failed to parse generated code"),
+        );
+
+        // Wrapper signature stays async (uniform dispatch surface) even when
+        // the trait method is sync.
+        assert!(
+            formatted.contains("pub async fn debug_message_wrapper"),
+            "missing async wrapper signature; got:\n{formatted}"
+        );
+        // Sync trait method ⇒ no `.await` anywhere in the generated wrapper
+        // body. (`generate_ecall_wrapper` emits no other awaits — the body
+        // only calls the trait method once.)
+        assert!(
+            !formatted.contains(".await"),
+            "sync trait method should not produce `.await` in wrapper body; got:\n{formatted}"
+        );
     }
 }

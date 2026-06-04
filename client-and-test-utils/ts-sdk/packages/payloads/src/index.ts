@@ -58,3 +58,8 @@ export {
   type DecodedInstallResult,
   type DecodedPushResult,
 } from './lifecycle.js';
+export {
+  ACCOUNT_COMPONENT_INDEX,
+  CONTRACT_VERSION_LATEST,
+  ROOT_COMPONENT_TYPE_INDEX,
+} from './generated-constants.js';

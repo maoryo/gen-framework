@@ -12,13 +12,16 @@ import {
 } from '@gen/wire-internal';
 
 import {SignerInputError} from './errors.js';
+import {
+  DEFAULT_BIP44_DERIVATION_PATH,
+  GEN_COIN_TYPE,
+} from './generated-constants.js';
 
-export const DEFAULT_BIP44_DERIVATION_PATH = "m/44'/218'/0'/0/0";
+export {DEFAULT_BIP44_DERIVATION_PATH};
 export const SEED_LENGTH_IN_BYTES = 32;
 const HARDENED_OFFSET = 0x8000_0000;
 const MAX_UNHARDENED_INDEX = HARDENED_OFFSET - 1;
 const BIP44_PURPOSE = 44;
-const GEN_COIN_TYPE = 218;
 const ED25519_CURVE_LABEL = utf8Bytes('ed25519 seed');
 
 function writeU32Be(value: number): Uint8Array {

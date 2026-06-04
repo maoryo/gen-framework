@@ -25,6 +25,7 @@ mod client;
 pub mod errors;
 mod grpc_client;
 mod grpc_conversions;
+pub mod internal_api;
 #[cfg(feature = "openrpc")]
 pub mod openrpc;
 pub mod proto;
@@ -32,8 +33,8 @@ pub mod types;
 
 pub use api::{GenRpcApiClient, GenRpcApiServer};
 pub use client::{
-    ClientConfig, DEFAULT_RPC_SERVER_URL, new_json_rpc_client, new_json_rpc_ws_client,
-    remove_case_insensitive_header, set_case_insensitive_header,
+    ClientConfig, DEFAULT_RPC_SERVER_URL, RpcTransport, new_json_rpc_client,
+    new_json_rpc_ws_client, remove_case_insensitive_header, set_case_insensitive_header,
 };
 pub use errors::{
     Base64ValidationError, GenJsonRpcError, NOT_FOUND_CODE, ProtoDecodeError, RpcErrorData,
@@ -41,6 +42,7 @@ pub use errors::{
     is_activation_not_found_error, rpc_error_data_from_error_object,
 };
 pub use grpc_client::{GrpcClient, new_grpc_client};
+pub use internal_api::{InternalGenRpcApiClient, InternalGenRpcApiServer};
 pub use types::*;
 
 pub use jsonrpsee::core::client::Error as JsonRpseeClientError;

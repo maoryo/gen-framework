@@ -121,12 +121,34 @@ pub async fn create_external_context(seed: TestSeed) -> TestContext {
     build_test_context(resolved_rpc_url.to_owned(), seed, Instant::now())
 }
 
+/// Resolves the `gen` CLI binary used to spawn validator subprocesses.
+///
+/// Checks `GEN_CLI_PATH` first, then common workspace build output locations.
+pub fn resolve_subprocess_cli_path() -> PathBuf {
+    if let Ok(path) = env::var(GEN_CLI_PATH_ENV_VAR) {
+        return PathBuf::from(path);
+    }
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let candidates = [
+        manifest_dir.join("../../../../target/release/gen"),
+        manifest_dir.join("../../../../target/debug/gen"),
+    ];
+    for candidate in candidates {
+        if let Ok(resolved) = candidate.canonicalize()
+            && resolved.is_file()
+        {
+            return resolved;
+        }
+    }
+
+    PathBuf::from("gen")
+}
+
 /// Creates a context with a test-managed validator subprocess.
 async fn create_subprocess_context(seed: TestSeed) -> TestContext {
     let config = {
-        let cli_path = env::var(GEN_CLI_PATH_ENV_VAR)
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("gen"));
+        let cli_path = resolve_subprocess_cli_path();
 
         let config_path = env::var(GEN_VALIDATOR_CONFIG_ENV_VAR)
             .map(PathBuf::from)

@@ -3,7 +3,7 @@
 use bon::Builder;
 use client_sdk::transfer::TransferOptions;
 use client_sdk::types::AmountInSubunits;
-use client_sdk::{GenClient, GenSigner};
+use client_sdk::{GenClient, GenGrpcClient, GenSigner};
 use futures::future::try_join_all;
 use gen_rpc_client::types::GvmAccount;
 use gen_rpc_client::{ActivationId, HttpClient};
@@ -165,7 +165,7 @@ impl TestContext {
     }
 
     /// Creates a `GenClient` connected to this context's gRPC endpoint.
-    pub fn gen_grpc_client(&self) -> Result<GenClient, String> {
+    pub fn gen_grpc_client(&self) -> Result<GenGrpcClient, String> {
         GenClient::new_grpc(&self.rpc_url)
             .map_err(|e| format!("failed to create gRPC gen client: {e}"))
     }

@@ -29,3 +29,8 @@ export {
   sha512,
   utf8Bytes,
 } from './crypto.js';
+export {
+  COMPONENT_TYPE_INDEX_LEN_IN_BYTES,
+  GVM_COMPONENT_ID_HRP,
+  GVM_ROOT_LEN_IN_BYTES,
+} from './generated-constants.js';

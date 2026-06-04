@@ -126,6 +126,7 @@ impl PartialOrd for ShardId {
 
 /// Errors that can occur when configuring the global shard count in host environments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum ShardCountError {
     /// Shard count cannot be zero.
     ZeroNotAllowed,

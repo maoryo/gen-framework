@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
 
 use crate::cli_executor::CliOutput;
 use crate::utils::{wait_for_grpc_ready, wait_for_rpc_ready};
-use crate::{DEFAULT_READY_TIMEOUT, DEFAULT_RPC_PORT};
+use crate::{DEFAULT_READY_TIMEOUT, DEFAULT_RPC_PORT, container_local_rpc_url};
 
 /// Represents a bind mount volume for the container.
 #[derive(Debug, Clone)]
@@ -153,6 +153,8 @@ pub struct ValidatorContainer {
     container_id: String,
     /// RPC URL of the running validator (with mapped host port).
     rpc_url: String,
+    /// RPC URL for CLI commands run via `docker exec` inside this container.
+    container_rpc_url: String,
     /// Instant when the validator became ready.
     ready_at: Instant,
 }
@@ -287,6 +289,7 @@ impl ValidatorContainer {
             container,
             container_id,
             rpc_url,
+            container_rpc_url: container_local_rpc_url(),
             ready_at: ready_at.max(rpc_ready_at),
         })
     }
@@ -297,6 +300,11 @@ impl ValidatorContainer {
     /// to the validator from the host machine.
     pub fn rpc_url(&self) -> &str {
         &self.rpc_url
+    }
+
+    /// Returns the RPC URL for CLI commands executed inside this container.
+    pub fn container_rpc_url(&self) -> &str {
+        &self.container_rpc_url
     }
 
     /// Returns the instant when the validator became ready.

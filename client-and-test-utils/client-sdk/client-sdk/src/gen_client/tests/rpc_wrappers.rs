@@ -5,8 +5,8 @@ use gen_activation_wire::decode_gvm_external_operations_payload;
 use gen_rpc_wire::DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS;
 use rpc_types::RPC_PROTOCOL_VERSION;
 use rstest::rstest;
+use vm_primitives::BlockIndex;
 use vm_primitives::external_activation::ActivationTag;
-use vm_primitives::{BlockIndex, EntityId};
 
 /// FT holder fire-and-forget transfer method name.
 const TRANSFER_METHOD: &str = "transfer";

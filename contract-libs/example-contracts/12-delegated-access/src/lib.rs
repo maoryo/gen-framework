@@ -25,7 +25,7 @@
 //   The manager component lives on the SAME entity as the vault root, but it is
 //   NOT the entity owner — it was installed later via `#[install]`. When the
 //   manager calls `withdraw()` (an `#[owner]` method on the vault root), the
-//   access check fails: "you are not the owner."
+//   access check fails.
 //
 // HOW DELEGATED ACCESS ACTUALLY WORKS:
 //   When you attach a delegated access modifier to a call, here's what happens
@@ -46,13 +46,10 @@
 //   4. When the vault root receives the call, the access check runs as usual.
 //      It sees `#[owner]` and checks: "is the caller the owner?" The caller
 //      (the manager) is not the owner. But then it checks the attached grants:
-//      "is there a valid delegation that gives the caller Owner permission on
-//      me?" It finds one, verifies the stamp matches the caller, and allows
+//      it finds one, verifies the stamp matches the caller, and allows
 //      the call through.
 //
-//   The key insight: the grant is NOT self-asserted by the receiver. It's
-//   stamped by the system with the caller's identity at dispatch time. A
-//   component can only delegate permissions that flow from its own execution
+//   A component can only delegate permissions that flow from its own execution
 //   context. You can't forge a grant claiming to be someone else — the stamp
 //   would not match.
 //

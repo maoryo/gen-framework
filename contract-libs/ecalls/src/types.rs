@@ -148,11 +148,13 @@ impl defmt::Format for NextExecutionStep {
 
 impl NextExecutionStep {
     /// Returns true if this step suspends execution (AsyncRequest or SyncCall).
-    ///
-    /// Steps that suspend require the VM thread to be kept alive so execution can resume
-    /// when the async response or sync call result arrives.
-    pub fn suspends(&self) -> bool {
+    pub fn is_suspend(&self) -> bool {
         matches!(self, Self::AsyncRequest { .. } | Self::SyncCall { .. })
+    }
+
+    /// Returns true for AsyncRequest that needs to captures the current [`DataSnapshot`].
+    pub fn should_capture(&self) -> bool {
+        matches!(self, Self::AsyncRequest { .. })
     }
 }
 

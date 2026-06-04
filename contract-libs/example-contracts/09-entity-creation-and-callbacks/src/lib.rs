@@ -9,9 +9,9 @@
 //   with `.on_result()`.
 //
 //   - `Component::create_new_entity(owner)` — create new on-chain entities
+//   - `GvmOrigin::Component(me)` — `owner` arg for a component-owned entity (`me` = `Self::context().to`; or `Signer(...)` for a signer)
 //   - `future.spawn().on_success(callback)` — handle successful async results
 //   - `future.spawn().on_result(callback)` — handle both Ok and Err
-//   - `GvmOrigin::Component(me)` — set a component as the entity owner
 //   - `Client::installer().component.install_with_options(...)` — install on specific entity
 //
 // THE THREE CALLBACK TYPES (completed trilogy):

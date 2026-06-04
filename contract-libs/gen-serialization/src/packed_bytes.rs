@@ -81,8 +81,16 @@ const ZERO_WORD_GROUP: [u8; WORD_GROUP_SIZE_IN_BYTES] = [0u8; WORD_GROUP_SIZE_IN
 const PACKED_BYTES_LENGTH_HEADER_SIZE_IN_BYTES: usize = size_of::<PackedBytesWireHeader>();
 // Size of the 2-byte run header `[tag, additional_run_word_count]`.
 const PACKED_RUN_HEADER_SIZE_IN_BYTES: usize = 2;
-// Largest `Vec<u8>` length we can portably ask the allocator for.
-const MAX_ALLOCATABLE_OUTPUT_LEN_IN_BYTES: usize = isize::MAX as usize;
+// Policy cap on the *logical* (unpacked) length a single packed payload may
+// declare on the wire. The decoder allocates `vec![0; original_len_in_bytes]`
+// up front in `read_packed_words_to_vec`, so without a cap a malicious `u32`
+// length header (up to ~4 GiB) could force a huge allocation before any
+// higher-level validation runs — a decompression-bomb. 4 MiB is far above any
+// legitimate payload: the binding consumer is `PackedVmBytes`, used for the GVM
+// `DataSnapshot.data` writable region (`.data`/`.bss` plus a fixed 64 KiB stack
+// + 64 KiB heap, no dynamic heap growth), which is well under 1 MiB in practice
+// (~128 KiB observed) — while keeping the worst-case allocation small.
+const MAX_ALLOCATABLE_OUTPUT_LEN_IN_BYTES: usize = 4 * 1024 * 1024; // 4 MiB
 
 pub type PackedBytesResult<T> = Result<T, PackedBytesError>;
 
@@ -129,7 +137,7 @@ pub enum PackedBytesError {
     LastPartialOutputWordLengthWasNotPartial,
     PayloadLengthOverflow,
     WordStartOffsetOverflow,
-    OutputLengthExceedsPlatformAllocationLimit,
+    OutputLengthExceedsMaxPayload,
     InvalidData,
 }
 
@@ -208,8 +216,8 @@ impl PackedBytesError {
             }
             Self::PayloadLengthOverflow => "Packed payload length overflowed",
             Self::WordStartOffsetOverflow => "Packed word start offset overflowed",
-            Self::OutputLengthExceedsPlatformAllocationLimit => {
-                "Packed output length exceeds the platform allocation limit"
+            Self::OutputLengthExceedsMaxPayload => {
+                "Packed output length exceeds the maximum allowed payload size"
             }
             Self::InvalidData => "Packed bytes data is invalid",
         }
@@ -1295,7 +1303,7 @@ fn word_start_offset_in_bytes(word_index: usize) -> PackedBytesResult<usize> {
 #[cfg_attr(debug_assertions, inline(always))]
 fn ensure_output_len_is_allocatable(output_len_in_bytes: usize) -> PackedBytesResult<()> {
     if output_len_in_bytes > MAX_ALLOCATABLE_OUTPUT_LEN_IN_BYTES {
-        return Err(PackedBytesError::OutputLengthExceedsPlatformAllocationLimit);
+        return Err(PackedBytesError::OutputLengthExceedsMaxPayload);
     }
     Ok(())
 }
@@ -1303,12 +1311,12 @@ fn ensure_output_len_is_allocatable(output_len_in_bytes: usize) -> PackedBytesRe
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_RUN_WORD_COUNT, PACKED_WORD_SIZE_IN_BYTES, PackedBytesError, PackedWord,
-        RAW_RUN_SCAN_STRIDE_IN_GROUPS, RAW_RUN_TAG, WORD_GROUP_SIZE_IN_BYTES,
-        WORD_GROUP_SIZE_IN_WORDS, ZERO_RUN_TAG, genzee_pack, genzee_unpack, genzee_unpack_into,
-        read_len_prefixed_packed_bytes_into, read_len_prefixed_packed_bytes_to_vec,
-        read_packed_words_into, read_packed_words_to_vec, write_len_prefixed_packed_bytes,
-        write_packed_words,
+        MAX_ALLOCATABLE_OUTPUT_LEN_IN_BYTES, MAX_RUN_WORD_COUNT, PACKED_WORD_SIZE_IN_BYTES,
+        PackedBytesError, PackedWord, RAW_RUN_SCAN_STRIDE_IN_GROUPS, RAW_RUN_TAG,
+        WORD_GROUP_SIZE_IN_BYTES, WORD_GROUP_SIZE_IN_WORDS, ZERO_RUN_TAG, genzee_pack,
+        genzee_unpack, genzee_unpack_into, read_len_prefixed_packed_bytes_into,
+        read_len_prefixed_packed_bytes_to_vec, read_packed_words_into, read_packed_words_to_vec,
+        write_len_prefixed_packed_bytes, write_packed_words,
     };
     use alloc::vec::Vec as TestVec;
     use rstest::{fixture, rstest};
@@ -1744,16 +1752,14 @@ mod tests {
     }
 
     #[test]
-    fn packed_words_to_vec_rejects_oversized_output_len() {
-        let output_len_in_bytes = (isize::MAX as usize).saturating_add(1);
+    fn packed_words_to_vec_rejects_output_len_over_cap() {
+        // One byte past the policy cap must be rejected before any allocation.
+        let output_len_in_bytes = MAX_ALLOCATABLE_OUTPUT_LEN_IN_BYTES.saturating_add(1);
         let mut reader = [].as_slice();
         let result = read_packed_words_to_vec(&mut reader, output_len_in_bytes);
         assert!(
-            matches!(
-                result,
-                Err(PackedBytesError::OutputLengthExceedsPlatformAllocationLimit)
-            ),
-            "oversized vec decode length should fail with a dedicated error"
+            matches!(result, Err(PackedBytesError::OutputLengthExceedsMaxPayload)),
+            "decode length past the cap should fail with a dedicated error"
         );
     }
 }

@@ -4,7 +4,6 @@ use gen_rpc_wire::DEFAULT_CLIENT_AUTO_VALID_UNTIL_BLOCK_BUFFER_IN_BLOCKS;
 use super::*;
 use crate::errors::TracePollingError;
 use rstest::rstest;
-use vm_primitives::EntityId;
 
 const STATUS_PENDING: ActivationStatus = ActivationStatus::Pending;
 const STATUS_RUNNING: ActivationStatus = ActivationStatus::Running;

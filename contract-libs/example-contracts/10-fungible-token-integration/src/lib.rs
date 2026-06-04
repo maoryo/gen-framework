@@ -1,37 +1,20 @@
 // ============================================================================
-// Step 10: Fungible Token Integration — Cross-Contract Calls with FungibleTokenClient
+// Step 10: Fungible Token Integration — Cross-Contract Calls with genesis FungibleTokenClient
 // ============================================================================
 //
 // DEMO: A treasury contract that holds and manages fungible tokens. On deploy
-//   it installs a FT holder component, then uses `FungibleTokenClient` to
-//   transfer and burn tokens — the core cross-contract call pattern for
-//   interacting with existing on-chain contracts.
+//   it installs a FT holder on itself, then uses `FungibleTokenClient` to
+//   transfer and read balance.
+//
+// ALREADY COVERED (Steps 3–4):
+//   Install a foreign component (`installer()...install`) and call it via
+//   `.remote...await`. This step reuses that wiring; the counterparty is genesis FT.
 //
 // WHAT'S NEW IN THIS STEP:
-//   - Using the real `FungibleTokenClient` from the genesis framework
-//   - Installing a fungible token holder on your contract
-//   - Cross-contract calls: transfer, burn, query balance
-//   - `self_refs::Holder` — type-safe reference to FT holders within the same
-//     contract instance (used as method parameters for validation)
-//   - `GvmComponentId.try_into()?` — convert raw IDs to typed self-refs
-//
-// CROSS-CONTRACT CALLS:
-//   This is the core pattern from the GVM-1017 ticket. Your contract installs
-//   a fungible token holder component, then interacts with it through the
-//   auto-generated `FungibleTokenClient`. The client provides typed access to
-//   all FT methods: `holder.remote.transfer(...)`, `holder.remote.burn(...)`, etc.
-//
-// SELF-REFS IN ACTION:
-//   The FT contract's `transfer()` method takes a `self_refs::Holder` parameter —
-//   not a raw `GvmComponentId`. This ensures the destination is a valid FT holder
-//   belonging to the same token contract. To convert a raw ID, use `.try_into()?`
-//   which validates at runtime.
-//
-// INSTALLATION PATTERN:
-//   1. `FungibleTokenClient::installer().holder.install(ft_contract)` sends an
-//      installation request to the FT root component.
-//   2. The FT root approves it and returns the installed component ID.
-//   3. Store the ID in your state to interact with it later.
+//   - Compose with the genesis FT — `fungible_token` crate, `FungibleTokenClient`,
+//     `installer().holder.install(ft_contract)` at deploy
+//   - `self_refs::Holder` on `transfer` — the FT wants a typed holder ref for the
+//     destination; `destination_id.try_into()?` validates it belongs to that token
 // ============================================================================
 
 #![no_std]
@@ -51,11 +34,6 @@ pub mod fungible_token_integration {
 
         #[event_type]
         pub struct TreasuryTransfer {
-            pub amount: AmountInSubunits,
-        }
-
-        #[event_type]
-        pub struct TreasuryBurn {
             pub amount: AmountInSubunits,
         }
 
@@ -108,16 +86,6 @@ pub mod fungible_token_integration {
                     .await?;
 
                 TreasuryTransfer { amount }.emit();
-                Ok(())
-            }
-
-            // Burn tokens from our holder (permanently destroy them).
-            #[owner]
-            pub async fn burn(&self, amount: AmountInSubunits) -> Result<()> {
-                let client = FungibleTokenClient::new(self.holder_id);
-                client.holder.remote.burn(amount).await?;
-
-                TreasuryBurn { amount }.emit();
                 Ok(())
             }
 

@@ -24,6 +24,13 @@ use zerocopy_derive::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 const FRAME_HEADER_SIZE_IN_BYTES: usize = size_of::<ArtifactWireHeader>();
 const FRAME_DESERIALIZE_INITIAL_CAPACITY_IN_BYTES: usize = 1_024;
 
+/// Entry-point name → [`EntryPointConfiguration`] mapping shape used
+/// by [`RiscvCodeArtifact`] and its consumers. `BTreeMap` so the
+/// ordering used by [`RiscvCodeArtifact::compute_digest`] (sorted by
+/// name) is the natural iteration order — see the digest sort at
+/// `compute_digest`'s call sites.
+pub type EntryPointMap = BTreeMap<String, EntryPointConfiguration>;
+
 const ABI_SECTION_NAME: &str = ".gen.abi";
 
 /// Reads the raw embedded ABI JSON bytes from a RISC-V ELF binary

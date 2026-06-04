@@ -6,7 +6,11 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
-import {ActivationPayload} from '@gen/payloads';
+import {
+  ActivationPayload,
+  ViewPayload,
+  accountFromEntityIdString,
+} from '@gen/payloads';
 
 import {
   ChainId,
@@ -16,9 +20,11 @@ import {
   DEFAULT_EXTERNAL_ACTIVATION_VERSION,
   ExternalActivationHeader,
   ExternalActivationVersion,
+  GenReadOnlyActivation,
   GenSigner,
   PayloadEncodingVersion,
   bytesToHex,
+  bytesToPrefixedHex,
   hexToBytes,
 } from './index.js';
 
@@ -51,9 +57,15 @@ interface SigningParityVector {
   readonly signed_activation_hex: string;
 }
 
+interface ViewParityVector {
+  readonly sender_entity_id_hex: string;
+  readonly read_only_activation_hex: string;
+}
+
 interface SigningParitySnapshot {
   readonly private_key: SigningParityVector;
   readonly mnemonic: SigningParityVector;
+  readonly view: ViewParityVector;
 }
 
 function loadFixture(): SignerVectorFixture {
@@ -105,6 +117,27 @@ function vectorForSigner(
   };
 }
 
+function buildViewVector(
+  fixture: SignerVectorFixture,
+  senderEntityIdHex: string,
+): ViewParityVector {
+  const senderAccount = accountFromEntityIdString(
+    bytesToPrefixedHex(hexToBytes(senderEntityIdHex)),
+  );
+  const viewPayload = new ViewPayload({
+    componentId: fixture.payload.component_id,
+    function: fixture.payload.function,
+    argsBytes: hexToBytes(fixture.payload.args_hex),
+    senderAccount,
+  });
+  const readOnly = GenReadOnlyActivation.fromPayload(viewPayload);
+
+  return {
+    sender_entity_id_hex: senderEntityIdHex,
+    read_only_activation_hex: bytesToHex(readOnly.toBytes()),
+  };
+}
+
 function buildSigningParitySnapshot(): SigningParitySnapshot {
   const fixture = loadFixture();
   const payload = testPayload(fixture);
@@ -115,11 +148,12 @@ function buildSigningParitySnapshot(): SigningParitySnapshot {
     );
   }
 
+  const privateKeySigner = GenSigner.fromPrivateKeyHex(
+    fixture.private_key.private_key_hex,
+  );
+
   return {
-    private_key: vectorForSigner(
-      GenSigner.fromPrivateKeyHex(fixture.private_key.private_key_hex),
-      payload,
-    ),
+    private_key: vectorForSigner(privateKeySigner, payload),
     mnemonic: vectorForSigner(
       GenSigner.fromMnemonicWithPath(
         fixture.mnemonic.phrase,
@@ -127,6 +161,7 @@ function buildSigningParitySnapshot(): SigningParitySnapshot {
       ),
       payload,
     ),
+    view: buildViewVector(fixture, privateKeySigner.entityId().slice(2)),
   };
 }
 
@@ -144,7 +179,7 @@ async function runRustSigningParity(): Promise<SigningParitySnapshot> {
   return JSON.parse(stdout) as SigningParitySnapshot;
 }
 
-void test('Rust and TypeScript produce identical activation signatures and IDs', async () => {
+void test('Rust and TypeScript produce identical signing and read-only vectors', async () => {
   const [rust, ts] = await Promise.all([
     runRustSigningParity(),
     Promise.resolve(buildSigningParitySnapshot()),

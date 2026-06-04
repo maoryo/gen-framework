@@ -35,7 +35,7 @@ pub use vm_bytes::VmBytes;
 /// `{entity_id+component_index},{GvmContract}` or
 /// `{entity_id+component_index},{GvmContract},{ContractCodeId},{component_type_index}`.
 /// Each part uses this HRP (`grd@`). Use [`GvmComponentId::from_str`] to parse that format.
-const GVM_COMPONENT_ID_HRP: &str = "grd@";
+pub const GVM_COMPONENT_ID_HRP: &str = "grd@";
 /// Error when parsing `GvmComponentId` from a string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum GvmComponentIdParseError {

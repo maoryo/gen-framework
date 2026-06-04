@@ -46,13 +46,13 @@ cd my-gen-script
 ```
 
 Edit `Cargo.toml` and add the SDK as a git dependency pinned to the framework
-release you intend to target. Use the same `0.14.0` you used in
+release you intend to target. Use the same `0.15.0` you used in
 the [framework README](../README.md) setup.
 
 > **Why a git URL and not crates.io?** Gen Framework crates are not (yet)
 > published to crates.io. We currently use the
 > [`gen-bc/gen-framework-preview`](https://github.com/gen-bc/gen-framework-preview)
-> repo as the distribution channel — every release tag (`v0.14.0`
+> repo as the distribution channel — every release tag (`v0.15.0`
 > and friends) is an exported workspace you depend on directly via Cargo's
 > `git = ...` source. Once Gen ships to crates.io this will switch to a
 > normal `version = ...` reference; for now, every dependency below points at
@@ -60,8 +60,8 @@ the [framework README](../README.md) setup.
 
 ```toml
 [dependencies]
-client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.14.0", features = ["http"] }
-client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.14.0" }
+client-sdk = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.15.0", features = ["http"] }
+client-sdk-macros = { git = "https://github.com/gen-bc/gen-framework-preview", tag = "v0.15.0" }
 tokio = { version = "1", features = ["full"] }
 borsh = "1"
 serde = { version = "1", features = ["derive"] }

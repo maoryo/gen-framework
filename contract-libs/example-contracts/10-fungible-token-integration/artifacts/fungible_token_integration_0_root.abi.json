@@ -5,20 +5,6 @@
   "component_type_index": 0,
   "methods": [
     {
-      "name": "burn",
-      "access_modifier": "owner",
-      "params": [
-        {
-          "name": "amount",
-          "type": {
-            "named": "AmountInSubunits"
-          }
-        }
-      ],
-      "returns": [],
-      "is_async": true
-    },
-    {
       "name": "deploy",
       "access_modifier": "runtime_only",
       "params": [
@@ -347,23 +333,6 @@
   ],
   "errors": [],
   "events": [
-    {
-      "name": "TreasuryBurn",
-      "docs": [],
-      "def": {
-        "struct": {
-          "fields": [
-            {
-              "name": "amount",
-              "type": {
-                "named": "AmountInSubunits"
-              },
-              "docs": []
-            }
-          ]
-        }
-      }
-    },
     {
       "name": "TreasuryTransfer",
       "docs": [],

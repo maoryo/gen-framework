@@ -17,8 +17,8 @@ accounts and submit transactions with the `gen` CLI.
 - [Choose Your Path](#choose-your-path)
 - [More Information](#more-information)
 
-> **Version**: This documentation is for gen-framework **v0.14.0**.
-> All commands below use this version. To use a different version, replace `0.14.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
+> **Version**: This documentation is for gen-framework **v0.15.0**.
+> All commands below use this version. To use a different version, replace `0.15.0` with the desired version number, or omit `--tag` / `--version` flags entirely to get the latest release.
 
 ## What is Gen?
 
@@ -79,7 +79,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.15.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -160,7 +160,7 @@ You only run it once. Pick one of the two flows — they are independent.
    ```bash
    mkdir my-gen-workspace && cd my-gen-workspace
    git init
-   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
+   gh release download v0.15.0 -R gen-bc/gen-framework-preview -p "devcontainer.tar.gz"
    tar -xzf devcontainer.tar.gz && rm devcontainer.tar.gz
    ```
 
@@ -214,7 +214,7 @@ contract project):
 1. Run the install script — it downloads the correct `gen` binary for your OS/architecture, adds it to your PATH, and installs Rust + the RISC-V toolchain:
 
    ```bash
-   gh release download v0.14.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.14.0
+   gh release download v0.15.0 -R gen-bc/gen-framework-preview -p "install.sh" && bash install.sh --version 0.15.0
    ```
 
    If Docker is installed and reachable, `install.sh` also builds a local
@@ -240,21 +240,21 @@ If you prefer to install manually:
    - macOS (Apple Silicon / arm64):
 
      ```bash
-     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
+     gh release download v0.15.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-darwin-arm64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (x86_64):
 
      ```bash
-     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
+     gh release download v0.15.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-x86_64"
      chmod +x ~/.local/bin/gen
      ```
 
    - Linux (arm64):
 
      ```bash
-     gh release download v0.14.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
+     gh release download v0.15.0 -R gen-bc/gen-framework-preview -O ~/.local/bin/gen -p "gen-linux-arm64"
      chmod +x ~/.local/bin/gen
      ```
 

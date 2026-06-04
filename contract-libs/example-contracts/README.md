@@ -113,14 +113,13 @@ This step is where "errors as values" starts paying off: you can pattern-match o
 
 **Folder:** [`07-events-and-context/`](07-events-and-context/)
 
-A counter that emits structured events on every mutation, validates its input, sets a gas budget, and reads the caller's identity from within the method body.
+A counter that emits structured events on every mutation, validates its input, and reads the caller's identity from within the method body.
 
 What this step teaches:
 
 - **`#[event_type] struct SomeEvent { ... }`** — declarative events. The struct's fields become the event payload, serialized with Borsh and made visible to indexers and off-chain subscribers.
 - **`.emit()`** — the only thing you need to call to actually emit an event instance. No manual indexing, no topic juggling.
 - **`ensure!(cond, err)`** — an ergonomic `bail!`-style helper for early input validation.
-- **`#[gas(min, max)]`** — an attribute that declares the gas bracket a method is allowed to use. The runtime enforces the upper bound and rejects calls that can't pay the lower one.
 - **`Self::context()`** — returns the current activation's metadata, including `CallerIdentity` (an enum with variants like `Signer` and `Component`). This is how you know who actually triggered the call — useful for logging, access policies that go beyond `#[owner]`, or recording authorship in events.
 
 After this step you can build contracts that are observable from the outside and that know something about the context they execute in. Both are prerequisites for anything production-shaped.
@@ -136,11 +135,11 @@ A per-player scoreboard backed by two complementary storage strategies: the main
 What this step teaches:
 
 - **`IndexMap<K, V>` as a struct field.** The Gen-provided collection types work exactly like their `indexmap` counterparts but are Borsh-friendly, so you can keep non-trivial amounts of keyed data directly on your component struct.
-- **Why you might *not* want to keep everything on the struct.** Struct fields are loaded and re-saved in full on every call. For data that is large, rarely touched, or addressed by dynamic key, the manual storage API is the right tool.
+- **Why you might *not* want to keep everything on the struct.** Struct fields are loaded and re-saved in full on every activation. For data that is large, rarely touched, or addressed by dynamic key, the manual storage API is the right tool.
 - **`Storage::save_by_key(key, value)` / `Storage::load_by_key(key)` / `Storage::delete_by_key(key)`** — the manual path: you construct the key yourself (typically derived from user input), serialize whatever you want, and decide exactly when to read or write.
 - **`StorageKey`** — a typed wrapper for raw bytes, with helpers to derive safe, namespaced keys.
 
-By the end of the step you can pick between "put it on the struct" and "put it under its own key" based on how the data is accessed, rather than guessing.
+By the end of the step you can pick between "put it on the struct" and "put it under its own key" based on how the data is accessed.
 
 ---
 
@@ -158,37 +157,35 @@ What this step teaches:
   - **`spawn(future).on_result(cb)`** — the callback runs on both success and error, and receives the full `CallbackResult`.
 - The mental model: you don't `.await` the spawned call yourself. You register the continuation, return, and the runtime invokes your callback later with the call's outcome as input — possibly in a different block.
 
-After this step you understand the complete "spawn + callback" vocabulary, which is the standard Gen idiom for any long-running or cross-entity workflow.
+After this step spawn + callback is another pattern you can use as you see fit: register `on_error`, `on_success`, or `on_result`, return from this activation, and let the runtime invoke your handler later with the remote outcome.
 
 ---
 
-## Step 10 — Fungible Token Integration: calling a real production contract
+## Step 10 — Fungible Token Integration: genesis fungible token
 
 **Folder:** [`10-fungible-token-integration/`](10-fungible-token-integration/)
 
-A treasury contract that composes with Gen's genesis fungible-token contract. On deploy, the treasury installs its own holder component on the FT and stores the reference. From then on, the treasury is a real token account: it can transfer, burn, and check balances.
+A treasury that takes a deployed genesis FT at `#[deploy]`, installs a `holder` on itself (via the FT root), stores the id, then transfers out and reads balance through that holder.
 
-What this step teaches:
+**What this step teaches:**
 
-- **Real cross-contract calls against a non-trivial target.** Unlike Step 4 (which installed a component from a contract we also wrote), here the counterparty is a real production contract shipped with Gen's genesis.
-- **Installing a foreign component on yourself** via the auto-generated client (`FungibleTokenClient::installer().holder.install(...)`).
-- **Remote method chaining** on that installed component — `client.holder.remote.transfer(...)`, `.burn(...)`, `.balance()` — each returning a future you `.await`.
-- **Why `self_refs` matter here.** The FT's `transfer` method takes a typed holder reference, not a raw `GvmComponentId`. You pass the typed ref through and the compiler (and the runtime) stops you from handing it a holder that doesn't belong to the right FT contract.
-
-This step is where the earlier primitives pay off: by the time you hit it, nothing about "contract A installs and drives contract B" is new. All that's new is that B happens to be a real, live token contract.
+- **Compose with the genesis FT** — `fungible_token` crate and `FungibleTokenClient`;
+  at deploy, `installer().holder.install(ft_contract)` gives your entity a token holder (shipped
+  contract, not an example you wrote).
+- **`self_refs::Holder` on `transfer` only** — the FT wants a typed holder ref for the
+  destination, not a raw `GvmComponentId`; use `destination_id.try_into()?`.
 
 ---
 
-## Step 11 — Default Routes: making one contract stand in for another
+## Step 11 — Default Routes: routing within an entity
 
 **Folder:** [`11-default-routes/`](11-default-routes/)
 
-A proxy contract that, on deploy, points at an existing Step-5 counter and sets up a default route so that any method call made against the proxy's entity silently executes on the target entity instead.
+A proxy that, on deploy, points at Step 5's counter and registers a default route so calls for that contract at the proxy's component index forward to another component on the same entity. Default routes hide internal layouts in callee —  help callers keep one entry point.
 
 What this step teaches:
 
-- **`Component::set_default_route(target)`** — the primitive. After this call, the proxy's entity advertises "for this contract code, forward everything to `target`". Callers don't have to know.
-- **Why this is useful beyond toy examples.** Default routes are the primitive behind upgradability (point the route at a new implementation), access control shims (gate the calls before forwarding), telemetry wrappers (count what passes through), and scoped proxies (different callers, different targets).
+- **`Component::set_default_route(target)`** — the primitive. After this call, the proxy's entity advertises "for this contract code, forward everything to `target`" (same entity). Callers don't have to know.
 - **`Component::remove_default_route(contract)`** — the inverse, for when the proxy should stop shadowing.
 - The granularity: a route covers *all* methods of the targeted contract on the proxy's entity. There is no per-method filtering at this layer — if you want that, layer it on top.
 

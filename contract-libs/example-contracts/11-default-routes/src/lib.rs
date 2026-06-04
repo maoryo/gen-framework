@@ -1,5 +1,5 @@
 // ============================================================================
-// Step 12: Default Routes — Transparent Call Forwarding
+// Step 11: Default Routes — routing within an entity
 // ============================================================================
 //
 // WHAT'S NEW IN THIS STEP:
@@ -22,10 +22,7 @@
 //        silently re-routed to (target_contract, TARGET_entity, index).
 //
 //   The caller doesn't know the redirect happened — they think they're talking
-//   to your entity, but the target entity handles it. This is the foundation for:
-//     - Upgradeable contracts: point the route at a new implementation.
-//     - Access control wrappers: gate who can reach the real contract.
-//     - Metering: count calls before forwarding them.
+//   to your entity, but the target route handles it.
 //
 //   `remove_default_route(contract)` removes the rule, and calls to that contract
 //   on your entity will stop being forwarded (and fail if you don't handle them).
@@ -37,8 +34,7 @@
 //
 // IMPORTANT:
 //   Default routes affect ALL methods for the routed contract, not just specific
-//   ones. Any call matching the contract code gets forwarded — there is no
-//   per-method filtering. This is powerful but coarse-grained.
+//   ones.
 // ============================================================================
 
 #![no_std]
@@ -76,8 +72,6 @@ pub mod default_routes {
                     .resetter
                     .install(target_contract)
                     .await?;
-
-                // The root component ID is always at index 0 of the target entity.
                 let target_root = resetter_id.root_component_id();
 
                 Ok(Self {
@@ -118,14 +112,7 @@ pub mod default_routes {
                 Ok(result)
             }
 
-            // Read the target counter's value through the client. We expose
-            // this as a `#[public]` transaction rather than a `#[view]`
-            // because it makes an async cross-contract remote call — the
-            // view pipeline does not support that flow in this contract's
-            // setup (installing a resetter on the target at deploy time
-            // causes the view runtime to see an extra kernel event and
-            // abort). The `#[public]` path is the safe general choice for
-            // proxy-style reads.
+            // Cross-contract read via `.remote...await` — use `#[public]`, not `#[view]`
             #[public]
             pub async fn get_target_counter(&self) -> Result<u64> {
                 let client = CustomErrorsClient::new(self.target_root);

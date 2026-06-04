@@ -1,8 +1,25 @@
 //! Transport-level RPC dispatch shared by JSON-RPC and gRPC backends.
+//!
+//! # `inner` on transport adapters
+//!
+//! [`JsonRpcTransport`] and [`GrpcTransport`] wrap a concrete RPC client in a private `inner`
+//! field. That name only means “the client this adapter forwards to”; it is **not** the internal
+//! validator API.
+//!
+//! # Public vs internal validator APIs
+//!
+//! | Surface | JSON-RPC | gRPC (via [`GrpcClient`]) |
+//! |---------|----------|---------------------------|
+//! | **Public** | [`GenRpcApiClient`] on `inner` [`HttpClient`] | `GenRpc` stub in `GrpcClient::inner` |
+//! | **Internal** | [`gen_rpc::InternalGenRpcApiClient`] on the **same** `HttpClient` | `InternalGenRpc` stub in `GrpcClient::internal` |
+//!
+//! [`GenClientRpcTransport`] covers public APIs plus the two internal calls required by
+//! load-testing (`internal_submit_activation`, `gci_get_balance`), so upper layers avoid
+//! transport-specific branching.
 
 use crate::errors::{Result, SdkError, ServerError};
 use async_trait::async_trait;
-use enum_dispatch::enum_dispatch;
+use gen_rpc_client::internal_api::InternalGenRpcApiClient;
 use gen_rpc_client::types::{
     ActivationId, ActivationInfo, Amount, Base64Bytes, ClosedBlock, SimulateActivationResponse,
     TraceInfo, ViewResult,
@@ -18,6 +35,7 @@ use rpc_types::{
     SubmitActivationRequest, ViewRequest,
 };
 use tonic::Code;
+use vm_primitives::EntityId;
 
 /// Returns true when `error` is the JSON-RPC shape used for a missing activation lookup.
 fn is_activation_missing_jsonrpc_error(error: &SdkError) -> bool {
@@ -30,14 +48,14 @@ fn is_activation_missing_jsonrpc_error(error: &SdkError) -> bool {
     )
 }
 
-/// Async RPC surface shared by JSON-RPC and gRPC transports, with errors mapped to [`SdkError`].
+/// Normalized async RPC surface shared by JSON-RPC and gRPC transports.
 ///
 /// Each implementation applies transport-specific normalization (for example JSON-RPC
 /// `GetBlockResponse` aggregation vs gRPC `ClosedBlock`, or missing-activation error shapes)
-/// so [`super::GenClient`] can call through [`enum_dispatch`] without transport `match`es.
+/// so [`GenClient`] can delegate through a transport type parameter without
+/// per-transport `match`es in the SDK.
 #[async_trait]
-#[enum_dispatch]
-pub(super) trait GenClientRpcTransport {
+pub trait GenClientRpcTransport {
     /// Fetches release and RPC protocol versions from the node.
     ///
     /// # Arguments
@@ -292,18 +310,125 @@ pub(super) trait GenClientRpcTransport {
     ///
     /// Returns [`SdkError`] when the RPC fails or the response cannot be decoded.
     async fn rpc_get_trace(&self, request: GetTraceRequest) -> Result<TraceInfo>;
+
+    /// Submits a legacy payload through the internal RPC API.
+    async fn rpc_internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId>;
+
+    /// Returns native-token balance via the internal RPC API.
+    async fn rpc_gci_get_balance(&self, entity_id: EntityId) -> Result<Amount>;
+}
+
+/// JSON-RPC transport adapter for [`GenClientRpcTransport`].
+///
+/// `inner` is the jsonrpsee [`HttpClient`]. That one connection implements both the public
+/// `gen_*` namespace and the internal `gen_internal_*` namespace; this adapter only forwards
+/// public [`GenRpcApiClient`] methods.
+#[derive(Clone)]
+pub struct JsonRpcTransport {
+    inner: HttpClient,
+}
+
+impl JsonRpcTransport {
+    pub fn new(inner: HttpClient) -> Self {
+        Self { inner }
+    }
+}
+
+/// gRPC transport adapter for [`GenClientRpcTransport`].
+///
+/// `inner` is a [`GrpcClient`] façade. Public RPCs use `GrpcClient::inner` (tonic `GenRpc`);
+/// internal RPCs use `GrpcClient::internal` (tonic `InternalGenRpc`) and are outside this trait.
+#[derive(Clone)]
+pub struct GrpcTransport {
+    inner: GrpcClient,
+}
+
+impl GrpcTransport {
+    pub fn new(inner: GrpcClient) -> Self {
+        Self { inner }
+    }
+}
+
+trait HasRpcBackend {
+    type Backend: RpcBackend + Send + Sync;
+
+    fn backend(&self) -> &Self::Backend;
+}
+
+impl HasRpcBackend for JsonRpcTransport {
+    type Backend = HttpClient;
+
+    fn backend(&self) -> &Self::Backend {
+        &self.inner
+    }
+}
+
+impl HasRpcBackend for GrpcTransport {
+    type Backend = GrpcClient;
+
+    fn backend(&self) -> &Self::Backend {
+        &self.inner
+    }
+}
+
+impl<T> HasRpcBackend for Box<T>
+where
+    T: HasRpcBackend + ?Sized,
+{
+    type Backend = T::Backend;
+
+    fn backend(&self) -> &Self::Backend {
+        self.as_ref().backend()
+    }
 }
 
 #[async_trait]
-impl GenClientRpcTransport for Box<HttpClient> {
+trait RpcBackend {
+    async fn rpc_get_version(&self) -> Result<GetVersionResponse>;
+    async fn rpc_view(&self, request: ViewRequest) -> Result<ViewResult>;
+    async fn rpc_simulate_activation(
+        &self,
+        request: SimulateActivationRequest,
+    ) -> Result<SimulateActivationResponse>;
+    async fn rpc_submit_activation(&self, request: SubmitActivationRequest)
+    -> Result<ActivationId>;
+    async fn rpc_get_activation(
+        &self,
+        activation_id: ActivationId,
+    ) -> Result<Option<ActivationInfo>>;
+    async fn rpc_get_block(&self, request: GetBlockRequest) -> Result<ClosedBlock>;
+    async fn rpc_get_account(&self, request: GetAccountRequest) -> Result<GetAccountResponse>;
+    async fn rpc_get_balance(&self, request: GetBalanceRequest) -> Result<Amount>;
+    async fn rpc_get_balances(&self, request: GetBalancesRequest) -> Result<GetBalancesResponse>;
+    async fn rpc_get_current_block_index(&self) -> Result<GetCurrentBlockIndexResponse>;
+    async fn rpc_get_component(&self, request: GetComponentRequest)
+    -> Result<GetComponentResponse>;
+    async fn rpc_get_storage_at(&self, request: GetStorageAtRequest)
+    -> Result<Option<Base64Bytes>>;
+    async fn rpc_get_contract(&self, request: GetContractRequest) -> Result<GetContractResponse>;
+    async fn rpc_get_abi_by_contract_id(
+        &self,
+        request: GetAbiByContractIdRequest,
+    ) -> Result<GetAbiByContractIdResponse>;
+    async fn rpc_get_abi_by_contract_code_id(
+        &self,
+        request: GetAbiByContractCodeIdRequest,
+    ) -> Result<GetAbiByContractCodeIdResponse>;
+    async fn rpc_get_trace(&self, request: GetTraceRequest) -> Result<TraceInfo>;
+    async fn rpc_internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId>;
+    async fn rpc_gci_get_balance(&self, entity_id: EntityId) -> Result<Amount>;
+}
+
+#[async_trait]
+impl RpcBackend for HttpClient {
     async fn rpc_get_version(&self) -> Result<GetVersionResponse> {
-        GenRpcApiClient::get_version(self.as_ref(), GetVersionRequest::new())
+        GenRpcApiClient::get_version(self, GetVersionRequest::new())
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_view(&self, request: ViewRequest) -> Result<ViewResult> {
-        GenRpcApiClient::view(self.as_ref(), request)
+        GenRpcApiClient::view(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -312,7 +437,7 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: SimulateActivationRequest,
     ) -> Result<SimulateActivationResponse> {
-        GenRpcApiClient::simulate_activation(self.as_ref(), request)
+        GenRpcApiClient::simulate_activation(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -321,7 +446,7 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: SubmitActivationRequest,
     ) -> Result<ActivationId> {
-        GenRpcApiClient::submit_activation(self.as_ref(), request)
+        GenRpcApiClient::submit_activation(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -330,11 +455,7 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>> {
-        match GenRpcApiClient::get_activation(
-            self.as_ref(),
-            GetActivationRequest::new(activation_id),
-        )
-        .await
+        match GenRpcApiClient::get_activation(self, GetActivationRequest::new(activation_id)).await
         {
             Ok(response) => Ok(Some(response.into())),
             Err(error) => {
@@ -348,32 +469,32 @@ impl GenClientRpcTransport for Box<HttpClient> {
     }
 
     async fn rpc_get_block(&self, request: GetBlockRequest) -> Result<ClosedBlock> {
-        GenRpcApiClient::get_block(self.as_ref(), request)
+        GenRpcApiClient::get_block(self, request)
             .await
             .map(|response| response.into_closed_block())
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_account(&self, request: GetAccountRequest) -> Result<GetAccountResponse> {
-        GenRpcApiClient::get_account(self.as_ref(), request)
+        GenRpcApiClient::get_account(self, request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_balance(&self, request: GetBalanceRequest) -> Result<Amount> {
-        GenRpcApiClient::get_balance(self.as_ref(), request)
+        GenRpcApiClient::get_balance(self, request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_balances(&self, request: GetBalancesRequest) -> Result<GetBalancesResponse> {
-        GenRpcApiClient::get_balances(self.as_ref(), request)
+        GenRpcApiClient::get_balances(self, request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_current_block_index(&self) -> Result<GetCurrentBlockIndexResponse> {
-        GenRpcApiClient::get_current_block_index(self.as_ref(), GetCurrentBlockIndexRequest::new())
+        GenRpcApiClient::get_current_block_index(self, GetCurrentBlockIndexRequest::new())
             .await
             .map_err(SdkError::from)
     }
@@ -382,7 +503,7 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: GetComponentRequest,
     ) -> Result<GetComponentResponse> {
-        GenRpcApiClient::get_component(self.as_ref(), request)
+        GenRpcApiClient::get_component(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -391,13 +512,13 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: GetStorageAtRequest,
     ) -> Result<Option<Base64Bytes>> {
-        GenRpcApiClient::get_storage_at(self.as_ref(), request)
+        GenRpcApiClient::get_storage_at(self, request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_contract(&self, request: GetContractRequest) -> Result<GetContractResponse> {
-        GenRpcApiClient::get_contract(self.as_ref(), request)
+        GenRpcApiClient::get_contract(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -406,7 +527,7 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: GetAbiByContractIdRequest,
     ) -> Result<GetAbiByContractIdResponse> {
-        GenRpcApiClient::get_abi_by_contract_id(self.as_ref(), request)
+        GenRpcApiClient::get_abi_by_contract_id(self, request)
             .await
             .map_err(SdkError::from)
     }
@@ -415,38 +536,48 @@ impl GenClientRpcTransport for Box<HttpClient> {
         &self,
         request: GetAbiByContractCodeIdRequest,
     ) -> Result<GetAbiByContractCodeIdResponse> {
-        GenRpcApiClient::get_abi_by_contract_code_id(self.as_ref(), request)
+        GenRpcApiClient::get_abi_by_contract_code_id(self, request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_trace(&self, request: GetTraceRequest) -> Result<TraceInfo> {
-        GenRpcApiClient::get_trace(self.as_ref(), request)
+        GenRpcApiClient::get_trace(self, request)
             .await
             .map(|response| response.into_trace_info())
+            .map_err(SdkError::from)
+    }
+
+    async fn rpc_internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        InternalGenRpcApiClient::internal_submit_activation(self, payload)
+            .await
+            .map_err(SdkError::from)
+    }
+
+    async fn rpc_gci_get_balance(&self, entity_id: EntityId) -> Result<Amount> {
+        InternalGenRpcApiClient::gci_get_balance(self, entity_id)
+            .await
             .map_err(SdkError::from)
     }
 }
 
 #[async_trait]
-impl GenClientRpcTransport for Box<GrpcClient> {
+impl RpcBackend for GrpcClient {
     async fn rpc_get_version(&self) -> Result<GetVersionResponse> {
-        self.as_ref()
-            .get_version(GetVersionRequest::new())
+        self.get_version(GetVersionRequest::new())
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_view(&self, request: ViewRequest) -> Result<ViewResult> {
-        self.as_ref().view(request).await.map_err(SdkError::from)
+        self.view(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_simulate_activation(
         &self,
         request: SimulateActivationRequest,
     ) -> Result<SimulateActivationResponse> {
-        self.as_ref()
-            .simulate_activation(request)
+        self.simulate_activation(request)
             .await
             .map_err(SdkError::from)
     }
@@ -455,8 +586,7 @@ impl GenClientRpcTransport for Box<GrpcClient> {
         &self,
         request: SubmitActivationRequest,
     ) -> Result<ActivationId> {
-        self.as_ref()
-            .submit_activation(request)
+        self.submit_activation(request)
             .await
             .map_err(SdkError::from)
     }
@@ -466,7 +596,6 @@ impl GenClientRpcTransport for Box<GrpcClient> {
         activation_id: ActivationId,
     ) -> Result<Option<ActivationInfo>> {
         match self
-            .as_ref()
             .get_activation(GetActivationRequest::new(activation_id))
             .await
         {
@@ -475,46 +604,29 @@ impl GenClientRpcTransport for Box<GrpcClient> {
                 if error.code() == Code::NotFound {
                     return Ok(None);
                 }
-                let sdk_error = SdkError::from(*error);
-                if is_activation_missing_jsonrpc_error(&sdk_error) {
-                    return Ok(None);
-                }
-                Err(sdk_error)
+                Err(SdkError::from(error))
             }
         }
     }
 
     async fn rpc_get_block(&self, request: GetBlockRequest) -> Result<ClosedBlock> {
-        self.as_ref()
-            .get_block(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_block(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_account(&self, request: GetAccountRequest) -> Result<GetAccountResponse> {
-        self.as_ref()
-            .get_account(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_account(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_balance(&self, request: GetBalanceRequest) -> Result<Amount> {
-        self.as_ref()
-            .get_balance(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_balance(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_balances(&self, request: GetBalancesRequest) -> Result<GetBalancesResponse> {
-        self.as_ref()
-            .get_balances(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_balances(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_current_block_index(&self) -> Result<GetCurrentBlockIndexResponse> {
-        self.as_ref()
-            .get_current_block_index(GetCurrentBlockIndexRequest::new())
+        self.get_current_block_index(GetCurrentBlockIndexRequest::new())
             .await
             .map_err(SdkError::from)
     }
@@ -523,35 +635,25 @@ impl GenClientRpcTransport for Box<GrpcClient> {
         &self,
         request: GetComponentRequest,
     ) -> Result<GetComponentResponse> {
-        self.as_ref()
-            .get_component(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_component(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_storage_at(
         &self,
         request: GetStorageAtRequest,
     ) -> Result<Option<Base64Bytes>> {
-        self.as_ref()
-            .get_storage_at(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_storage_at(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_contract(&self, request: GetContractRequest) -> Result<GetContractResponse> {
-        self.as_ref()
-            .get_contract(request)
-            .await
-            .map_err(SdkError::from)
+        self.get_contract(request).await.map_err(SdkError::from)
     }
 
     async fn rpc_get_abi_by_contract_id(
         &self,
         request: GetAbiByContractIdRequest,
     ) -> Result<GetAbiByContractIdResponse> {
-        self.as_ref()
-            .get_abi_by_contract_id(request)
+        self.get_abi_by_contract_id(request)
             .await
             .map_err(SdkError::from)
     }
@@ -560,17 +662,128 @@ impl GenClientRpcTransport for Box<GrpcClient> {
         &self,
         request: GetAbiByContractCodeIdRequest,
     ) -> Result<GetAbiByContractCodeIdResponse> {
-        self.as_ref()
-            .get_abi_by_contract_code_id(request)
+        self.get_abi_by_contract_code_id(request)
             .await
             .map_err(SdkError::from)
     }
 
     async fn rpc_get_trace(&self, request: GetTraceRequest) -> Result<TraceInfo> {
-        self.as_ref()
-            .get_trace(request)
+        self.get_trace(request)
             .await
             .map(|response| response.into_trace_info())
             .map_err(SdkError::from)
+    }
+
+    async fn rpc_internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        self.internal_submit_activation(payload)
+            .await
+            .map_err(SdkError::from)
+    }
+
+    async fn rpc_gci_get_balance(&self, entity_id: EntityId) -> Result<Amount> {
+        self.gci_get_balance(entity_id)
+            .await
+            .map_err(SdkError::from)
+    }
+}
+
+#[async_trait]
+impl<T> GenClientRpcTransport for T
+where
+    T: HasRpcBackend + Send + Sync,
+{
+    async fn rpc_get_version(&self) -> Result<GetVersionResponse> {
+        self.backend().rpc_get_version().await
+    }
+
+    async fn rpc_view(&self, request: ViewRequest) -> Result<ViewResult> {
+        self.backend().rpc_view(request).await
+    }
+
+    async fn rpc_simulate_activation(
+        &self,
+        request: SimulateActivationRequest,
+    ) -> Result<SimulateActivationResponse> {
+        self.backend().rpc_simulate_activation(request).await
+    }
+
+    async fn rpc_submit_activation(
+        &self,
+        request: SubmitActivationRequest,
+    ) -> Result<ActivationId> {
+        self.backend().rpc_submit_activation(request).await
+    }
+
+    async fn rpc_get_activation(
+        &self,
+        activation_id: ActivationId,
+    ) -> Result<Option<ActivationInfo>> {
+        self.backend().rpc_get_activation(activation_id).await
+    }
+
+    async fn rpc_get_block(&self, request: GetBlockRequest) -> Result<ClosedBlock> {
+        self.backend().rpc_get_block(request).await
+    }
+
+    async fn rpc_get_account(&self, request: GetAccountRequest) -> Result<GetAccountResponse> {
+        self.backend().rpc_get_account(request).await
+    }
+
+    async fn rpc_get_balance(&self, request: GetBalanceRequest) -> Result<Amount> {
+        self.backend().rpc_get_balance(request).await
+    }
+
+    async fn rpc_get_balances(&self, request: GetBalancesRequest) -> Result<GetBalancesResponse> {
+        self.backend().rpc_get_balances(request).await
+    }
+
+    async fn rpc_get_current_block_index(&self) -> Result<GetCurrentBlockIndexResponse> {
+        self.backend().rpc_get_current_block_index().await
+    }
+
+    async fn rpc_get_component(
+        &self,
+        request: GetComponentRequest,
+    ) -> Result<GetComponentResponse> {
+        self.backend().rpc_get_component(request).await
+    }
+
+    async fn rpc_get_storage_at(
+        &self,
+        request: GetStorageAtRequest,
+    ) -> Result<Option<Base64Bytes>> {
+        self.backend().rpc_get_storage_at(request).await
+    }
+
+    async fn rpc_get_contract(&self, request: GetContractRequest) -> Result<GetContractResponse> {
+        self.backend().rpc_get_contract(request).await
+    }
+
+    async fn rpc_get_abi_by_contract_id(
+        &self,
+        request: GetAbiByContractIdRequest,
+    ) -> Result<GetAbiByContractIdResponse> {
+        self.backend().rpc_get_abi_by_contract_id(request).await
+    }
+
+    async fn rpc_get_abi_by_contract_code_id(
+        &self,
+        request: GetAbiByContractCodeIdRequest,
+    ) -> Result<GetAbiByContractCodeIdResponse> {
+        self.backend()
+            .rpc_get_abi_by_contract_code_id(request)
+            .await
+    }
+
+    async fn rpc_get_trace(&self, request: GetTraceRequest) -> Result<TraceInfo> {
+        self.backend().rpc_get_trace(request).await
+    }
+
+    async fn rpc_internal_submit_activation(&self, payload: Base64Bytes) -> Result<ActivationId> {
+        self.backend().rpc_internal_submit_activation(payload).await
+    }
+
+    async fn rpc_gci_get_balance(&self, entity_id: EntityId) -> Result<Amount> {
+        self.backend().rpc_gci_get_balance(entity_id).await
     }
 }

@@ -112,6 +112,10 @@ fn generate_user_side_interface(input_fn: &TraitItemFn) -> TokenStream2 {
 
     let full_return_type = input_fn.sig.output.clone();
 
+    // The trait method may be `async` (e.g. `storage_get`), but the user-side
+    // stub is intentionally sync: contract code runs single-threaded on RISC-V
+    // with no async runtime, and the ecall is a synchronous instruction. The
+    // `async` keyword is therefore dropped here.
     let expanded = quote! {
         pub fn #fn_name(#(#fn_args_with_type),*) #full_return_type {
             #args_serialization

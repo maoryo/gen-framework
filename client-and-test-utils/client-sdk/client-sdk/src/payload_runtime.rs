@@ -4,9 +4,10 @@ use gen_rpc_client::types::ActivationId;
 use crate::activation_options::ActivationOptions;
 use crate::activation_result::TraceOutcome;
 use crate::errors::Result;
-use crate::gen_client::GenClient;
+use crate::gen_client::{GenClient, GenClientRpcTransport};
 use crate::gen_signer::EddsaSigner;
 use crate::payload::{ActivationPayload, ViewPayload};
+use crate::wait_strategy::WaitStrategy;
 
 #[async_trait(?Send)]
 /// Runtime surface for signed activation payload execution.
@@ -49,7 +50,11 @@ pub trait PayloadRuntime: ActivationRuntime + ViewRuntime {}
 impl<T: ActivationRuntime + ViewRuntime> PayloadRuntime for T {}
 
 #[async_trait(?Send)]
-impl ActivationRuntime for GenClient {
+impl<TTransport, TWaitStrategy> ActivationRuntime for GenClient<TTransport, TWaitStrategy>
+where
+    TTransport: GenClientRpcTransport,
+    TWaitStrategy: WaitStrategy,
+{
     async fn sign_and_submit_activation_with_options<S: EddsaSigner>(
         &self,
         signer: &S,
@@ -65,7 +70,11 @@ impl ActivationRuntime for GenClient {
 }
 
 #[async_trait(?Send)]
-impl ViewRuntime for GenClient {
+impl<TTransport, TWaitStrategy> ViewRuntime for GenClient<TTransport, TWaitStrategy>
+where
+    TTransport: GenClientRpcTransport,
+    TWaitStrategy: WaitStrategy,
+{
     async fn view(&self, payload: &ViewPayload) -> Result<Vec<u8>> {
         GenClient::view(self, payload).await
     }

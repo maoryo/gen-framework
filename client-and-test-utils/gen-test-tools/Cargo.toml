@@ -32,6 +32,7 @@ tonic-health = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+jsonrpsee = { workspace = true, features = ["server"] }
 rand = { workspace = true }
 tokio-stream.workspace = true
 vm-primitives = { workspace = true, features = ["test-utils"] }

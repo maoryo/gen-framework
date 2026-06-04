@@ -179,9 +179,6 @@ version = "=2.2.0"
 [workspace.dependencies.embedded-alloc]
 version = "=0.5.1"
 
-[workspace.dependencies.enum_dispatch]
-version = "=0.3.13"
-
 [workspace.dependencies.fastcrypto]
 version = "=0.1.9"
 
@@ -579,4 +576,4 @@ license = "<TBD>"
 publish = false
 repository = "<TBD>"
 rust-version = "1.95.0"
-version = "0.14.0"
+version = "0.15.0"

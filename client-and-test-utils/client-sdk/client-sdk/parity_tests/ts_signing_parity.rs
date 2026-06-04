@@ -3,16 +3,18 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use borsh::to_vec;
-use client_sdk::payload::ActivationPayload;
+use client_sdk::payload::{ActivationPayload, ViewPayload};
 use client_sdk::{
     Bip44Path, DEFAULT_BIP44_DERIVATION_PATH, ExternalActivationHeader, GenExternalActivation,
     GenSigner, SignableGenExternalActivation,
 };
+use gen_activation_wire::encode_gvm_read_only_operations_payload;
 use gen_rpc_wire::{
     ChainId, EXTERNAL_ACTIVATION_PAYLOAD_ENCODING_VERSION, EXTERNAL_ACTIVATION_VERSION,
+    GenReadOnlyActivation, GvmWireReadOnlyOperation,
 };
 use serde::{Deserialize, Serialize};
-use vm_primitives::{BlockIndex, gvm::GvmComponentId};
+use vm_primitives::{BlockIndex, EntityId, gvm::GvmComponentId};
 
 #[derive(Deserialize)]
 struct SignerVectorFixture {
@@ -43,6 +45,7 @@ struct MnemonicFixture {
 struct SigningParitySnapshot {
     private_key: SigningParityVector,
     mnemonic: SigningParityVector,
+    view: ViewParityVector,
 }
 
 #[derive(Serialize)]
@@ -53,6 +56,12 @@ struct SigningParityVector {
     activation_id: String,
     signature_hex: String,
     signed_activation_hex: String,
+}
+
+#[derive(Serialize)]
+struct ViewParityVector {
+    sender_entity_id_hex: String,
+    read_only_activation_hex: String,
 }
 
 fn fixture_path() -> PathBuf {
@@ -106,6 +115,34 @@ fn vector_for_signer(
     })
 }
 
+fn build_view_vector(
+    fixture: &SignerVectorFixture,
+    sender_entity_id: EntityId,
+) -> Result<ViewParityVector, Box<dyn std::error::Error>> {
+    let component_id = GvmComponentId::from_str(&fixture.payload.component_id)?;
+    let view_payload = ViewPayload::builder()
+        .component_id(component_id)
+        .function(fixture.payload.function.clone())
+        .args_bytes(hex::decode(&fixture.payload.args_hex)?)
+        .sender_account(vm_primitives::gvm::GvmAccount::from(sender_entity_id))
+        .build();
+    let wire_operation =
+        GvmWireReadOnlyOperation::from_component_call(view_payload.component_call().clone());
+    let operations_payload = encode_gvm_read_only_operations_payload(&[wire_operation])?;
+    let read_only = GenReadOnlyActivation::new(
+        *view_payload.component().component_entity_id(),
+        operations_payload.into(),
+    );
+
+    Ok(ViewParityVector {
+        sender_entity_id_hex: sender_entity_id
+            .to_string()
+            .trim_start_matches("0x")
+            .to_owned(),
+        read_only_activation_hex: hex::encode(to_vec(&read_only)?),
+    })
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fixture = load_fixture()?;
     let fixture_path = Bip44Path::from_str(&fixture.default_bip44_derivation_path)?;
@@ -125,6 +162,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = SigningParitySnapshot {
         private_key: vector_for_signer(&private_key_signer, &payload)?,
         mnemonic: vector_for_signer(&mnemonic_signer, &payload)?,
+        view: build_view_vector(&fixture, private_key_signer.entity_id())?,
     };
 
     println!("{}", serde_json::to_string_pretty(&snapshot)?);
